@@ -97,12 +97,13 @@ export function CosmeticPreview({
 
     useEffect(() => {
         if (!renderer || mode !== "model") return;
+        const framing = type === "pet" ? { distance: 48, targetY: 6 } : { distance: 60, targetY: 18 };
         let frame = 0;
         let last: number | null = null;
         const draw = (ms: number) => {
             if (!dragging.current && last !== null) yaw.current += ((ms - last) / 1000) * 30;
             last = ms;
-            const camera: Camera = { yaw: ((yaw.current + 540) % 360) - 180, pitch: 10, distance: 60, targetY: 18 };
+            const camera: Camera = { yaw: ((yaw.current + 540) % 360) - 180, pitch: 10, ...framing };
             renderer.draw(
                 camera,
                 frozen.current == null
@@ -121,7 +122,7 @@ export function CosmeticPreview({
             cancelAnimationFrame(frame);
             capture.current = null;
         };
-    }, [renderer, mode]);
+    }, [renderer, mode, type]);
 
     useEffect(() => {
         const nameplate = type === "nameplate";
@@ -132,7 +133,7 @@ export function CosmeticPreview({
         let cancelled = false;
         // Reloading the player also drops any emote it was playing.
         renderer.loadPlayer(PLAYER, slim);
-        renderer.setVisible(PLAYER, true);
+        renderer.setVisible(PLAYER, type !== "pet");
         renderer.clear(CAPE);
         renderer.clear(COSMETIC);
         started.current = 0;
@@ -254,15 +255,17 @@ export function CosmeticPreview({
             />
             {mode === "model" && (
                 <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-                    <label className="flex items-center gap-1">
-                        <input
-                            type="checkbox"
-                            checked={slim}
-                            onChange={(e) => setSlim(e.target.checked)}
-                            className="accent-[#61dafb]"
-                        />
-                        Slim
-                    </label>
+                    {type !== "pet" && (
+                        <label className="flex items-center gap-1">
+                            <input
+                                type="checkbox"
+                                checked={slim}
+                                onChange={(e) => setSlim(e.target.checked)}
+                                className="accent-[#61dafb]"
+                            />
+                            Slim
+                        </label>
+                    )}
                     {onCoverBlob && (
                         <button type="button" onClick={saveCover} className={control}>
                             Save as cover
