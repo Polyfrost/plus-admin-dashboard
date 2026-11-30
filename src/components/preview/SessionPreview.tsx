@@ -12,6 +12,7 @@ import {
 } from "@/vendor/plusrenderer/preview.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
 import { issueText } from "@/lib/cosmetics-api";
+import { hiddenSkin } from "./autoCover";
 import { captureSquare } from "./capture";
 import { CustomColorControls, PulseButtons, control } from "./PreviewControls";
 import { HOST_SIGNALS, isToggleSignal, manifestInfo, neutralSignal, paintOf, petOptions, slotBaseColors, type ManifestInfo } from "./manifest";
@@ -38,6 +39,7 @@ export function SessionPreview({
     kind,
     className,
     frozenAt,
+    skipPlayer,
     signals,
     colorway,
     customColors,
@@ -50,6 +52,7 @@ export function SessionPreview({
     kind: string;
     className: string;
     frozenAt: number | null;
+    skipPlayer: boolean;
     signals?: Record<string, number>;
     colorway?: string | null;
     customColors?: Record<string, number>;
@@ -131,7 +134,7 @@ export function SessionPreview({
         try {
             let meta;
             if (kind === "pet") {
-                player.setPlayers([]);
+                player.setPlayers(skipPlayer ? [] : [{ skin: skin.current, slim }]);
                 const parsed = player.parse(files);
                 petAsset = parsed;
                 const { colorway: picked, custom } = paintInput.current;
@@ -144,7 +147,7 @@ export function SessionPreview({
                 setSession(emote);
                 meta = emote.meta;
             } else {
-                player.setPlayers([{ skin: skin.current, slim }]);
+                player.setPlayers([{ skin: skipPlayer ? hiddenSkin() : skin.current, slim }]);
                 const item = player.wear(files);
                 setWorn(item);
                 meta = item.meta;
@@ -165,8 +168,14 @@ export function SessionPreview({
     }, [player, files, kind]);
 
     useEffect(() => {
-        if (player && kind !== "pet") player.setSkin(skin.current, { index: 0, slim });
-    }, [player, kind, slim]);
+        if (!player) return;
+        if (kind === "pet") {
+            player.setPlayers(skipPlayer ? [] : [{ skin: skin.current, slim }]);
+            player.focus();
+        } else {
+            player.setSkin(skipPlayer && kind !== "emote" ? hiddenSkin() : skin.current, { index: 0, slim });
+        }
+    }, [player, kind, slim, skipPlayer]);
 
     useEffect(() => {
         if (player) player.muted = !sound;

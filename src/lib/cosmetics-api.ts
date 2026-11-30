@@ -132,6 +132,13 @@ export function coverMode(type: string, hasManifest = false): CoverMode {
     return type === "effect" || type === "nameplate" || hasManifest ? "upload" : "render";
 }
 
+/** Emotes draw nothing but the player, and nameplates never draw one. */
+export const canSkipPlayer = (type: string) => type !== "emote" && type !== "nameplate";
+
+/** The backend's default unless one was picked. */
+export const skipsPlayer = (type: string, picked: boolean | null = null) =>
+    canSkipPlayer(type) && (picked ?? type === "pet");
+
 export interface GroupVisibility {
     name: string;
     enabled: boolean;
@@ -569,6 +576,7 @@ export interface CreateFields {
     modelVariant?: string;
     variantKey?: string;
     coverSeconds?: number | null;
+    skipPlayer?: boolean;
     enabled?: boolean;
     assetFrom?: number;
 }
@@ -598,6 +606,7 @@ export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, co
     const description = fields.description?.trim();
     if (description) form.append("description", description);
     if (fields.coverSeconds != null) form.append("cover_seconds", String(fields.coverSeconds));
+    if (fields.skipPlayer !== undefined && canSkipPlayer(fields.type)) form.append("skip_player", String(fields.skipPlayer));
     for (const slot of fields.type === "emote" ? [] : fields.slots) form.append("slots", slot);
     if (group) {
         form.append("group", group);
@@ -613,10 +622,11 @@ export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, co
     return form;
 }
 
-export function buildReplaceForm(cosmeticId: number, file: NamedBlob): FormData {
+export function buildReplaceForm(cosmeticId: number, file: NamedBlob, skipPlayer?: boolean): FormData {
     const form = new FormData();
     form.append("cosmetic_id", String(cosmeticId));
     form.append("file", file.blob, file.name);
+    if (skipPlayer !== undefined) form.append("skip_player", String(skipPlayer));
     return form;
 }
 

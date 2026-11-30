@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { instantiate } from "@/vendor/plusrenderer/nameplate.js";
 import { PreviewPlayer, type EmoteSession } from "@/vendor/plusrenderer/preview.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
-import { coverMode, coverProblems } from "@/lib/cosmetics-api";
+import { coverMode, coverProblems, skipsPlayer } from "@/lib/cosmetics-api";
 import { captureFitted } from "./capture";
 import { petOptions } from "./manifest";
 import { coverPng, loadNameplate, nameplateEngine, variantOf } from "./nameplateRaster";
@@ -26,6 +26,7 @@ export interface CoverRequest {
     type: string;
     variantKey?: string | null;
     seconds?: number | null;
+    skipPlayer?: boolean;
 }
 
 export const needsDashboardCover = (type: string, hasManifest: boolean) => coverMode(type, hasManifest) === "upload";
@@ -43,6 +44,9 @@ function sharedSkin() {
     skin.catch(() => (skin = null));
     return skin;
 }
+
+/** A see-through skin, whose texels the shader discards, hides the player but keeps its bones. */
+export const hiddenSkin = () => new ImageData(64, 64);
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -74,6 +78,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
     const source = request?.source ?? null;
     const type = request?.type ?? "";
     const variantKey = request?.variantKey ?? null;
+    const skipPlayer = request?.skipPlayer;
 
     useEffect(() => {
         if (!source) {
@@ -83,7 +88,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
         let live = true;
         setState({ file: null, busy: true, error: null });
         const timer = setTimeout(() => {
-            makeCoverFile({ source, type, variantKey }).then(
+            makeCoverFile({ source, type, variantKey, skipPlayer }).then(
                 (file) => live && setState({ file, busy: false, error: null }),
                 (error: Error) => live && setState({ file: null, busy: false, error: error.message }),
             );
@@ -92,14 +97,14 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
             live = false;
             clearTimeout(timer);
         };
-    }, [source, type, variantKey, delay]);
+    }, [source, type, variantKey, skipPlayer, delay]);
 
     return state;
 }
 
 const GAME_TEXTURE_COVER = "This nameplate draws game textures, which only show as placeholder art here. Upload a cover made in game or in Blockbench instead.";
 
-async function drawCover({ source, type, variantKey = null, seconds = null }: CoverRequest): Promise<Blob> {
+async function drawCover({ source, type, variantKey = null, seconds = null, skipPlayer }: CoverRequest): Promise<Blob> {
     const entries = await resolveEntries(source);
     const files = bundleFiles(entries);
     if (!files) throw new Error("Only bundles with a manifest.json get a cover made here");
@@ -114,7 +119,7 @@ async function drawCover({ source, type, variantKey = null, seconds = null }: Co
         }
     }
     try {
-        return await drawScene(files, type, variantKey, seconds);
+        return await drawScene(files, type, variantKey, seconds, skipsPlayer(type, skipPlayer ?? null));
     } catch (error) {
         throw new Error(previewError(error));
     }
@@ -125,6 +130,7 @@ async function drawScene(
     type: string,
     variantKey: string | null,
     seconds: number | null,
+    skipPlayer: boolean,
 ): Promise<Blob> {
     const [exports, image] = await Promise.all([sharedWasm(), sharedSkin()]);
     const canvas = document.createElement("canvas");
@@ -147,7 +153,7 @@ async function drawScene(
         asset = parsed;
         const kind = parsed.meta()?.kind;
         if (kind === "pet") {
-            player.setPlayers([]);
+            player.setPlayers(skipPlayer ? [] : [{ skin: image }]);
             const pets = player.showPet(parsed, petOptions(parsed.meta(), files, variantKey));
             player.focus();
             if (seconds === null) {
@@ -169,7 +175,7 @@ async function drawScene(
                 player.render();
             }
         } else {
-            player.setPlayers([{ skin: image }]);
+            player.setPlayers([{ skin: skipPlayer ? hiddenSkin() : image }]);
             const worn = player.wear(parsed);
             const colorway = variantKey ? worn.colorways.indexOf(variantKey) : -1;
             if (colorway >= 0) worn.setColorway(colorway);

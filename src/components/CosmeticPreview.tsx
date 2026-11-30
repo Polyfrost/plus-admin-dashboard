@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Renderer, type Camera } from "@/vendor/plusrenderer/index.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
+import { skipsPlayer } from "@/lib/cosmetics-api";
 import { captureSquare } from "./preview/capture";
 import { inspectManifest, type ManifestInfo } from "./preview/manifest";
 import { NameplatePreview } from "./preview/NameplatePreview";
@@ -37,6 +38,7 @@ export function CosmeticPreview({
     bodySlot,
     className = "h-72 w-full",
     frozenAt = null,
+    skipPlayer = skipsPlayer(type),
     colorway,
     customColors,
     variantKey = null,
@@ -52,6 +54,7 @@ export function CosmeticPreview({
     className?: string;
     /** Holds the animation at this many seconds in, as a cover is captured. */
     frozenAt?: number | null;
+    skipPlayer?: boolean;
     colorway?: string | null;
     customColors?: Record<string, number>;
     variantKey?: string | null;
@@ -132,7 +135,6 @@ export function CosmeticPreview({
         let cancelled = false;
         // Reloading the player also drops any emote it was playing.
         renderer.loadPlayer(PLAYER, slim);
-        renderer.setVisible(PLAYER, true);
         renderer.clear(CAPE);
         renderer.clear(COSMETIC);
         started.current = 0;
@@ -200,6 +202,10 @@ export function CosmeticPreview({
         };
     }, [renderer, source, type, bodySlot, slim]);
 
+    useEffect(() => {
+        renderer?.setVisible(PLAYER, !skipPlayer);
+    }, [renderer, skipPlayer, source, type, bodySlot, slim]);
+
     const saveCover = () => {
         if (!onCoverBlob) return;
         capture.current = (target) => {
@@ -225,6 +231,7 @@ export function CosmeticPreview({
                     kind={bundle.kind}
                     className={className}
                     frozenAt={frozenAt}
+                    skipPlayer={skipPlayer}
                     signals={signals}
                     colorway={colorway}
                     customColors={customColors}

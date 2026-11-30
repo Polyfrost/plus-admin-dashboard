@@ -4,6 +4,7 @@ import {
     ApiError,
     bundleProblems,
     buildCreateForm,
+    buildReplaceForm,
     buildSetCoverForm,
     buildVariantUpdate,
     catalogNeedsMerge,
@@ -22,6 +23,7 @@ import {
     parseErrorBody,
     parseUploadOutcome,
     sharedAssetVariants,
+    skipsPlayer,
     slotOptions,
     uploadVisibility,
     validateSlots,
@@ -374,6 +376,21 @@ describe("variant keys", () => {
         expect(variantKeyProblems("hat", "red", ["gold"], [])).toEqual([]);
         expect(variantKeyProblems("hat", " red ", [], ["red", null])).toHaveLength(1);
         expect(variantKeyProblems("hat", "", [], [""])).toEqual([]);
+    });
+
+    test("only pets skip the player by default, and emotes never do", () => {
+        expect(["pet", "hat", "emote", "nameplate"].map((type) => skipsPlayer(type))).toEqual([true, false, false, false]);
+        expect(["pet", "hat", "emote"].map((type) => skipsPlayer(type, true))).toEqual([true, true, false]);
+        expect(skipsPlayer("pet", false)).toBe(false);
+
+        const file = { blob: new Blob(["x"]), name: "a.png" };
+        const sent = (type: string, slots: string[], skipPlayer: boolean) =>
+            buildCreateForm({ type, name: "A", slots, skipPlayer }, file).get("skip_player");
+        expect(sent("hat", ["hat"], true)).toBe("true");
+        expect(sent("pet", ["pet"], false)).toBe("false");
+        expect(sent("emote", [], false)).toBeNull();
+        expect(buildReplaceForm(1, file, true).get("skip_player")).toBe("true");
+        expect(buildReplaceForm(1, file).get("skip_player")).toBeNull();
     });
 
     test("render-cover refusals that point at set-cover are spotted", () => {

@@ -45,6 +45,7 @@ import {
     buildReplaceForm,
     buildVariantUpdate,
     bundleProblems,
+    canSkipPlayer,
     coverMode,
     coverProblems,
     formatBytes,
@@ -57,6 +58,7 @@ import {
     needsVariantKey,
     parseUploadOutcome,
     sharedAssetVariants,
+    skipsPlayer,
     slotOptions,
     uploadVisibility,
     validateSlots,
@@ -357,6 +359,8 @@ function CreateWizard({ onClose }: { onClose: () => void }) {
     const [createdIds, setCreatedIds] = useState<Record<string, number>>({});
     const [reports, setReports] = useState<Record<string, ReportState>>({});
     const [coverSeconds, setCoverSeconds] = useState<number | null>(null);
+    const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
+    const skipPlayer = skipsPlayer(type ?? "", skipPicked);
     const [captureProblems, setCaptureProblems] = useState<string[]>([]);
     const [autoCovers, setAutoCovers] = useState<Record<string, AutoCover>>({});
     const [joined, setJoined] = useState<GroupState | null>(null);
@@ -447,7 +451,7 @@ function CreateWizard({ onClose }: { onClose: () => void }) {
     const coverRequest = (draft: Draft): CoverRequest | null => {
         const source = sourceOf(draft);
         if (!type || !source || draft.cover || states[draft.key] === "done" || !coverNeeded(draft)) return null;
-        return { source, type, variantKey: draft.variantKey.trim() || null };
+        return { source, type, variantKey: draft.variantKey.trim() || null, skipPlayer };
     };
     const coverFor = (draft: Draft) => draft.cover ?? autoCovers[draft.key]?.file ?? null;
     const makingCovers = shownDrafts.some((draft) => coverRequest(draft) && autoCovers[draft.key]?.busy !== false);
@@ -521,6 +525,7 @@ function CreateWizard({ onClose }: { onClose: () => void }) {
                         modelVariant: draft.model,
                         variantKey: draft.variantKey,
                         coverSeconds: coverNeeded(draft) ? null : coverSeconds,
+                        skipPlayer,
                         enabled: plan.enabled,
                         assetFrom,
                     },
@@ -804,6 +809,7 @@ function CreateWizard({ onClose }: { onClose: () => void }) {
                                 bodySlot={slots[0] ?? previewSlot(type)}
                                 className="h-96 w-full"
                                 frozenAt={coversByUpload ? null : coverSeconds}
+                                skipPlayer={skipPlayer}
                                 variantKey={isNameplate ? shownKey || null : null}
                                 colorway={shownKey && previewColorways.includes(shownKey) ? shownKey : undefined}
                                 onCoverBlob={(blob) =>
@@ -811,6 +817,7 @@ function CreateWizard({ onClose }: { onClose: () => void }) {
                                 }
                             />
                             {captureProblems.length > 0 && <ProblemList problems={captureProblems} />}
+                            <SkipPlayerToggle type={type} value={skipPlayer} onChange={setSkipPicked} />
                             {coversByUpload ? (
                                 <p className="text-xs text-gray-500">
                                     {type === "effect" || isNameplate
@@ -1561,6 +1568,8 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
     const [picked, setPicked] = useState<Picked>(NOTHING);
     const [outcome, setOutcome] = useState<UploadOutcome | null>(null);
     const [localError, setLocalError] = useState<Error | null>(null);
+    const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
+    const skipPlayer = skipsPlayer(unit.type, skipPicked);
     const create = useCreateCosmetic();
     const isNameplate = unit.type === "nameplate";
     const skinned = !isNameplate && unit.type !== "effect";
@@ -1581,7 +1590,7 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
     const coverSource = reuse ? (unit.variants.find((variant) => variant.id === Number(reuse))?.url ?? null) : picked.files;
     const auto = useAutoCover(
         needsCover && !cover && fileReady && problems.length === 0 && coverSource
-            ? { source: coverSource, type: unit.type, variantKey: variantKey.trim() || null }
+            ? { source: coverSource, type: unit.type, variantKey: variantKey.trim() || null, skipPlayer }
             : null,
     );
     const sentCover = cover ?? auto.file;
@@ -1602,6 +1611,7 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
                     variantKey,
                     assetFrom: reuse ? Number(reuse) : undefined,
                     slots: groupSlots(unit),
+                    skipPlayer,
                 },
                 file,
                 sentCover ? { blob: sentCover, name: sentCover.name } : null,
@@ -1659,6 +1669,7 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
             )}
             {!reuse && <FilePicker picked={picked} onChange={setPicked} />}
             <BundleNotes report={reuse ? null : report} problems={problems} keys={reportKeys(report)} />
+            <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
             {needsCover ? (
                 <AutoCoverPicker manual={cover} auto={auto} onChange={setCover} />
             ) : (
@@ -1691,6 +1702,8 @@ function UnitPreview({ unit }: { unit: CosmeticUnit }) {
     const [variantId, setVariantId] = useState(unit.first.id);
     const variant = unit.variants.find((v) => v.id === variantId) ?? unit.first;
     const [coverSeconds, setCoverSeconds] = useState<number | null>(null);
+    const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
+    const skipPlayer = skipsPlayer(unit.type, skipPicked);
     const [colorways, setColorways] = useState<string[]>([]);
     const [captured, setCaptured] = useState<{ id: number; file: File } | null>(null);
     const [captureProblems, setCaptureProblems] = useState<string[]>([]);
@@ -1702,7 +1715,7 @@ function UnitPreview({ unit }: { unit: CosmeticUnit }) {
     const regenerate = () => {
         const id = variant.id;
         setRemake({ id, state: "busy" });
-        makeCover(variant, renders ? coverSeconds : null).then(
+        makeCover(variant, renders ? coverSeconds : null, skipPlayer).then(
             (made) => setRemake({ id, state: made }),
             (error: Error) => setRemake({ id, state: error }),
         );
@@ -1728,6 +1741,7 @@ function UnitPreview({ unit }: { unit: CosmeticUnit }) {
                 type={unit.type}
                 bodySlot={variant.slots?.[0] ?? previewSlot(unit.type)}
                 frozenAt={renders ? coverSeconds : null}
+                skipPlayer={skipPlayer}
                 variantKey={unit.type === "nameplate" ? key : null}
                 colorway={key && colorways.includes(key) ? key : undefined}
                 coverUrl={variant.cover_url}
@@ -1757,6 +1771,7 @@ function UnitPreview({ unit }: { unit: CosmeticUnit }) {
                     <figcaption>{variant.preview_url ? "Animated preview" : "Doesn't move"}</figcaption>
                 </figure>
             </div>
+            <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
             {renders && <FramePicker value={coverSeconds} onChange={setCoverSeconds} />}
             {remakeState instanceof Error && <ProblemBanner error={remakeState} />}
             {remakeState === "server" && <p className="text-sm text-green-300">Cover re-rendered.</p>}
@@ -1850,6 +1865,29 @@ function FramePicker({ value, onChange }: { value: number | null; onChange: (val
     );
 }
 
+function SkipPlayerToggle({
+    type,
+    value,
+    onChange,
+}: {
+    type: string;
+    value: boolean;
+    onChange: (value: boolean) => void;
+}) {
+    if (!canSkipPlayer(type)) return null;
+    return (
+        <label className="flex items-center gap-2 text-sm text-gray-400">
+            <input
+                type="checkbox"
+                checked={value}
+                onChange={(event) => onChange(event.target.checked)}
+                className="accent-[#61dafb]"
+            />
+            Skip the player model in the cover and preview
+        </label>
+    );
+}
+
 /** Group-wide fields; price, collection and listing live in Store → Products. */
 function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const [name, setName] = useState(unit.name);
@@ -1929,6 +1967,8 @@ function VariantForm({
     const [picked, setPicked] = useState<Picked>(NOTHING);
     const [outcome, setOutcome] = useState<UploadOutcome | null>(null);
     const [localError, setLocalError] = useState<Error | null>(null);
+    const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
+    const skipPlayer = skipsPlayer(variant.type, skipPicked);
     const report = useBundleReport(variant.type, picked);
 
     const showKey = needsVariantKey(variant.type, grouped);
@@ -1973,7 +2013,7 @@ function VariantForm({
     const replace = useAdminMutation<NamedBlob>((file) => ({
         method: "POST",
         path: "/cosmetics/manage/replace-asset",
-        body: buildReplaceForm(variant.id, file),
+        body: buildReplaceForm(variant.id, file, canSkipPlayer(variant.type) ? skipPlayer : undefined),
     }));
     const uploadCover = useCoverUpload();
     const [covers, setCovers] = useState<{ busy: boolean; made: number; failed: string[] } | null>(null);
@@ -1986,7 +2026,12 @@ function VariantForm({
         setCovers({ busy: true, made, failed });
         for (const target of targets) {
             try {
-                const file = await makeCoverFile({ source, type: variant.type, variantKey: target.variant_key ?? null });
+                const file = await makeCoverFile({
+                    source,
+                    type: variant.type,
+                    variantKey: target.variant_key ?? null,
+                    skipPlayer,
+                });
                 await uploadCover.mutateAsync({ id: target.id, file });
                 made++;
             } catch (error) {
@@ -2138,6 +2183,7 @@ function VariantForm({
                     <FilePicker picked={picked} onChange={setPicked} />
                     <span className="text-xs text-gray-600">{replaceHelp}</span>
                 </div>
+                <SkipPlayerToggle type={variant.type} value={skipPlayer} onChange={setSkipPicked} />
                 {variant.type === "nameplate" && (
                     <p className="text-xs text-amber-300">
                         {shared.length

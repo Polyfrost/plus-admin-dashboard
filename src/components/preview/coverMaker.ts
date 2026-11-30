@@ -1,4 +1,4 @@
-import { buildSetCoverForm, coverMode, needsManualCover } from "@/lib/cosmetics-api";
+import { buildSetCoverForm, canSkipPlayer, coverMode, needsManualCover } from "@/lib/cosmetics-api";
 import { useAdminMutation, type CatalogCosmetic } from "@/lib/store-api";
 import { makeCoverFile } from "./autoCover";
 
@@ -13,17 +13,26 @@ export function useCoverUpload() {
 }
 
 export function useCoverMaker() {
-    const render = useAdminMutation<{ id: number; seconds: number | null }>(({ id, seconds }) => ({
+    const render = useAdminMutation<{ id: number; seconds: number | null; skipPlayer?: boolean }>(({ id, seconds, skipPlayer }) => ({
         method: "POST",
         path: "/cosmetics/manage/render-cover",
-        body: { cosmetic_id: id, force: true, ...(seconds !== null && { cover_seconds: seconds }) },
+        body: {
+            cosmetic_id: id,
+            force: true,
+            ...(seconds !== null && { cover_seconds: seconds }),
+            ...(skipPlayer !== undefined && { skip_player: skipPlayer }),
+        },
     }));
     const upload = useCoverUpload();
 
-    return async (variant: CatalogCosmetic, seconds: number | null = null): Promise<CoverMade> => {
+    return async (variant: CatalogCosmetic, seconds: number | null = null, skipPlayer?: boolean): Promise<CoverMade> => {
         if (coverMode(variant.type) === "render") {
             try {
-                await render.mutateAsync({ id: variant.id, seconds });
+                await render.mutateAsync({
+                    id: variant.id,
+                    seconds,
+                    skipPlayer: canSkipPlayer(variant.type) ? skipPlayer : undefined,
+                });
                 return "server";
             } catch (error) {
                 if (!needsManualCover(error)) throw error;
@@ -36,6 +45,7 @@ export function useCoverMaker() {
             type: variant.type,
             variantKey: variant.variant_key ?? null,
             seconds,
+            skipPlayer,
         });
         await upload.mutateAsync({ id: variant.id, file });
         return "dashboard";
