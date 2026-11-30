@@ -333,7 +333,7 @@ export function optionalNumber(value: string): number | null {
     return value.trim() === "" ? null : Number(value);
 }
 
-/** Checkboxes for permission flags. Administrator implies the rest, so they show ticked. */
+/** Checkboxes for permission flags. Administrator implies the rest, except Equip any cosmetic, so they show ticked. */
 export function PermissionPicker({
     flags,
     onChange,
@@ -349,7 +349,10 @@ export function PermissionPicker({
             <legend className="mb-2 text-sm text-gray-400">Permissions</legend>
             {options.map((permission) => {
                 const bit = Perm[permission.key];
-                const implied = administrator && bit !== Perm.ADMINISTRATOR;
+                const implied =
+                    administrator &&
+                    bit !== Perm.ADMINISTRATOR &&
+                    bit !== Perm.EQUIP_ANY_COSMETIC;
                 return (
                     <label
                         key={permission.key}

@@ -117,6 +117,7 @@ function CreateToken() {
     const grantable = PERMISSIONS.filter(
         (permission) =>
             (Perm[permission.key] & KEY_FORBIDDEN) === 0n &&
+            permission.key !== "EQUIP_ANY_COSMETIC" &&
             has(me.permissions, Perm[permission.key]),
     );
     const create = useAdminMutation<void>(() => ({

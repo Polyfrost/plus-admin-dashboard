@@ -17,6 +17,7 @@ test("Xbox errors explain known codes and fall back otherwise", () => {
 
 test("permission checks mirror the backend", () => {
     expect(Perm.USE_SPECIAL_CHAT).toBe(512n);
+    expect(Perm.EQUIP_ANY_COSMETIC).toBe(65536n);
     expect(has(Perm.USE_SPECIAL_CHAT, Perm.VIEW_ANALYTICS)).toBe(false);
     expect(has(Perm.ADMINISTRATOR, Perm.VIEW_ANALYTICS | (1n << 63n))).toBe(true);
     expect(hasAny(Perm.GRANT_COSMETICS, Perm.MANAGE_STORE | Perm.GRANT_COSMETICS)).toBe(true);
