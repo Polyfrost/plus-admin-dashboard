@@ -240,7 +240,14 @@ export function CheckList<K extends string | number>({
 export function Thumb({ cover, preview }: { cover: string | null | undefined; preview?: string | null }) {
     return (
         <div className="group relative h-12 w-12 shrink-0 overflow-hidden rounded bg-gray-900">
-            {cover && <img src={cover} alt="" loading="lazy" className="h-full w-full object-contain" />}
+            {cover && (
+                <img
+                    src={cover}
+                    alt=""
+                    loading="lazy"
+                    className={`h-full w-full object-contain ${preview ? "group-hover:invisible" : ""}`}
+                />
+            )}
             {preview && (
                 <img
                     src={preview}

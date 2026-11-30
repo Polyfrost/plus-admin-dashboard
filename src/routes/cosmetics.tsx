@@ -1441,7 +1441,12 @@ function CosmeticGrid() {
                     >
                         <div className="group relative aspect-square bg-gray-900">
                             {unit.cover_url && (
-                                <img src={unit.cover_url} alt="" loading="lazy" className="h-full w-full object-contain" />
+                                <img
+                                    src={unit.cover_url}
+                                    alt=""
+                                    loading="lazy"
+                                    className={`h-full w-full object-contain ${unit.preview_url ? "group-hover:invisible" : ""}`}
+                                />
                             )}
                             {unit.preview_url && (
                                 <img
