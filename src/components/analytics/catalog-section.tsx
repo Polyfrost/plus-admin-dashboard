@@ -10,6 +10,13 @@ import {
 } from "@/lib/analytics";
 import { rangeLabel } from "@/lib/analytics-range";
 import { ChartCard, HBarList, Section, StatTile } from "@/components/viz";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import { SectionBody, TileGrid, optional } from "@/components/analytics/shared";
 
 const CATALOG_SORTS: { id: CatalogSort; label: string }[] = [
@@ -36,29 +43,37 @@ export function CatalogSection({
 }) {
     const controls = (
         <div className="flex items-center gap-2">
-            <select
+            <Select
                 value={sort}
-                onChange={(event) => setSort(event.target.value as CatalogSort)}
-                className="rounded border border-gray-600 bg-gray-700 px-2 py-1 text-sm text-gray-200"
+                onValueChange={(value) => setSort(value as CatalogSort)}
             >
-                {CATALOG_SORTS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                        Sort by {option.label.toLowerCase()}
-                    </option>
-                ))}
-            </select>
-            <select
-                value={limit}
-                onChange={(event) => setLimit(Number(event.target.value))}
-                className="rounded border border-gray-600 bg-gray-700 px-2 py-1 text-sm text-gray-200"
+                <SelectTrigger size="sm" aria-label="Sort cosmetics by">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {CATALOG_SORTS.map((option) => (
+                        <SelectItem key={option.id} value={option.id}>
+                            Sort by {option.label.toLowerCase()}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <Select
+                value={String(limit)}
+                onValueChange={(value) => setLimit(Number(value))}
             >
-                {/* The backend caps the list at 100. */}
-                {[10, 25, 50, 100].map((option) => (
-                    <option key={option} value={option}>
-                        Top {option}
-                    </option>
-                ))}
-            </select>
+                <SelectTrigger size="sm" aria-label="How many cosmetics to list">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {/* The backend caps the list at 100. */}
+                    {[10, 25, 50, 100].map((option) => (
+                        <SelectItem key={option} value={String(option)}>
+                            Top {option}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
         </div>
     );
 

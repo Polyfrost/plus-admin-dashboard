@@ -31,6 +31,15 @@ import {
     type RangeId,
 } from "@/lib/analytics-range";
 import { ExportScopeProvider } from "@/components/viz";
+import { LinkTabs, Page, PageHeader } from "@/components/page";
+import { ChartLine } from "lucide-react";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "@/components/ui/empty";
 import { FilterBar } from "@/components/analytics/filter-bar";
 import { HealthStrip } from "@/components/analytics/health-strip";
 import { OverviewSection } from "@/components/analytics/overview-section";
@@ -45,8 +54,22 @@ import { ModsSection } from "@/components/analytics/mods-section";
 import { PerfSection } from "@/components/analytics/perf-section";
 import { LinkedAccountsSection } from "@/components/analytics/linked-accounts-section";
 
+/** Groups of sections, one per tab, so the page is not one endless scroll. */
+const TABS = [
+    { id: "overview", label: "Overview" },
+    { id: "engagement", label: "Engagement" },
+    { id: "catalog", label: "Catalog" },
+    { id: "revenue", label: "Revenue" },
+    { id: "platform", label: "Clients & performance" },
+    { id: "linked", label: "Linked accounts" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
 export const Route = createFileRoute("/analytics")({
     component: Analytics,
+    validateSearch: (search: Record<string, unknown>): { tab?: TabId } => ({
+        tab: TABS.find((candidate) => candidate.id === search.tab)?.id,
+    }),
 });
 
 function Analytics() {
@@ -176,55 +199,101 @@ function Analytics() {
         health,
     ].some((query) => query.isFetching);
 
+    const tabs = TABS.filter((one) => one.id !== "revenue" || canSeeRevenue);
+    const { tab: wanted } = Route.useSearch();
+    const tab = tabs.find((one) => one.id === wanted)?.id ?? "overview";
+
     return (
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 p-6">
-            <FilterBar
-                rangeId={rangeId}
-                setRangeId={setRangeId}
-                customStart={customStart}
-                setCustomStart={setCustomStart}
-                customEnd={customEnd}
-                setCustomEnd={setCustomEnd}
-                range={range}
-                spanDays={spanDays}
-                armed={armed}
-                fetching={anyFetching}
-                onLoad={() => {
-                    setArmed(true);
-                    setNonce((value) => value + 1);
-                }}
+        <Page>
+            <PageHeader
+                title="Analytics"
+                description="Daily rollups of players, cosmetics, revenue and client health."
             />
+            {/* Sits under the 3rem top bar, so range and tabs stay in reach. */}
+            <div className="sticky top-12 z-[5] -mx-4 flex flex-col gap-2 border-b bg-background/90 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
+                <FilterBar
+                    rangeId={rangeId}
+                    setRangeId={setRangeId}
+                    customStart={customStart}
+                    setCustomStart={setCustomStart}
+                    customEnd={customEnd}
+                    setCustomEnd={setCustomEnd}
+                    range={range}
+                    spanDays={spanDays}
+                    armed={armed}
+                    fetching={anyFetching}
+                    onLoad={() => {
+                        setArmed(true);
+                        setNonce((value) => value + 1);
+                    }}
+                />
+                <div className="-mb-px [&>nav]:mt-0 [&>nav]:border-b-0">
+                    <LinkTabs to="/analytics" tabs={tabs} active={tab} />
+                </div>
+            </div>
 
-            <HealthStrip query={health} realtime={realtime} />
-
+            {!armed ? (
+                <Empty className="border">
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <ChartLine />
+                        </EmptyMedia>
+                        <EmptyTitle>Pick a range, then load</EmptyTitle>
+                        <EmptyDescription>
+                            Analytics queries are heavy, so nothing runs until
+                            you ask.
+                        </EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
+            ) : (
             <ExportScopeProvider scope={exportScope}>
-                <OverviewSection query={overview} />
-                <DailySection query={daily} />
-                <RetentionSection query={retention} />
-                <ActivitySection
-                    heatmap={activity}
-                    hourly={hourly}
-                    hourlyAvailable={hourlyAvailable}
-                />
-                <SessionsSection query={sessions} />
-                <CatalogSection
-                    query={catalog}
-                    sort={catalogSort}
-                    setSort={setCatalogSort}
-                    limit={catalogLimit}
-                    setLimit={setCatalogLimit}
-                />
-                {canSeeRevenue && <MonetizationSection query={monetization} />}
-                <ClientsSection query={clients} />
-                <ModsSection query={mods} />
-                <PerfSection
-                    env={env}
-                    daily={perfDaily}
-                    regressions={perf}
-                    profiles={perfProfiles}
-                />
-                <LinkedAccountsSection query={linkedAccounts} />
+                {tab === "overview" && (
+                    <>
+                        <HealthStrip query={health} realtime={realtime} />
+                        <OverviewSection query={overview} />
+                        <DailySection query={daily} />
+                    </>
+                )}
+                {tab === "engagement" && (
+                    <>
+                        <RetentionSection query={retention} />
+                        <ActivitySection
+                            heatmap={activity}
+                            hourly={hourly}
+                            hourlyAvailable={hourlyAvailable}
+                        />
+                        <SessionsSection query={sessions} />
+                    </>
+                )}
+                {tab === "catalog" && (
+                    <CatalogSection
+                        query={catalog}
+                        sort={catalogSort}
+                        setSort={setCatalogSort}
+                        limit={catalogLimit}
+                        setLimit={setCatalogLimit}
+                    />
+                )}
+                {tab === "revenue" && canSeeRevenue && (
+                    <MonetizationSection query={monetization} />
+                )}
+                {tab === "platform" && (
+                    <>
+                        <ClientsSection query={clients} />
+                        <ModsSection query={mods} />
+                        <PerfSection
+                            env={env}
+                            daily={perfDaily}
+                            regressions={perf}
+                            profiles={perfProfiles}
+                        />
+                    </>
+                )}
+                {tab === "linked" && (
+                    <LinkedAccountsSection query={linkedAccounts} />
+                )}
             </ExportScopeProvider>
-        </div>
+            )}
+        </Page>
     );
 }

@@ -1,15 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Save, SlidersHorizontal } from "lucide-react";
+import { Save } from "lucide-react";
+import { toast } from "sonner";
 import { useAdminMutation, useAdminQuery } from "@/lib/store-api";
-import {
-    ErrorBanner,
-    Field,
-    Panel,
-    PayloadPreview,
-    inputClass,
-    primaryButton,
-} from "@/components/store/shared";
+import { cn } from "@/lib/utils";
+import { Page, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge, ErrorBanner, Field, PayloadPreview, inputClass } from "@/components/store/shared";
 
 export const Route = createFileRoute("/settings")({
     component: SettingsPage,
@@ -71,20 +70,21 @@ function SettingsPage() {
     const settings = useAdminQuery<Settings>("/v1/admin/settings");
 
     return (
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-            <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-100">
-                <SlidersHorizontal size={22} className="text-[#61dafb]" />
-                Server settings
-            </h1>
-            <p className="-mt-4 text-sm text-gray-500">
-                Limits that apply straight away, without a restart. They are kept in a file on the
-                backend, so with several instances only the one that answered changes.
-            </p>
+        <Page>
+            <PageHeader
+                title="Server settings"
+                description="Limits that apply straight away, without a restart. They're kept in a file on the backend, so with several instances only the one that answered changes."
+            />
             <ErrorBanner error={settings.error} />
-            {settings.isPending && <p className="text-sm text-gray-500">Loading settings…</p>}
+            {settings.isPending && (
+                <div className="flex flex-col gap-4" role="status" aria-label="Loading settings">
+                    <Skeleton className="h-48" />
+                    <Skeleton className="h-32" />
+                </div>
+            )}
             {/* Remounted on every save so the form starts from what is now in force. */}
             {settings.data && <SettingsForm key={settings.dataUpdatedAt} current={settings.data} />}
-        </div>
+        </Page>
     );
 }
 
@@ -93,12 +93,13 @@ function SettingsForm({ current }: { current: Settings }) {
 
     // Only what changed goes out: the backend applies a JSON merge patch.
     const patch: Settings = {};
+    let count = 0;
     for (const [path, raw] of Object.entries(draft)) {
         const [section, key] = path.split(".");
         if (raw.trim() === "" || Number(raw) === current[section][key]) continue;
         (patch[section] ??= {})[key] = Number(raw);
+        count++;
     }
-    const changed = Object.keys(patch).length > 0;
 
     const save = useAdminMutation<void>(() => ({
         method: "PATCH",
@@ -110,21 +111,33 @@ function SettingsForm({ current }: { current: Settings }) {
         <form
             onSubmit={(event) => {
                 event.preventDefault();
-                save.mutate();
+                save.mutate(undefined, {
+                    onSuccess: () => toast.success(`Saved ${count} setting${count === 1 ? "" : "s"}`),
+                });
             }}
             className="flex flex-col gap-6"
         >
             {Object.entries(current).map(([section, fields]) => (
-                <Panel key={section} title={label(section)} description={SECTIONS[section] ?? ""}>
-                    <div className="grid gap-3 rounded-lg bg-gray-800 p-4 shadow-xl sm:grid-cols-2 lg:grid-cols-3">
+                <Card key={section}>
+                    <CardHeader>
+                        <CardTitle>{label(section)}</CardTitle>
+                        {SECTIONS[section] && <CardDescription>{SECTIONS[section]}</CardDescription>}
+                    </CardHeader>
+                    <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {Object.entries(fields).map(([key, value]) => {
                             const path = `${section}.${key}`;
                             const shown = draft[path] ?? String(value);
+                            const dirty = shown.trim() !== "" && Number(shown) !== value;
                             return (
                                 <Field
                                     key={key}
-                                    label={label(key)}
-                                    help={[gloss(key, Number(shown)), HELP[path]].filter(Boolean).join(" — ")}
+                                    label={
+                                        <span className="flex items-center gap-2">
+                                            {label(key)}
+                                            {dirty && <Badge tone="blue">Changed</Badge>}
+                                        </span>
+                                    }
+                                    help={[gloss(key, Number(shown)), HELP[path]].filter(Boolean).join(" · ")}
                                 >
                                     <input
                                         type="number"
@@ -132,20 +145,35 @@ function SettingsForm({ current }: { current: Settings }) {
                                         step={1}
                                         value={shown}
                                         onChange={(event) => setDraft({ ...draft, [path]: event.target.value })}
-                                        className={`${inputClass} ${shown !== String(value) ? "border-[#61dafb]" : ""}`}
+                                        className={cn(inputClass, dirty && "border-primary")}
                                     />
                                 </Field>
                             );
                         })}
-                    </div>
-                </Panel>
+                    </CardContent>
+                </Card>
             ))}
             <PayloadPreview body={patch} />
-            <ErrorBanner error={save.error} />
-            <button type="submit" disabled={!changed || save.isPending} className={primaryButton}>
-                <Save size={16} />
-                {save.isPending ? "Saving…" : "Save changes"}
-            </button>
+
+            {(count > 0 || save.error) && (
+                <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-xl border bg-popover p-3 shadow-lg">
+                    <ErrorBanner error={save.error} />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-sm" aria-live="polite">
+                            {count} unsaved change{count === 1 ? "" : "s"}
+                        </span>
+                        <div className="flex gap-2">
+                            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setDraft({})}>
+                                Discard
+                            </Button>
+                            <Button type="submit" disabled={!count || save.isPending}>
+                                <Save />
+                                {save.isPending ? "Saving…" : "Save changes"}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </form>
     );
 }

@@ -1,18 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-    Link2,
-    Plus,
-    Trash2,
-    Copy,
-    Check,
-    RefreshCw,
-    ExternalLink,
-} from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { apiFetch, useSession } from "@/lib/session";
 import type { Paged } from "@/lib/store-api";
-import { Pager } from "@/components/store/shared";
+import { Page, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DeleteButton, ErrorBanner, Field, Pager, Table, inputClass } from "@/components/store/shared";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/links")({
     component: Links,
@@ -46,47 +46,174 @@ function shareUrl(slug: string): string {
 function CopyButton({ value }: { value: string }) {
     const [copied, setCopied] = useState(false);
     return (
-        <button
-            onClick={() => {
-                void navigator.clipboard?.writeText(value);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1200);
-            }}
-            className="inline-flex items-center gap-1 text-[#61dafb] hover:underline"
-            title={value}
-        >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? "Copied" : "Copy"}
-        </button>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                        void navigator.clipboard?.writeText(value);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1200);
+                    }}
+                    aria-label={`Copy ${value}`}
+                >
+                    {copied ? <Check /> : <Copy />}
+                    {copied ? "Copied" : "Copy"}
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>{value}</TooltipContent>
+        </Tooltip>
     );
 }
 
 function Links() {
     const { env } = useSession();
+    const [page, setPage] = useState(1);
+    const [creating, setCreating] = useState(false);
+    const [deleting, setDeleting] = useState<string | null>(null);
 
-    const [slug, setSlug] = useState("");
-    const [targetUrl, setTargetUrl] = useState("");
-    const [referral, setReferral] = useState("");
-    const [formError, setFormError] = useState<string | null>(null);
-
-    // 0 until the first Load press; the list is manual.
-    const [page, setPage] = useState(0);
-    const listKey = ["links", env, page] as const;
-
-    const { data, isFetching, error, refetch } = useQuery<Paged<TrackedLink>>({
-        queryKey: listKey,
+    const { data, isPending, isFetching, error, refetch } = useQuery<Paged<TrackedLink>>({
+        queryKey: ["links", env, page],
         queryFn: async () => {
-            const res = await api(env, `/links?page=${Math.max(page, 1)}&nb=50`);
+            const res = await api(env, `/links?page=${page}&nb=50`);
             if (!res.ok) {
                 const text = await res.text();
                 throw new Error(`${res.status} ${text}`.trim());
             }
             return res.json();
         },
-        enabled: page > 0,
+        // The app disables queries by default; this list is small.
+        enabled: true,
     });
 
-    const createMutation = useMutation({
+    const deleteMutation = useMutation({
+        mutationFn: async (slugToDelete: string) => {
+            const res = await api(env, `/links/${encodeURIComponent(slugToDelete)}`, { method: "DELETE" });
+            if (!res.ok && res.status !== 404) {
+                const text = await res.text();
+                throw new Error(`${res.status} ${text}`.trim());
+            }
+        },
+        onSuccess: (_, slug) => {
+            toast.success(`Deleted ${slug}`);
+            void refetch();
+        },
+    });
+
+    const links = data?.items ?? [];
+
+    return (
+        <Page>
+            <PageHeader
+                title="Share links"
+                description={
+                    <>
+                        Branded links resolve at <code className="font-mono text-xs">polyfrost.org/go/&lt;slug&gt;</code> and count unique
+                        visits.
+                    </>
+                }
+                actions={
+                    <>
+                        <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+                            <RefreshCw className={isFetching ? "animate-spin" : undefined} />
+                            Refresh
+                        </Button>
+                        <Button onClick={() => setCreating(true)}>
+                            <Plus />
+                            New link
+                        </Button>
+                    </>
+                }
+            />
+
+            <ErrorBanner error={error ?? deleteMutation.error} />
+
+            {isPending ? (
+                <div className="flex flex-col gap-2" role="status" aria-label="Loading links">
+                    {Array.from({ length: 5 }, (_, i) => (
+                        <Skeleton key={i} className="h-11" />
+                    ))}
+                </div>
+            ) : !links.length && !error ? (
+                <Empty className="border border-dashed">
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <Link2 />
+                        </EmptyMedia>
+                        <EmptyTitle>No share links yet</EmptyTitle>
+                        <EmptyDescription>Make one to track visits to a page, optionally for a creator code.</EmptyDescription>
+                    </EmptyHeader>
+                    <Button onClick={() => setCreating(true)}>
+                        <Plus />
+                        New link
+                    </Button>
+                </Empty>
+            ) : (
+                <Table headers={["Slug", "Share link", "Target", "Creator code", "Unique visits", ""]} empty={false}>
+                    {links.map((link) => (
+                        <tr key={link.slug}>
+                            <td className="font-mono font-medium">{link.slug}</td>
+                            <td>
+                                <CopyButton value={shareUrl(link.slug)} />
+                            </td>
+                            <td className="max-w-xs truncate">
+                                <a
+                                    href={link.target_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                                >
+                                    <ExternalLink className="size-3.5 shrink-0" />
+                                    {link.target_url}
+                                </a>
+                            </td>
+                            <td className="font-mono text-muted-foreground">{link.referral ?? "None"}</td>
+                            <td className="text-right font-medium tabular-nums">{link.clicks.toLocaleString()}</td>
+                            <td className="text-right">
+                                <DeleteButton
+                                    label={`Delete ${link.slug}`}
+                                    pending={deleteMutation.isPending}
+                                    onDelete={() => setDeleting(link.slug)}
+                                />
+                            </td>
+                        </tr>
+                    ))}
+                </Table>
+            )}
+            <Pager page={page} totalPages={data?.total_pages ?? 1} totalItems={data?.total_items} onChange={setPage} />
+
+            {creating && (
+                <CreateLink
+                    env={env}
+                    onClose={() => setCreating(false)}
+                    onCreated={() => {
+                        setCreating(false);
+                        void refetch();
+                    }}
+                />
+            )}
+            <ConfirmDialog
+                open={deleting !== null}
+                onCancel={() => setDeleting(null)}
+                title={`Delete ${deleting}?`}
+                description="Its visit history is erased and the share link stops working."
+                action="Delete link"
+                onConfirm={() => {
+                    deleteMutation.mutate(deleting!);
+                    setDeleting(null);
+                }}
+            />
+        </Page>
+    );
+}
+
+function CreateLink({ env, onClose, onCreated }: { env: string; onClose: () => void; onCreated: () => void }) {
+    const [slug, setSlug] = useState("");
+    const [targetUrl, setTargetUrl] = useState("");
+    const [referral, setReferral] = useState("");
+
+    const create = useMutation({
         mutationFn: async () => {
             const res = await api(env, "/links", {
                 method: "POST",
@@ -102,206 +229,65 @@ function Links() {
             }
             return res.json() as Promise<TrackedLink>;
         },
-        onSuccess: () => {
-            setSlug("");
-            setTargetUrl("");
-            setReferral("");
-            setFormError(null);
-            // The list query is manual (enabled: false), so invalidation alone
-            // would not refresh it — refetch explicitly.
-            void refetch();
+        onSuccess: (link) => {
+            toast.success(`Created ${shareUrl(link.slug)}`);
+            onCreated();
         },
-        onError: (err) => setFormError((err as Error).message),
     });
-
-    const deleteMutation = useMutation({
-        mutationFn: async (slugToDelete: string) => {
-            const res = await api(
-                env,
-                `/links/${encodeURIComponent(slugToDelete)}`,
-                { method: "DELETE" },
-            );
-            if (!res.ok && res.status !== 404) {
-                const text = await res.text();
-                throw new Error(`${res.status} ${text}`.trim());
-            }
-        },
-        onSuccess: () => void refetch(),
-    });
-
-    const links = data?.items ?? [];
 
     return (
-        <div className="p-6 flex flex-col gap-6 max-w-5xl mx-auto w-full">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-                <h1 className="text-2xl font-bold text-gray-100 flex items-center gap-2">
-                    <Link2 size={22} className="text-[#61dafb]" />
-                    Tracked links
-                </h1>
-                <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                        onClick={() => (page ? refetch() : setPage(1))}
-                        disabled={isFetching}
-                        className="flex items-center gap-2 bg-[#61dafb] text-gray-900 font-semibold px-4 py-2 rounded disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            size={16}
-                            className={isFetching ? "animate-spin" : ""}
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-lg">
+                <form
+                    className="flex flex-col gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        create.mutate();
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>New share link</DialogTitle>
+                        <DialogDescription>Visitors to polyfrost.org/go/{slug.trim() || "<slug>"} go to the target.</DialogDescription>
+                    </DialogHeader>
+                    <Field label="Slug" help="Lowercase letters, digits, - and _.">
+                        <input
+                            value={slug}
+                            onChange={(e) => setSlug(e.target.value)}
+                            pattern="[a-z0-9_\-]+"
+                            required
+                            autoFocus
+                            placeholder="oneclient"
+                            className={`${inputClass} font-mono`}
                         />
-                        {isFetching ? "Loading…" : "Load"}
-                    </button>
-                </div>
-            </div>
-
-            <p className="text-sm text-gray-500 -mt-2">
-                Branded share links resolve at{" "}
-                <code className="text-gray-400">polyfrost.org/go/&lt;slug&gt;</code>{" "}
-                and count unique visits. Press Load to fetch them.
-            </p>
-
-            {/* Create */}
-            <form
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    createMutation.mutate();
-                }}
-                className="bg-gray-800 p-4 rounded-lg shadow-xl flex flex-col gap-3"
-            >
-                <div className="text-gray-300 font-semibold">Create a link</div>
-                <div className="flex flex-wrap gap-3">
-                    <input
-                        value={slug}
-                        onChange={(e) => setSlug(e.target.value)}
-                        placeholder="slug (a-z, 0-9, - _)"
-                        pattern="[a-z0-9_-]+"
-                        required
-                        className="flex-1 min-w-48 bg-gray-700 text-gray-200 px-3 py-2 rounded border border-gray-600 focus:outline-none focus:border-[#61dafb]"
-                    />
-                    <input
-                        value={targetUrl}
-                        onChange={(e) => setTargetUrl(e.target.value)}
-                        type="url"
-                        placeholder="https://polyfrost.org/projects/oneclient"
-                        required
-                        className="flex-2 min-w-80 bg-gray-700 text-gray-200 px-3 py-2 rounded border border-gray-600 focus:outline-none focus:border-[#61dafb]"
-                    />
-                    <input
-                        value={referral}
-                        onChange={(e) => setReferral(e.target.value.toUpperCase())}
-                        placeholder="creator code (optional)"
-                        title="Adds ref=CODE to the target and counts clicks for the code (Storefront → Referrals)"
-                        className="min-w-40 bg-gray-700 text-gray-200 px-3 py-2 rounded border border-gray-600 focus:outline-none focus:border-[#61dafb]"
-                    />
-                    <button
-                        type="submit"
-                        disabled={createMutation.isPending}
-                        className="flex items-center gap-2 bg-[#61dafb] text-gray-900 font-semibold px-4 py-2 rounded disabled:opacity-50"
-                    >
-                        <Plus size={16} />
-                        Create
-                    </button>
-                </div>
-                {formError && (
-                    <div className="text-sm text-red-300">{formError}</div>
-                )}
-            </form>
-
-            {error && (
-                <div className="bg-red-900/40 border border-red-700 text-red-200 px-4 py-3 rounded">
-                    Failed to load links: {(error as Error).message}
-                </div>
-            )}
-
-            {!data && !error && (
-                <div className="text-gray-500">
-                    Press Load to fetch tracked links.
-                </div>
-            )}
-
-            {data && (
-                <div className="bg-gray-800 rounded-lg shadow-xl overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="text-gray-400 border-b border-gray-700">
-                            <tr>
-                                <th className="px-4 py-3">Slug</th>
-                                <th className="px-4 py-3">Share link</th>
-                                <th className="px-4 py-3">Target</th>
-                                <th className="px-4 py-3">Creator code</th>
-                                <th className="px-4 py-3 text-right">
-                                    Unique visits
-                                </th>
-                                <th className="px-4 py-3"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {links.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={6}
-                                        className="px-4 py-4 text-gray-500"
-                                    >
-                                        No links yet.
-                                    </td>
-                                </tr>
-                            )}
-                            {links.map((link) => (
-                                <tr
-                                    key={link.slug}
-                                    className="border-b border-gray-700/60 last:border-0"
-                                >
-                                    <td className="px-4 py-3 font-mono text-gray-200">
-                                        {link.slug}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <CopyButton value={shareUrl(link.slug)} />
-                                    </td>
-                                    <td className="px-4 py-3 max-w-xs truncate">
-                                        <a
-                                            href={link.target_url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="inline-flex items-center gap-1 text-gray-400 hover:text-gray-200"
-                                        >
-                                            <ExternalLink size={14} />
-                                            {link.target_url}
-                                        </a>
-                                    </td>
-                                    <td className="px-4 py-3 font-mono text-gray-400">
-                                        {link.referral ?? "—"}
-                                    </td>
-                                    <td className="px-4 py-3 text-right font-semibold text-gray-100">
-                                        {link.clicks.toLocaleString()}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => {
-                                                if (
-                                                    confirm(
-                                                        `Delete "${link.slug}"? Its visit history is erased.`,
-                                                    )
-                                                )
-                                                    deleteMutation.mutate(
-                                                        link.slug,
-                                                    );
-                                            }}
-                                            className="inline-flex items-center gap-1 text-red-400 hover:text-red-300"
-                                        >
-                                            <Trash2 size={14} />
-                                            Delete
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-            <Pager
-                page={page}
-                totalPages={data?.total_pages ?? 1}
-                totalItems={data?.total_items}
-                onChange={setPage}
-            />
-        </div>
+                    </Field>
+                    <Field label="Target URL">
+                        <input
+                            value={targetUrl}
+                            onChange={(e) => setTargetUrl(e.target.value)}
+                            type="url"
+                            required
+                            placeholder="https://polyfrost.org/projects/oneclient"
+                            className={inputClass}
+                        />
+                    </Field>
+                    <Field label="Creator code" help="Optional. Adds ref=CODE to the target and counts clicks for the code (Store → Referrals).">
+                        <input
+                            value={referral}
+                            onChange={(e) => setReferral(e.target.value.toUpperCase())}
+                            className={`${inputClass} font-mono`}
+                        />
+                    </Field>
+                    <ErrorBanner error={create.error} />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={create.isPending}>
+                            {create.isPending ? "Creating…" : "Create link"}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

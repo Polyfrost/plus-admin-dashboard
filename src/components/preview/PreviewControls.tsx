@@ -1,6 +1,7 @@
 import { PREVIEW_PULSES, UNSET_CUSTOM_COLOR, hexColor, withCustomColor, type PaletteSlot } from "./manifest";
 
-export const control = "rounded bg-gray-800 px-2 py-1 text-gray-200 hover:bg-gray-700";
+export const control =
+    "inline-flex h-7 items-center rounded-md border border-input px-2 text-xs text-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30";
 
 export function CustomColorControls({
     slots,
@@ -32,17 +33,17 @@ export function CustomColorControls({
                             aria-label={set ? `${label} color` : `${label} color, not set`}
                             title={set ? undefined : "Not set: uses the designer's color"}
                             className={`h-5 w-6 cursor-pointer rounded bg-transparent p-0 ${
-                                set ? "border-0" : "border border-dashed border-gray-400 opacity-60"
+                                set ? "border-0" : "border border-dashed border-muted-foreground opacity-60"
                             }`}
                         />
                         {label}
-                        {!set && <span className="text-gray-500">(default)</span>}
+                        {!set && <span className="text-muted-foreground">(default)</span>}
                         {!set && (
                             <button
                                 type="button"
                                 onClick={() => onChange(withCustomColor(values, slot.id, hexColor(shown)))}
                                 aria-label={`Use this color for ${label}`}
-                                className="text-xs text-gray-400 underline hover:text-gray-200"
+                                className="text-xs text-muted-foreground underline hover:text-foreground"
                             >
                                 Use this color
                             </button>

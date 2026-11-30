@@ -49,28 +49,57 @@ export function toHex(color: number): string {
     return `#${color.toString(16).padStart(6, "0")}`;
 }
 
-/** Dashboard pages, in nav order, opening for any of their flags. */
-export const PAGES = [
-    { to: "/cosmetics", label: "Cosmetics", perm: Perm.MANAGE_COSMETICS },
-    { to: "/sets", label: "Sets", perm: Perm.MANAGE_COSMETICS },
-    { to: "/players", label: "Players", perm: Perm.MANAGE_COSMETICS },
-    { to: "/analytics", label: "Analytics", perm: Perm.VIEW_ANALYTICS },
-    { to: "/links", label: "Links", perm: Perm.MANAGE_LINKS },
+/** Sidebar sections, in order; a page opens for any of its flags. */
+export const NAV = [
     {
-        to: "/store",
-        label: "Store",
-        perm:
-            Perm.MANAGE_STORE |
-            Perm.MANAGE_COSMETICS |
-            Perm.GRANT_COSMETICS |
-            Perm.VIEW_ORDERS |
-            Perm.MANAGE_DISCOUNTS |
-            Perm.MANAGE_REFERRALS,
+        label: "Catalog",
+        pages: [
+            { to: "/cosmetics", label: "Cosmetics", icon: "shirt", perm: Perm.MANAGE_COSMETICS },
+            { to: "/sets", label: "Sets", icon: "sets", perm: Perm.MANAGE_COSMETICS },
+        ],
     },
-    { to: "/tokens", label: "Tokens", perm: Perm.MANAGE_API_TOKENS },
-    { to: "/chat", label: "Chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
-    { to: "/linking", label: "Linking", perm: Perm.VIEW_PLAYERS },
-    { to: "/events", label: "Events", perm: Perm.MANAGE_EVENTS },
-    { to: "/roles", label: "Roles", perm: Perm.MANAGE_ROLES },
-    { to: "/settings", label: "Settings", perm: Perm.ADMINISTRATOR },
+    {
+        label: "Commerce",
+        pages: [
+            {
+                to: "/store",
+                label: "Store",
+                icon: "store",
+                perm:
+                    Perm.MANAGE_STORE |
+                    Perm.MANAGE_COSMETICS |
+                    Perm.VIEW_ORDERS |
+                    Perm.MANAGE_DISCOUNTS |
+                    Perm.MANAGE_REFERRALS,
+            },
+        ],
+    },
+    {
+        label: "Community",
+        pages: [
+            {
+                to: "/players",
+                label: "Players",
+                icon: "users",
+                perm: Perm.MANAGE_COSMETICS | Perm.GRANT_COSMETICS | Perm.VIEW_PLAYERS,
+            },
+            { to: "/events", label: "Events", icon: "calendar", perm: Perm.MANAGE_EVENTS },
+            { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
+            { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
+        ],
+    },
+    {
+        label: "Insights",
+        pages: [{ to: "/analytics", label: "Analytics", icon: "chart", perm: Perm.VIEW_ANALYTICS }],
+    },
+    {
+        label: "Administration",
+        pages: [
+            { to: "/access", label: "Access", icon: "shield", perm: Perm.MANAGE_ROLES | Perm.MANAGE_API_TOKENS },
+            { to: "/settings", label: "Server settings", icon: "sliders", perm: Perm.ADMINISTRATOR },
+        ],
+    },
 ] as const;
+
+export type NavPage = (typeof NAV)[number]["pages"][number];
+export const PAGES: NavPage[] = NAV.flatMap((section): NavPage[] => [...section.pages]);

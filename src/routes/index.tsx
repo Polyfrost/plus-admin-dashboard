@@ -13,7 +13,7 @@ function Index() {
 
     if (!page) {
         return (
-            <p className="p-6 text-gray-400">
+            <p className="p-6 text-muted-foreground">
                 Your roles do not grant any dashboard pages.
             </p>
         );

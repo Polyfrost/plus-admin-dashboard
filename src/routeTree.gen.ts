@@ -9,25 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetsRouteImport } from './routes/sets'
-import { Route as RolesRouteImport } from './routes/roles'
 import { Route as PlayersRouteImport } from './routes/players'
 import { Route as LinksRouteImport } from './routes/links'
-import { Route as LinkingRouteImport } from './routes/linking'
 import { Route as EventsRouteImport } from './routes/events'
 import { Route as CosmeticsRouteImport } from './routes/cosmetics'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AccessRouteImport } from './routes/access'
 import { Route as IndexRouteImport } from './routes/index'
 
-const TokensRoute = TokensRouteImport.update({
-  id: '/tokens',
-  path: '/tokens',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const StoreRoute = StoreRouteImport.update({
   id: '/store',
   path: '/store',
@@ -43,11 +36,6 @@ const SetsRoute = SetsRouteImport.update({
   path: '/sets',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RolesRoute = RolesRouteImport.update({
-  id: '/roles',
-  path: '/roles',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PlayersRoute = PlayersRouteImport.update({
   id: '/players',
   path: '/players',
@@ -56,11 +44,6 @@ const PlayersRoute = PlayersRouteImport.update({
 const LinksRoute = LinksRouteImport.update({
   id: '/links',
   path: '/links',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LinkingRoute = LinkingRouteImport.update({
-  id: '/linking',
-  path: '/linking',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EventsRoute = EventsRouteImport.update({
@@ -83,6 +66,11 @@ const AnalyticsRoute = AnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccessRoute = AccessRouteImport.update({
+  id: '/access',
+  path: '/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -91,123 +79,102 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
-  '/linking': typeof LinkingRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
-  '/roles': typeof RolesRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
-  '/tokens': typeof TokensRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
-  '/linking': typeof LinkingRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
-  '/roles': typeof RolesRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
-  '/tokens': typeof TokensRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
-  '/linking': typeof LinkingRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
-  '/roles': typeof RolesRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
-  '/tokens': typeof TokensRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/access'
     | '/analytics'
     | '/chat'
     | '/cosmetics'
     | '/events'
-    | '/linking'
     | '/links'
     | '/players'
-    | '/roles'
     | '/sets'
     | '/settings'
     | '/store'
-    | '/tokens'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/access'
     | '/analytics'
     | '/chat'
     | '/cosmetics'
     | '/events'
-    | '/linking'
     | '/links'
     | '/players'
-    | '/roles'
     | '/sets'
     | '/settings'
     | '/store'
-    | '/tokens'
   id:
     | '__root__'
     | '/'
+    | '/access'
     | '/analytics'
     | '/chat'
     | '/cosmetics'
     | '/events'
-    | '/linking'
     | '/links'
     | '/players'
-    | '/roles'
     | '/sets'
     | '/settings'
     | '/store'
-    | '/tokens'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccessRoute: typeof AccessRoute
   AnalyticsRoute: typeof AnalyticsRoute
   ChatRoute: typeof ChatRoute
   CosmeticsRoute: typeof CosmeticsRoute
   EventsRoute: typeof EventsRoute
-  LinkingRoute: typeof LinkingRoute
   LinksRoute: typeof LinksRoute
   PlayersRoute: typeof PlayersRoute
-  RolesRoute: typeof RolesRoute
   SetsRoute: typeof SetsRoute
   SettingsRoute: typeof SettingsRoute
   StoreRoute: typeof StoreRoute
-  TokensRoute: typeof TokensRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/tokens': {
-      id: '/tokens'
-      path: '/tokens'
-      fullPath: '/tokens'
-      preLoaderRoute: typeof TokensRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/store': {
       id: '/store'
       path: '/store'
@@ -229,13 +196,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/roles': {
-      id: '/roles'
-      path: '/roles'
-      fullPath: '/roles'
-      preLoaderRoute: typeof RolesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/players': {
       id: '/players'
       path: '/players'
@@ -248,13 +208,6 @@ declare module '@tanstack/react-router' {
       path: '/links'
       fullPath: '/links'
       preLoaderRoute: typeof LinksRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/linking': {
-      id: '/linking'
-      path: '/linking'
-      fullPath: '/linking'
-      preLoaderRoute: typeof LinkingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/events': {
@@ -285,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/access': {
+      id: '/access'
+      path: '/access'
+      fullPath: '/access'
+      preLoaderRoute: typeof AccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -297,18 +257,16 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccessRoute: AccessRoute,
   AnalyticsRoute: AnalyticsRoute,
   ChatRoute: ChatRoute,
   CosmeticsRoute: CosmeticsRoute,
   EventsRoute: EventsRoute,
-  LinkingRoute: LinkingRoute,
   LinksRoute: LinksRoute,
   PlayersRoute: PlayersRoute,
-  RolesRoute: RolesRoute,
   SetsRoute: SetsRoute,
   SettingsRoute: SettingsRoute,
   StoreRoute: StoreRoute,
-  TokensRoute: TokensRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

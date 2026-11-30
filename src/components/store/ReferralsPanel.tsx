@@ -1,24 +1,22 @@
 import { useState } from "react";
-import { Pencil, Plus, Save, X } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { formatMinor, useAdminMutation, useAdminQuery, usePagedQuery, type Paged } from "@/lib/store-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Badge, ErrorBanner, Field, Pager, Table, Toggle, inputClass } from "./shared";
 import {
-    formatMinor,
-    useAdminMutation,
-    useAdminQuery,
-    usePagedQuery,
-    type Paged,
-} from "@/lib/store-api";
-import {
-    Badge,
-    DeleteButton,
-    ErrorBanner,
-    Field,
-    Pager,
-    Panel,
-    Table,
-    Toggle,
-    inputClass,
-    primaryButton,
-} from "./shared";
+    ConfirmDelete,
+    EmptyList,
+    FilterSelect,
+    FormDialog,
+    ListSkeleton,
+    SearchBox,
+    Toolbar,
+    errorMessage,
+    useStoreSearch,
+} from "./kit";
 
 interface Referral {
     code: string;
@@ -38,11 +36,19 @@ interface Coupon {
     code: string | null;
 }
 
+const STATUSES = [
+    { value: "active", label: "Active" },
+    { value: "disabled", label: "Disabled" },
+] as const;
+
 export function ReferralsPanel() {
-    const referrals = usePagedQuery<Referral>("/v1/admin/referrals");
+    // ponytail: the backend has no search, so filters apply to the loaded page of 100.
+    const referrals = usePagedQuery<Referral>("/v1/admin/referrals", 100);
     // ponytail: only the newest 100 coupons are offered and named here; add a coupon search if that runs out.
     const coupons = useAdminQuery<Paged<Coupon>>("/v1/admin/discounts?kind=coupon&nb=100");
-    const [editing, setEditing] = useState<string | null>(null);
+    const [search, set] = useStoreSearch();
+    // A code to edit, or `null` for a new one.
+    const [editing, setEditing] = useState<Referral | null | undefined>();
 
     const remove = useAdminMutation<string>((code) => ({
         method: "DELETE",
@@ -55,211 +61,154 @@ export function ReferralsPanel() {
         return coupon ? `${coupon.name} (${coupon.code})` : `#${id}`;
     };
 
+    const q = (search.q ?? "").trim().toLowerCase();
+    const status = STATUSES.find((s) => s.value === search.status)?.value;
+    const shown = (referrals.data?.items ?? []).filter(
+        (referral) =>
+            (!status || referral.enabled === (status === "active")) &&
+            (!q || `${referral.code} ${referral.name}`.toLowerCase().includes(q)),
+    );
+
     return (
-        <Panel
-            title="Referrals"
-            description="Creator codes buyers pass to checkout. A linked coupon applies by itself whenever the code is used. Point a tracked link (Links page) at a code to count its clicks here."
-        >
-            <ReferralForm coupons={coupons.data?.items ?? []} />
-            <ErrorBanner error={referrals.error ?? remove.error} />
-            <Table
-                headers={["Code", "Owner", "Coupon", "Orders", "Revenue", "Clicks", "Status", ""]}
-                empty={!referrals.isPending && !referrals.data?.items.length}
-            >
-                {referrals.data?.items.map((referral) => {
-                    const open = editing === referral.code;
-                    return (
-                        <ReferralRow
-                            key={referral.code}
-                            referral={referral}
-                            coupon={couponName(referral.discount_id)}
-                            coupons={coupons.data?.items ?? []}
-                            open={open}
-                            onToggle={() => setEditing(open ? null : referral.code)}
-                            pending={remove.isPending}
-                            onDelete={() => {
-                                if (
-                                    confirm(
-                                        `Delete the code ${referral.code}? Its orders keep the code, but tracked links pointing at it are unlinked. Disabling it is usually better.`,
-                                    )
-                                ) {
-                                    remove.mutate(referral.code);
-                                }
-                            }}
-                        />
-                    );
-                })}
-            </Table>
+        <div className="flex flex-col gap-4">
+            <Toolbar>
+                <SearchBox value={search.q ?? ""} onChange={(next) => set({ q: next || undefined })} placeholder="Search codes or owners" />
+                <FilterSelect label="Status" value={status} onChange={(next) => set({ status: next })} options={STATUSES} all="Any status" />
+                <Button className="ml-auto" onClick={() => setEditing(null)}>
+                    <Plus />
+                    New creator code
+                </Button>
+            </Toolbar>
+            <p className="text-sm text-muted-foreground">
+                Creator codes buyers pass to checkout. A linked coupon applies by itself whenever the code is used. Point a
+                tracked link (Share links page) at a code to count its clicks here.
+            </p>
+            <ErrorBanner error={referrals.error} />
+            {referrals.isPending ? (
+                <ListSkeleton />
+            ) : !shown.length ? (
+                <EmptyList filtered={Boolean(q || status)} noun="creator codes" onReset={() => set({ q: undefined, status: undefined })} />
+            ) : (
+                <Table headers={["Code", "Owner", "Coupon", "Orders", "Revenue", "Clicks", "Status", ""]} empty={false}>
+                    {shown.map((referral) => (
+                        <tr key={referral.code}>
+                            <td className="font-mono font-medium">{referral.code}</td>
+                            <td>{referral.name}</td>
+                            <td className="text-muted-foreground">{couponName(referral.discount_id)}</td>
+                            <td className="tabular-nums">{referral.orders}</td>
+                            <td className="tabular-nums">
+                                {referral.revenue_minor === null ? "—" : formatMinor(referral.revenue_minor, "USD")}
+                            </td>
+                            <td className="tabular-nums">{referral.clicks}</td>
+                            <td>
+                                <Badge tone={referral.enabled ? "green" : "amber"}>{referral.enabled ? "Active" : "Disabled"}</Badge>
+                            </td>
+                            <td>
+                                <div className="flex items-center justify-end gap-1">
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                onClick={() => setEditing(referral)}
+                                                aria-label={`Edit ${referral.code}`}
+                                            >
+                                                <Pencil />
+                                            </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>Edit</TooltipContent>
+                                    </Tooltip>
+                                    <ConfirmDelete
+                                        title={`Delete the code ${referral.code}?`}
+                                        description="Its orders keep the code, but tracked links pointing at it are unlinked. Disabling it is usually better."
+                                        pending={remove.isPending}
+                                        onConfirm={() =>
+                                            remove.mutate(referral.code, {
+                                                onSuccess: () => toast.success(`Deleted ${referral.code}`),
+                                                onError: (error) => toast.error(errorMessage(error)),
+                                            })
+                                        }
+                                    />
+                                </div>
+                            </td>
+                        </tr>
+                    ))}
+                </Table>
+            )}
             <Pager
                 page={referrals.page}
                 totalPages={referrals.data?.total_pages ?? 1}
                 totalItems={referrals.data?.total_items}
                 onChange={referrals.setPage}
             />
-        </Panel>
-    );
-}
-
-function ReferralRow({
-    referral,
-    coupon,
-    coupons,
-    open,
-    onToggle,
-    pending,
-    onDelete,
-}: {
-    referral: Referral;
-    coupon: string;
-    coupons: Coupon[];
-    open: boolean;
-    onToggle: () => void;
-    pending: boolean;
-    onDelete: () => void;
-}) {
-    return (
-        <>
-            <tr>
-                <td className="px-4 py-3 font-mono">{referral.code}</td>
-                <td className="px-4 py-3">{referral.name}</td>
-                <td className="px-4 py-3 text-gray-400">{coupon}</td>
-                <td className="px-4 py-3">{referral.orders}</td>
-                <td className="px-4 py-3">
-                    {referral.revenue_minor === null ? "—" : formatMinor(referral.revenue_minor, "USD")}
-                </td>
-                <td className="px-4 py-3">{referral.clicks}</td>
-                <td className="px-4 py-3">
-                    <Badge tone={referral.enabled ? "green" : "amber"}>
-                        {referral.enabled ? "active" : "disabled"}
-                    </Badge>
-                </td>
-                <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={onToggle}
-                            title="Edit"
-                            className="text-gray-400 hover:text-gray-100"
-                        >
-                            {open ? <X size={16} /> : <Pencil size={16} />}
-                        </button>
-                        <DeleteButton pending={pending} onDelete={onDelete} />
-                    </div>
-                </td>
-            </tr>
-            {open && (
-                <tr>
-                    <td colSpan={8} className="bg-gray-900/40 px-4 py-4">
-                        <ReferralForm initial={referral} coupons={coupons} />
-                    </td>
-                </tr>
+            {editing !== undefined && (
+                <ReferralForm
+                    initial={editing ?? undefined}
+                    coupons={coupons.data?.items ?? []}
+                    onClose={() => setEditing(undefined)}
+                />
             )}
-        </>
+        </div>
     );
 }
 
 /** Creates a code, or edits `initial`. The code itself can't change. */
-function ReferralForm({
-    initial,
-    coupons,
-}: {
-    initial?: Referral;
-    coupons: Coupon[];
-}) {
+function ReferralForm({ initial, coupons, onClose }: { initial?: Referral; coupons: Coupon[]; onClose: () => void }) {
     const [code, setCode] = useState(initial?.code ?? "");
     const [name, setName] = useState(initial?.name ?? "");
-    const [discount, setDiscount] = useState(
-        initial?.discount_id == null ? "" : String(initial.discount_id),
-    );
+    const [discount, setDiscount] = useState(initial?.discount_id == null ? "" : String(initial.discount_id));
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
 
     const save = useAdminMutation<void>(() => {
-        const body = {
-            name,
-            discount_id: discount ? Number(discount) : null,
-            enabled,
-        };
+        const body = { name, discount_id: discount ? Number(discount) : null, enabled };
         return initial
-            ? {
-                  method: "POST",
-                  path: `/v1/admin/referrals/${encodeURIComponent(initial.code)}`,
-                  body,
-              }
+            ? { method: "POST", path: `/v1/admin/referrals/${encodeURIComponent(initial.code)}`, body }
             : { method: "POST", path: "/v1/admin/referrals", body: { ...body, code } };
     });
 
     return (
-        <form
-            onSubmit={(event) => {
-                event.preventDefault();
+        <FormDialog
+            open
+            onOpenChange={(next) => !next && onClose()}
+            title={initial ? `Edit ${initial.code}` : "New creator code"}
+            submitLabel={initial ? "Save code" : "Create code"}
+            pending={save.isPending}
+            disabled={!name.trim() || (!initial && !code.trim())}
+            error={save.error}
+            onSubmit={() =>
                 save.mutate(undefined, {
                     onSuccess: () => {
-                        if (!initial) {
-                            setCode("");
-                            setName("");
-                            setDiscount("");
-                            setEnabled(true);
-                        }
+                        toast.success(initial ? "Saved" : `Created ${code}`);
+                        onClose();
                     },
-                });
-            }}
-            className={
-                initial
-                    ? "flex flex-col gap-3"
-                    : "flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl"
+                })
             }
         >
-            <div className="font-semibold text-gray-300">
-                {initial ? `Edit ${initial.code}` : "Create a creator code"}
-            </div>
-            <div className="flex flex-wrap gap-3">
-                {!initial && (
-                    <Field label="Code" help="A-Z, 0-9, - and _; stored upper case">
-                        <input
-                            value={code}
-                            onChange={(event) => setCode(event.target.value.toUpperCase())}
-                            required
-                            placeholder="LYNITH"
-                            className={inputClass}
-                        />
-                    </Field>
-                )}
-                <Field label="Owner">
-                    <input
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
+            {!initial && (
+                <Field label="Code" help="A–Z, 0–9, - and _; stored upper case">
+                    <Input
+                        value={code}
+                        onChange={(event) => setCode(event.target.value.toUpperCase())}
                         required
-                        placeholder="Creator name"
-                        className={inputClass}
+                        placeholder="LYNITH"
+                        className="font-mono"
                     />
                 </Field>
-                <Field label="Coupon" help="Applied automatically with the code">
-                    <select
-                        value={discount}
-                        onChange={(event) => setDiscount(event.target.value)}
-                        className={inputClass}
-                    >
-                        <option value="">None</option>
-                        {coupons.map((coupon) => (
-                            <option key={coupon.id} value={coupon.id}>
-                                {coupon.name} ({coupon.code})
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-            </div>
-            <Toggle label="Active" checked={enabled} onChange={setEnabled} />
-            <ErrorBanner error={save.error} />
-            {initial && save.isSuccess && (
-                <p className="text-sm text-green-300">Saved.</p>
             )}
-            <button
-                type="submit"
-                disabled={!name.trim() || (!initial && !code.trim()) || save.isPending}
-                className={primaryButton}
-            >
-                {initial ? <Save size={16} /> : <Plus size={16} />}
-                {save.isPending ? "Saving…" : initial ? "Save code" : "Create code"}
-            </button>
-        </form>
+            <Field label="Owner">
+                <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Creator name" />
+            </Field>
+            <Field label="Coupon" help="Applied automatically with the code">
+                <select value={discount} onChange={(event) => setDiscount(event.target.value)} className={inputClass}>
+                    <option value="">None</option>
+                    {coupons.map((coupon) => (
+                        <option key={coupon.id} value={coupon.id}>
+                            {coupon.name} ({coupon.code})
+                        </option>
+                    ))}
+                </select>
+            </Field>
+            <Toggle label="Active" checked={enabled} onChange={setEnabled} />
+        </FormDialog>
     );
 }

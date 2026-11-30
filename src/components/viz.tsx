@@ -1,5 +1,9 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Download } from "lucide-react";
+import { Download, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
     Area,
     AreaChart,
@@ -20,7 +24,7 @@ import { csvFilename, downloadCsv } from "@/lib/csv";
 
 /** Categorical slots, assigned in order and never cycled. */
 export const SERIES_COLORS = [
-    "#3987e5", // 1 blue
+    "var(--primary)", // 1 brand blue
     "#d95926", // 2 orange
     "#199e70", // 3 aqua
     "#c98500", // 4 yellow
@@ -47,11 +51,12 @@ const SEQUENTIAL = [
     "#cde2fb",
 ] as const;
 
+/** Chart chrome follows the theme tokens, so it reads in light and dark. */
 const INK = {
-    empty: "#232f3f", // a heat cell holding zero
-    grid: "#364153", // gray-700
-    axis: "#4a5565", // gray-600
-    muted: "#99a1af", // gray-400
+    empty: "var(--muted)", // a heat cell holding zero
+    grid: "var(--border)",
+    axis: "var(--border)",
+    muted: "var(--muted-foreground)",
 };
 
 export interface ChartSeries {
@@ -125,13 +130,15 @@ function chrome({
                 cursor={cursor}
                 formatter={(value) => formatValue(Number(value))}
                 contentStyle={{
-                    background: "#101828",
-                    border: `1px solid ${INK.grid}`,
-                    borderRadius: 6,
+                    background: "var(--popover)",
+                    color: "var(--popover-foreground)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    fontSize: 12,
                 }}
                 labelStyle={{ color: INK.muted }}
             />
-            {seriesCount > 1 && <Legend />}
+            {seriesCount > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
         </>
     );
 }
@@ -139,7 +146,7 @@ function chrome({
 function EmptyPlot({ height }: { height: number }) {
     return (
         <div
-            className="flex items-center justify-center text-sm text-gray-500"
+            className="flex items-center justify-center text-sm text-muted-foreground"
             style={{ height }}
         >
             No data in this range.
@@ -250,7 +257,7 @@ export function ColumnChart({
                     formatValue,
                     formatTick,
                     seriesCount: series.length,
-                    cursor: { fill: "#ffffff", fillOpacity: 0.04 },
+                    cursor: { fill: "var(--foreground)", fillOpacity: 0.05 },
                 })}
                 {series.map((one) => (
                     <Bar
@@ -293,7 +300,7 @@ export function HBarList({
     limit?: number;
 }) {
     if (items.length === 0) {
-        return <div className="text-sm text-gray-500">{empty}</div>;
+        return <div className="text-sm text-muted-foreground">{empty}</div>;
     }
 
     const shown = items.slice(0, limit);
@@ -305,19 +312,19 @@ export function HBarList({
             {shown.map((item) => (
                 <div key={item.key} className="flex flex-col gap-1">
                     <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span className="truncate text-gray-300">
+                        <span className="truncate">
                             {item.label}
                         </span>
-                        <span className="shrink-0 tabular-nums text-gray-400">
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
                             {formatValue(item.value)}
                             {item.sub && (
-                                <span className="ml-1 text-gray-500">
+                                <span className="ml-1 text-muted-foreground/70">
                                     {item.sub}
                                 </span>
                             )}
                         </span>
                     </div>
-                    <div className="h-2 rounded-sm bg-gray-700/60">
+                    <div className="h-2 rounded-sm bg-muted">
                         <div
                             className="h-full rounded-r-sm"
                             style={{
@@ -329,7 +336,7 @@ export function HBarList({
                 </div>
             ))}
             {hidden > 0 && (
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-muted-foreground">
                     +{hidden.toLocaleString()} more in the table view
                 </div>
             )}
@@ -378,7 +385,7 @@ export function Heatmap({
                         {colLabels.map((label, col) => (
                             <div
                                 key={label}
-                                className="pb-1 text-center text-[10px] text-gray-500 tabular-nums"
+                                className="pb-1 text-center text-[10px] text-muted-foreground tabular-nums"
                             >
                                 {col % 2 === 0 ? label : ""}
                             </div>
@@ -386,7 +393,7 @@ export function Heatmap({
 
                         {rowLabels.map((rowLabel, row) => (
                             <div key={rowLabel} className="contents">
-                                <div className="flex items-center pr-2 text-right text-[11px] text-gray-400">
+                                <div className="flex items-center pr-2 text-right text-[11px] text-muted-foreground">
                                     {rowLabel}
                                 </div>
                                 {colLabels.map((colLabel, col) => (
@@ -407,7 +414,7 @@ export function Heatmap({
                 </div>
             </div>
 
-            <div className="mt-3 flex items-center gap-2 text-[11px] text-gray-500">
+            <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span>{scaleLabel}</span>
                 <span className="tabular-nums">0</span>
                 <span className="flex gap-px">
@@ -461,16 +468,18 @@ export function CsvButton({
     const scope = useContext(ExportScope);
 
     return (
-        <button
+        <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => downloadCsv(csvFilename(title, scope), data)}
             disabled={data.rows.length === 0}
-            title={`Download ${title} as CSV`}
-            className="flex items-center gap-1 rounded border border-gray-600 px-2 py-1 text-xs text-gray-400 hover:border-gray-500 hover:text-gray-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-600 disabled:hover:text-gray-400"
+            aria-label={`Download ${title} as CSV`}
+            className="text-muted-foreground"
         >
-            <Download size={12} />
+            <Download />
             CSV
-        </button>
+        </Button>
     );
 }
 
@@ -482,16 +491,18 @@ export function DataTable({
     maxHeight?: string | undefined;
 }) {
     return (
-        <div className="overflow-auto" style={{ maxHeight }}>
+        <div className="overflow-auto rounded-lg border" style={{ maxHeight }}>
             <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-gray-800 text-gray-400">
-                    <tr className="border-b border-gray-700">
+                <thead className="sticky top-0 bg-muted text-muted-foreground">
+                    <tr className="border-b">
                         {data.columns.map((column, index) => (
                             <th
                                 key={column}
-                                className={`px-3 py-2 font-medium whitespace-nowrap ${
-                                    index === 0 ? "" : "text-right"
-                                }`}
+                                scope="col"
+                                className={cn(
+                                    "px-3 py-2 font-medium whitespace-nowrap",
+                                    index !== 0 && "text-right",
+                                )}
                             >
                                 {column}
                             </th>
@@ -503,7 +514,7 @@ export function DataTable({
                         <tr>
                             <td
                                 colSpan={data.columns.length}
-                                className="px-3 py-3 text-gray-500"
+                                className="px-3 py-3 text-muted-foreground"
                             >
                                 No rows in this range.
                             </td>
@@ -512,16 +523,15 @@ export function DataTable({
                     {data.rows.map((row, rowIndex) => (
                         <tr
                             key={rowIndex}
-                            className="border-b border-gray-700/50 last:border-0"
+                            className="border-b last:border-0 hover:bg-muted/40"
                         >
                             {row.map((cell, cellIndex) => (
                                 <td
                                     key={cellIndex}
-                                    className={`px-3 py-1.5 whitespace-nowrap ${
-                                        cellIndex === 0
-                                            ? "text-gray-300"
-                                            : "text-right tabular-nums text-gray-200"
-                                    }`}
+                                    className={cn(
+                                        "px-3 py-1.5 whitespace-nowrap",
+                                        cellIndex !== 0 && "text-right tabular-nums",
+                                    )}
                                 >
                                     {cell}
                                 </td>
@@ -536,7 +546,7 @@ export function DataTable({
 
 /**
  * A chart in a card, with a toggle to read the same data as a table. The range
- * itself is chosen once, in the filter row above the page.
+ * itself is chosen once, in the filter bar above the page.
  */
 export function ChartCard({
     title,
@@ -558,39 +568,37 @@ export function ChartCard({
     const [showTable, setShowTable] = useState(!children);
 
     return (
-        <div
-            className={`flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl ${className}`}
-        >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                    <div className="font-semibold text-gray-200">{title}</div>
-                    {subtitle && (
-                        <div className="text-xs text-gray-500">{subtitle}</div>
-                    )}
-                </div>
-                <div className="flex items-center gap-2">
+        <Card className={className}>
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+                {subtitle && (
+                    <CardDescription className="text-xs">{subtitle}</CardDescription>
+                )}
+                <CardAction className="flex items-center gap-1">
                     {actions}
                     {table && children && (
-                        <button
+                        <Button
                             type="button"
+                            variant="ghost"
+                            size="xs"
+                            aria-pressed={showTable}
                             onClick={() => setShowTable((open) => !open)}
-                            className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-400 hover:border-gray-500 hover:text-gray-200"
+                            className="text-muted-foreground"
                         >
-                            {showTable ? "Chart" : "Table"}
-                        </button>
+                            {showTable ? "Show chart" : "Show table"}
+                        </Button>
                     )}
                     {table && <CsvButton title={title} data={table} />}
-                </div>
-            </div>
-
-            <div>
+                </CardAction>
+            </CardHeader>
+            <CardContent>
                 {showTable && table ? (
                     <DataTable data={table} maxHeight={tableMaxHeight} />
                 ) : (
                     children
                 )}
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     );
 }
 
@@ -608,25 +616,28 @@ export function StatTile({
     hero?: boolean;
 }) {
     return (
-        <div className="flex flex-col gap-2 rounded-lg bg-gray-800 p-4 shadow-xl">
-            <div className="flex items-center gap-2 text-sm text-gray-400">
-                {icon && <span className="text-[#61dafb]">{icon}</span>}
+        <Card size="sm" className="gap-1.5 px-4">
+            <div className="flex items-center gap-2 text-muted-foreground [&_svg]:size-4 [&_svg]:text-primary">
+                {icon && <span aria-hidden>{icon}</span>}
                 <span>{label}</span>
             </div>
             <div
-                className={
-                    hero
-                        ? "text-5xl font-bold text-gray-100"
-                        : "text-2xl font-bold text-gray-100"
-                }
+                className={cn(
+                    "font-semibold tracking-tight tabular-nums",
+                    hero ? "text-4xl" : "text-2xl",
+                )}
             >
                 {value}
             </div>
-            {sub && <div className="text-xs text-gray-500">{sub}</div>}
-        </div>
+            {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+        </Card>
     );
 }
 
+/**
+ * A titled group of cards. The description — often several sentences on how
+ * the figures are measured — sits behind an "About" popover so the charts lead.
+ */
 export function Section({
     id,
     title,
@@ -638,14 +649,30 @@ export function Section({
     description?: ReactNode;
     children: ReactNode;
 }) {
+    const headingId = `${id}-heading`;
     return (
-        <section id={id} className="flex scroll-mt-4 flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
+        <section id={id} aria-labelledby={headingId} className="flex scroll-mt-32 flex-col gap-4">
+            <div className="flex items-center gap-2">
+                <h2 id={headingId} className="text-lg font-semibold tracking-tight">
+                    {title}
+                </h2>
                 {description && (
-                    <p className="max-w-3xl text-sm text-gray-500">
-                        {description}
-                    </p>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="xs"
+                                className="text-muted-foreground"
+                                aria-label={`About ${title}`}
+                            >
+                                <Info />
+                                About
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] text-sm text-muted-foreground">
+                            {description}
+                        </PopoverContent>
+                    </Popover>
                 )}
             </div>
             {children}
