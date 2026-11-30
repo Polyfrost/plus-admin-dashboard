@@ -167,11 +167,11 @@ export function DailySection({
                         <div
                             className={`flex flex-col gap-4 ${dimmed ? "opacity-50" : ""}`}
                         >
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-gray-500">
+                            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
                                 <span>{rangeLabel(data.start, data.end)}</span>
                                 <span>
                                     Final through{" "}
-                                    <span className="text-gray-300">
+                                    <span className="text-foreground">
                                         {data.computed_through
                                             ? formatDayLabel(
                                                   data.computed_through,

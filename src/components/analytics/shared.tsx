@@ -4,6 +4,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Component, type ReactNode } from "react";
 import { formatNumber } from "@/lib/analytics";
 import type { ChartSeries, TableData } from "@/components/viz";
+import { CircleAlert, TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** A figure the API may not report at all, as opposed to reporting a zero. */
 export function optional(
@@ -28,18 +31,23 @@ export function SectionBody<T>({
 }) {
     if (query.error) {
         return (
-            <div className="rounded border border-red-700 bg-red-900/40 px-4 py-3 text-sm text-red-200">
-                Failed to load {what}: {(query.error as Error).message}
-            </div>
+            <Alert variant="destructive">
+                <CircleAlert />
+                <AlertDescription>
+                    Failed to load {what}: {(query.error as Error).message}
+                </AlertDescription>
+            </Alert>
         );
     }
     if (!query.data) {
         return (
-            <div className="rounded-lg bg-gray-800/60 px-4 py-6 text-sm text-gray-500">
-                {query.isFetching
-                    ? `Loading ${what}…`
-                    : `Press Load to fetch ${what}.`}
-            </div>
+            query.isFetching ? (
+                <SectionSkeleton what={what} />
+            ) : (
+                <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    Press Load to fetch {what}.
+                </p>
+            )
         );
     }
     return (
@@ -91,11 +99,14 @@ class SectionErrorBoundary extends Component<
     render() {
         if (!this.state.error) return this.props.children;
         return (
-            <div className="rounded border border-amber-700 bg-amber-900/30 px-4 py-3 text-sm text-amber-200">
-                Could not render {this.props.what}: {this.state.error.message}.
-                This environment may be running an API older than this
-                dashboard.
-            </div>
+            <Alert>
+                <TriangleAlert />
+                <AlertDescription>
+                    Could not render {this.props.what}:{" "}
+                    {this.state.error.message}. This environment may be
+                    running an API older than this dashboard.
+                </AlertDescription>
+            </Alert>
         );
     }
 }
@@ -126,3 +137,18 @@ export const TileGrid = ({ children }: { children: ReactNode }) => (
         {children}
     </div>
 );
+
+/** Placeholder shaped like a row of tiles over a chart. */
+export function SectionSkeleton({ what }: { what: string }) {
+    return (
+        <div role="status" aria-busy className="flex flex-col gap-4">
+            <span className="sr-only">Loading {what}…</span>
+            <TileGrid>
+                {[0, 1, 2, 3].map((index) => (
+                    <Skeleton key={index} className="h-24 rounded-xl" />
+                ))}
+            </TileGrid>
+            <Skeleton className="h-64 rounded-xl" />
+        </div>
+    );
+}

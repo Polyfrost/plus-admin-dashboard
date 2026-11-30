@@ -1,6 +1,9 @@
 import { useMemo } from "react";
 import { X } from "lucide-react";
 import { inputClass } from "@/components/store/shared";
+import { CosmeticPicker, type PickerItem } from "@/components/cosmetics/CosmeticPicker";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { cosmeticLabel, hiddenNote, variantKeys, type CatalogWithKeys, type RequirementDraft } from "@/lib/sets-api";
 
 const KINDS: { value: RequirementDraft["kind"]; label: string }[] = [
@@ -16,95 +19,110 @@ function switchKind(current: RequirementDraft, kind: RequirementDraft["kind"]): 
     return { kind, groupId, variantKey: current.kind === "variant" ? current.variantKey : "" };
 }
 
+/** Every cosmetic, each variant on its own: sets and combos ask for exact ids. */
+export function useVariantItems(catalog: CatalogWithKeys | undefined): PickerItem<number>[] {
+    return useMemo(
+        () =>
+            (catalog?.cosmetics ?? []).map((cosmetic) => {
+                const note = hiddenNote(catalog, cosmetic);
+                return {
+                    id: cosmetic.id,
+                    name: cosmeticLabel(catalog, cosmetic.id),
+                    type: cosmetic.type,
+                    cover: cosmetic.cover_url,
+                    preview: cosmetic.preview_url,
+                    hint: [`#${cosmetic.id}`, note].filter(Boolean).join(" · "),
+                    muted: note !== null,
+                };
+            }),
+        [catalog],
+    );
+}
+
+function useGroupItems(catalog: CatalogWithKeys | undefined): PickerItem<number>[] {
+    return useMemo(
+        () =>
+            (catalog?.groups ?? []).map((group) => {
+                const variants = (catalog?.cosmetics ?? []).filter((cosmetic) => cosmetic.group_id === group.id);
+                return {
+                    id: group.id,
+                    name: group.name,
+                    type: group.type,
+                    cover: variants.find((variant) => variant.cover_url)?.cover_url,
+                    hint: [`${variants.length} variant${variants.length === 1 ? "" : "s"}`, `#${group.id}`, group.enabled ? null : "hidden"]
+                        .filter(Boolean)
+                        .join(" · "),
+                    muted: !group.enabled,
+                };
+            }),
+        [catalog],
+    );
+}
+
 export function RequirementEditor({
     index,
     value,
     catalog,
+    invalid = false,
     onChange,
     onRemove,
 }: {
     index: number;
     value: RequirementDraft;
     catalog: CatalogWithKeys | undefined;
+    invalid?: boolean;
     onChange: (next: RequirementDraft) => void;
     onRemove?: () => void;
 }) {
-    const cosmetics = useMemo(
-        () =>
-            (catalog?.cosmetics ?? [])
-                .map((cosmetic) => ({
-                    id: cosmetic.id,
-                    type: cosmetic.type,
-                    label: cosmeticLabel(catalog, cosmetic.id),
-                    hidden: hiddenNote(catalog, cosmetic),
-                }))
-                .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label)),
-        [catalog],
-    );
-    const types = useMemo(() => [...new Set(cosmetics.map((cosmetic) => cosmetic.type))], [cosmetics]);
-    const groups = useMemo(
-        () => [...(catalog?.groups ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
-        [catalog],
-    );
+    const cosmetics = useVariantItems(catalog);
+    const groups = useGroupItems(catalog);
     const keys = value.kind === "variant" ? variantKeys(catalog, value.groupId) : [];
     const listId = `set-variant-keys-${index}`;
+    const label = `Requirement ${index + 1}`;
 
     return (
-        <div className="flex flex-wrap items-end gap-2 rounded border border-gray-700 bg-gray-900/40 p-3">
-            <span className="w-6 pb-2 text-sm text-gray-500">{index + 1}.</span>
-            <select
-                value={value.kind}
-                onChange={(event) => onChange(switchKind(value, event.target.value as RequirementDraft["kind"]))}
-                className={inputClass}
-                aria-label={`Requirement ${index + 1} kind`}
-            >
-                {KINDS.map((kind) => (
-                    <option key={kind.value} value={kind.value}>
-                        {kind.label}
-                    </option>
-                ))}
-            </select>
-
-            {value.kind === "cosmetic" ? (
+        <div role="group" aria-label={label} className="flex flex-col gap-2 rounded-xl border p-3">
+            <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">{label}</span>
                 <select
-                    value={value.cosmeticId ?? ""}
-                    onChange={(event) =>
-                        onChange({ kind: "cosmetic", cosmeticId: event.target.value ? Number(event.target.value) : null })
-                    }
-                    className={`${inputClass} min-w-60 flex-1`}
-                    aria-label={`Requirement ${index + 1} cosmetic`}
+                    value={value.kind}
+                    onChange={(event) => onChange(switchKind(value, event.target.value as RequirementDraft["kind"]))}
+                    className={cn(inputClass, "w-auto")}
+                    aria-label={`${label} kind`}
                 >
-                    <option value="">Pick a cosmetic</option>
-                    {types.map((type) => (
-                        <optgroup key={type} label={type}>
-                            {cosmetics
-                                .filter((cosmetic) => cosmetic.type === type)
-                                .map((cosmetic) => (
-                                    <option key={cosmetic.id} value={cosmetic.id}>
-                                        {cosmetic.label} #{cosmetic.id}
-                                        {cosmetic.hidden ? ` (${cosmetic.hidden})` : ""}
-                                    </option>
-                                ))}
-                        </optgroup>
-                    ))}
-                </select>
-            ) : (
-                <select
-                    value={value.groupId ?? ""}
-                    onChange={(event) =>
-                        onChange({ ...value, groupId: event.target.value ? Number(event.target.value) : null })
-                    }
-                    className={`${inputClass} min-w-48 flex-1`}
-                    aria-label={`Requirement ${index + 1} group`}
-                >
-                    <option value="">Pick a group</option>
-                    {groups.map((group) => (
-                        <option key={group.id} value={group.id}>
-                            {group.name} ({group.type}) #{group.id}
-                            {group.enabled ? "" : " (hidden)"}
+                    {KINDS.map((kind) => (
+                        <option key={kind.value} value={kind.value}>
+                            {kind.label}
                         </option>
                     ))}
                 </select>
+                {onRemove && (
+                    <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()}`} className="ml-auto">
+                        <X />
+                    </Button>
+                )}
+            </div>
+
+            {value.kind === "cosmetic" ? (
+                <CosmeticPicker
+                    items={cosmetics}
+                    value={value.cosmeticId == null ? [] : [value.cosmeticId]}
+                    onChange={(next) => onChange({ kind: "cosmetic", cosmeticId: next[0] ?? null })}
+                    multiple={false}
+                    title={`${label}: choose a cosmetic`}
+                    description="Each variant is listed on its own. To accept any variant of a group, change the kind."
+                    invalid={invalid && value.cosmeticId == null}
+                />
+            ) : (
+                <CosmeticPicker
+                    items={groups}
+                    value={value.groupId == null ? [] : [value.groupId]}
+                    onChange={(next) => onChange({ ...value, groupId: next[0] ?? null })}
+                    multiple={false}
+                    title={`${label}: choose a group`}
+                    placeholder="No group chosen"
+                    invalid={invalid && value.groupId == null}
+                />
             )}
 
             {value.kind === "variant" && (
@@ -115,8 +133,8 @@ export function RequirementEditor({
                         placeholder="Variant key, e.g. red"
                         maxLength={64}
                         list={keys.length ? listId : undefined}
-                        className={`${inputClass} w-44 font-mono`}
-                        aria-label={`Requirement ${index + 1} variant key`}
+                        className={cn(inputClass, "max-w-60 font-mono")}
+                        aria-label={`${label} variant key`}
                     />
                     {keys.length > 0 && (
                         <datalist id={listId}>
@@ -126,17 +144,6 @@ export function RequirementEditor({
                         </datalist>
                     )}
                 </>
-            )}
-
-            {onRemove && (
-                <button
-                    type="button"
-                    onClick={onRemove}
-                    title="Remove requirement"
-                    className="pb-2 text-gray-500 hover:text-red-300"
-                >
-                    <X size={16} />
-                </button>
             )}
         </div>
     );

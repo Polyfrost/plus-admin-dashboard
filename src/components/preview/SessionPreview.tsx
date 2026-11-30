@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Pause, Play, Repeat, SkipBack, Volume2 } from "lucide-react";
 import { CosmeticEngine } from "@/vendor/plusrenderer/cosmetic.js";
 import type { Renderer } from "@/vendor/plusrenderer/index.js";
 import { startClock } from "@/vendor/plusrenderer/nameplate.js";
@@ -15,6 +16,8 @@ import { issueText } from "@/lib/cosmetics-api";
 import { hiddenSkin } from "./autoCover";
 import { captureSquare } from "./capture";
 import { CustomColorControls, PulseButtons, control } from "./PreviewControls";
+import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass } from "./ViewControls";
+import { cn } from "@/lib/utils";
 import { HOST_SIGNALS, isToggleSignal, manifestInfo, neutralSignal, paintOf, petOptions, slotBaseColors, type ManifestInfo } from "./manifest";
 
 export const SESSION_KINDS = new Set(["emote", "pet"]);
@@ -72,6 +75,8 @@ export function SessionPreview({
     const [info, setInfo] = useState<ManifestInfo | null>(null);
     const [error, setError] = useState("");
     const [slim, setSlim] = useState(false);
+    const [spin, setSpin] = useState(false);
+    const home = useRef<{ yaw: number; pitch: number; distance: number } | null>(null);
     const [sound, setSound] = useState(false);
     const [loop, setLoop] = useState(true);
     const [pick, setPick] = useState<Pick>("");
@@ -90,7 +95,6 @@ export function SessionPreview({
     useEffect(() => {
         let cancelled = false;
         let made: PreviewPlayer | null = null;
-        let detach = () => {};
         (async () => {
             const image = await fetch(skinUrl).then((r) => r.blob()).then(createImageBitmap);
             if (cancelled) return;
@@ -111,13 +115,11 @@ export function SessionPreview({
             skin.current = image;
             created.muted = true;
             created.camera.yaw = 30;
-            detach = created.attachOrbit();
             created.start();
             setPlayer(created);
         })().catch((e) => !cancelled && unavailable.current(previewError(e)));
         return () => {
             cancelled = true;
-            detach();
             made?.dispose();
         };
     }, [renderer]);
@@ -152,7 +154,8 @@ export function SessionPreview({
                 setWorn(item);
                 meta = item.meta;
             }
-            player.focus();
+            const { yaw, pitch, distance } = player.focus();
+            home.current = { yaw, pitch, distance };
             const found = manifestInfo(meta, files);
             setInfo(found);
             infoCallback.current?.(found);
@@ -180,6 +183,33 @@ export function SessionPreview({
     useEffect(() => {
         if (player) player.muted = !sound;
     }, [player, sound]);
+
+    const resetView = () => {
+        if (player && home.current) Object.assign(player.camera, home.current);
+    };
+    const zoom = (factor: number) => {
+        if (player) player.camera.distance = Math.min(400, Math.max(20, player.camera.distance * factor));
+    };
+
+    useEffect(() => {
+        if (!player) return;
+        return attachOrbit(player.canvas, () => player.camera, { minDistance: 20, maxDistance: 400, reset: resetView });
+        // resetView only reads refs and `player`.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [player]);
+
+    useEffect(() => {
+        if (!player || !spin) return;
+        let frame = 0;
+        let last: number | null = null;
+        const turn = (ms: number) => {
+            if (last !== null) player.camera.yaw = ((player.camera.yaw + ((ms - last) / 1000) * SPIN_SPEED + 540) % 360) - 180;
+            last = ms;
+            frame = requestAnimationFrame(turn);
+        };
+        frame = requestAnimationFrame(turn);
+        return () => cancelAnimationFrame(frame);
+    }, [player, spin]);
 
     useEffect(() => {
         if (session) session.loop = loop;
@@ -248,7 +278,7 @@ export function SessionPreview({
                     type="checkbox"
                     checked={signalValue(name) > 0}
                     onChange={(e) => setSignal(name, e.target.checked ? 1 : 0)}
-                    className="accent-[#61dafb]"
+                    className="accent-primary"
                 />
                 {signalLabel(name)}
             </label>
@@ -260,7 +290,7 @@ export function SessionPreview({
                     step={0.1}
                     value={signalValue(name)}
                     onChange={(e) => setSignal(name, Number(e.target.value) || 0)}
-                    className="w-16 rounded bg-gray-800 px-1 py-0.5 text-gray-200"
+                    className="w-16 rounded-md border border-input bg-transparent px-1 py-0.5 text-foreground dark:bg-input/30"
                 />
             </label>
         );
@@ -270,25 +300,40 @@ export function SessionPreview({
     const pets = session && isPets(session) ? session : null;
     const timed = session && (Number.isFinite(session.length) || ("known" in session && Number.isFinite(session.known)));
 
+    const select = "rounded-md border border-input bg-transparent px-1 py-0.5 text-foreground dark:bg-input/30 [&>option]:bg-popover";
+
     return (
         <div className="flex flex-col gap-2">
-            <canvas ref={canvas} className={`${className} cursor-grab touch-none rounded bg-gray-900`} />
-            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-                {session && timed && <Transport session={session} length={Number.isFinite(session.length) ? session.length : 0} />}
-                {session && !pets && (
-                    <label className="flex items-center gap-1">
-                        <input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} className="accent-[#61dafb]" />
-                        Loop
-                    </label>
+            <canvas ref={canvas} tabIndex={0} role="img" aria-label={ORBIT_HELP} className={cn(className, canvasClass)} />
+            <ViewToolbar
+                spin={spin}
+                onSpin={setSpin}
+                onZoom={zoom}
+                onReset={resetView}
+                slim={slim}
+                onSlim={kind !== "pet" ? setSlim : undefined}
+            >
+                <IconToggle label="Sound" pressed={sound} onPressedChange={setSound}>
+                    <Volume2 />
+                </IconToggle>
+                {session && timed && (
+                    <>
+                        <ToolbarDivider />
+                        <Transport session={session} length={Number.isFinite(session.length) ? session.length : 0} />
+                    </>
                 )}
+                {session && !pets && (
+                    <IconToggle label="Repeat" pressed={loop} onPressedChange={setLoop}>
+                        <Repeat />
+                    </IconToggle>
+                )}
+                {onCoverBlob && <SaveCoverButton onClick={saveCover} />}
+            </ViewToolbar>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 {pets && (
                     <label className="flex items-center gap-1">
                         Interaction
-                        <select
-                            value={pick}
-                            onChange={(e) => choose(e.target.value as Pick)}
-                            className="rounded bg-gray-800 px-1 py-0.5 text-gray-200"
-                        >
+                        <select value={pick} onChange={(e) => choose(e.target.value as Pick)} className={select}>
                             <option value="">Idle</option>
                             <option value="auto">Auto</option>
                             {pets.interactions.map((name) => (
@@ -300,20 +345,10 @@ export function SessionPreview({
                         {pick === "auto" && <span>{pets.interaction ? `picked ${pets.interaction}` : "nothing fits"}</span>}
                     </label>
                 )}
-                {kind !== "pet" && (
-                    <label className="flex items-center gap-1">
-                        <input type="checkbox" checked={slim} onChange={(e) => setSlim(e.target.checked)} className="accent-[#61dafb]" />
-                        Slim
-                    </label>
-                )}
                 {(worn || pets) && info && info.colorways.length > 0 && colorway === undefined && (
                     <label className="flex items-center gap-1">
                         Colorway
-                        <select
-                            value={pickedColorway ?? ""}
-                            onChange={(e) => setPickedColorway(e.target.value || null)}
-                            className="rounded bg-gray-800 px-1 py-0.5 text-gray-200"
-                        >
+                        <select value={pickedColorway ?? ""} onChange={(e) => setPickedColorway(e.target.value || null)} className={select}>
                             <option value="">Default</option>
                             {info.colorways.map((name) => (
                                 <option key={name} value={name}>
@@ -324,17 +359,8 @@ export function SessionPreview({
                     </label>
                 )}
                 {(worn || pets) && info && customColors === undefined && (
-                    <CustomColorControls
-                        slots={info.customSlots}
-                        values={pickedCustom}
-                        bases={slotBases}
-                        onChange={setPickedCustom}
-                    />
+                    <CustomColorControls slots={info.customSlots} values={pickedCustom} bases={slotBases} onChange={setPickedCustom} />
                 )}
-                <label className="flex items-center gap-1">
-                    <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} className="accent-[#61dafb]" />
-                    Sound
-                </label>
                 {info && <PulseButtons onPulse={pulse} />}
                 {readSignals.map(signalControl)}
                 {info?.effects.map((name) => (
@@ -342,16 +368,15 @@ export function SessionPreview({
                         Play {name}
                     </button>
                 ))}
-                {onCoverBlob && (
-                    <button type="button" onClick={saveCover} className={control}>
-                        Save as cover
-                    </button>
+                {error && (
+                    <span role="alert" className="text-destructive">
+                        {error}
+                    </span>
                 )}
-                {error && <span className="text-red-300">{error}</span>}
             </div>
             {info && (
-                <details className="text-xs text-gray-500">
-                    <summary className="cursor-pointer select-none">
+                <details className="text-xs text-muted-foreground">
+                    <summary className="w-fit cursor-pointer rounded select-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                         {readSignals.length ? "More signals" : "Signals"}
                     </summary>
                     <div className="mt-2 flex flex-wrap items-center gap-3">{otherSignals.map(signalControl)}</div>
@@ -383,12 +408,12 @@ function Transport({ session, length }: { session: Session; length: number }) {
 
     return (
         <>
-            <button type="button" onClick={() => (playing ? session.pause() : session.play())} className={control}>
-                {playing ? "Pause" : "Play"}
-            </button>
-            <button type="button" onClick={() => session.restart()} className={control}>
-                Restart
-            </button>
+            <IconButton label={playing ? "Pause" : "Play"} onClick={() => (playing ? session.pause() : session.play())}>
+                {playing ? <Pause /> : <Play />}
+            </IconButton>
+            <IconButton label="Play from the start" onClick={() => session.restart()}>
+                <SkipBack />
+            </IconButton>
             <input
                 ref={range}
                 type="range"
@@ -398,7 +423,7 @@ function Transport({ session, length }: { session: Session; length: number }) {
                 defaultValue={0}
                 onInput={(e) => session.seek(Number(e.currentTarget.value))}
                 aria-label="Time"
-                className="w-40 accent-[#61dafb]"
+                className="w-32 accent-primary"
             />
             <span ref={clock} className="tabular-nums" />
         </>

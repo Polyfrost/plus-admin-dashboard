@@ -7,6 +7,14 @@ import {
     type HealthResponse,
     type RealtimeResponse,
 } from "@/lib/analytics";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export function HealthStrip({
     query,
@@ -17,51 +25,65 @@ export function HealthStrip({
 }) {
     if (query.error) {
         return (
-            <div className="rounded border border-red-700 bg-red-900/40 px-4 py-3 text-sm text-red-200">
-                Failed to load rollup health: {(query.error as Error).message}
-            </div>
+            <Alert variant="destructive">
+                <CircleX />
+                <AlertDescription>
+                    Failed to load rollup health:{" "}
+                    {(query.error as Error).message}
+                </AlertDescription>
+            </Alert>
         );
     }
     const data = query.data;
-    if (!data) return null;
+    if (!data) {
+        return query.isFetching ? <Skeleton className="h-14 rounded-xl" /> : null;
+    }
 
     const age = data.watermark_age_days ?? null;
     const status = data.last_error
         ? {
               icon: <CircleX size={16} />,
               label: "Rollup failing",
-              color: "#d03b3b",
+              color: "text-destructive",
           }
         : age !== null && age > 4
           ? {
                 icon: <TriangleAlert size={16} />,
                 label: "Rollup behind",
-                color: "#fab219",
+                color: "text-amber-500",
             }
           : {
                 icon: <CircleCheck size={16} />,
                 label: "Rollup healthy",
-                color: "#0ca30c",
+                color: "text-emerald-500",
             };
 
     return (
-        <div className="flex flex-col gap-2 rounded-lg bg-gray-800 p-4 shadow-xl">
+        <Card size="sm" className="gap-2 px-4">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                 {/* Status is icon + label, never colour alone. */}
                 <span
-                    className="flex items-center gap-2 font-semibold"
-                    style={{ color: status.color }}
+                    className={`flex items-center gap-2 font-semibold ${status.color}`}
                 >
                     {status.icon}
                     {status.label}
                 </span>
                 {realtime.data && (
-                    <span title="Websockets open right now on the instance that answered. Refreshes every 15s and resets when the backend restarts.">
-                        <Fact
-                            label="Live"
-                            value={`${formatNumber(realtime.data.game)} in game · ${formatNumber(realtime.data.other)} other`}
-                        />
-                    </span>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <span tabIndex={0} className="rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
+                                <Fact
+                                    label="Live"
+                                    value={`${formatNumber(realtime.data.game)} in game · ${formatNumber(realtime.data.other)} other`}
+                                />
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                            Websockets open right now on the instance that
+                            answered. Refreshes every 15s and resets when the
+                            backend restarts.
+                        </TooltipContent>
+                    </Tooltip>
                 )}
                 <Fact
                     label="Rolled up days"
@@ -98,19 +120,19 @@ export function HealthStrip({
                 />
             </div>
             {data.last_error && (
-                <div className="rounded bg-red-900/30 px-3 py-2 font-mono text-xs text-red-200">
+                <pre className="overflow-x-auto rounded-lg bg-destructive/10 px-3 py-2 font-mono text-xs whitespace-pre-wrap text-destructive">
                     {data.last_error}
-                </div>
+                </pre>
             )}
-        </div>
+        </Card>
     );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
     return (
         <span className="flex items-baseline gap-2">
-            <span className="text-gray-500">{label}</span>
-            <span className="tabular-nums text-gray-200">{value}</span>
+            <span className="text-muted-foreground">{label}</span>
+            <span className="tabular-nums">{value}</span>
         </span>
     );
 }

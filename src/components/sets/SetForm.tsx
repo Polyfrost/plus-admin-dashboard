@@ -1,14 +1,9 @@
 import { useState } from "react";
 import { Plus, Save } from "lucide-react";
-import {
-    Field,
-    PayloadPreview,
-    fromLocalInput,
-    inputClass,
-    primaryButton,
-    secondaryButton,
-    toLocalInput,
-} from "@/components/store/shared";
+import { toast } from "sonner";
+import { Field, PayloadPreview, Toggle, fromLocalInput, inputClass, toLocalInput } from "@/components/store/shared";
+import { Advanced } from "@/components/cosmetics/upload";
+import { Button } from "@/components/ui/button";
 import { RequirementEditor } from "@/components/sets/RequirementEditor";
 import { AnalysisTable, IssueList, OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { useEffectCheck } from "@/components/sets/useEffectCheck";
@@ -75,31 +70,45 @@ export function SetForm({
                                 setFileKey(fileKey + 1);
                                 setAttempted(false);
                             }
+                            toast.success(initial ? "Set saved" : `${saved?.name ?? "Set"} created`);
                             if (effect && saved?.id != null) {
+                                // Stays open until the effect is in, so a failure or warnings can be read.
                                 upload.mutate(
                                     { setId: saved.id, file: effect },
-                                    { onSuccess: (data) => setOutcome(effectOutcome(data)) },
+                                    {
+                                        onSuccess: (data) => {
+                                            const next = effectOutcome(data);
+                                            setOutcome(next);
+                                            if (!next.warnings.length) onSaved?.();
+                                        },
+                                    },
                                 );
+                            } else {
+                                onSaved?.();
                             }
-                            onSaved?.();
                         },
                     },
                 );
             }}
-            className={initial ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl"}
+            className="flex flex-col gap-4"
         >
-            <div className="font-semibold text-gray-300">{initial ? `Edit ${initial.name}` : "Create a set"}</div>
-            <div className="flex flex-wrap gap-3">
-                <Field label="Name" help="Players see this when they discover the set">
-                    <input
-                        value={draft.name}
-                        onChange={(event) => patch({ name: event.target.value })}
-                        maxLength={MAX_SET_NAME}
-                        placeholder="Night Watch"
-                        className={inputClass}
-                    />
-                </Field>
-                <Field label="Priority" help="Higher wins when more than two sets match">
+            <Field label="Name" help="Players see this when they discover the set.">
+                <input
+                    value={draft.name}
+                    onChange={(event) => patch({ name: event.target.value })}
+                    maxLength={MAX_SET_NAME}
+                    placeholder="Night Watch"
+                    autoFocus={!initial}
+                    aria-invalid={attempted && !draft.name.trim()}
+                    className={inputClass}
+                />
+            </Field>
+            <Advanced
+                summary={`Priority ${draft.priority || 0} · ${draft.activeFrom || draft.activeUntil ? "scheduled" : "no time limit"}`}
+                open={!!initial && (!!draft.activeFrom || !!draft.activeUntil)}
+            >
+              <div className="flex flex-wrap gap-3">
+                <Field label="Priority" help="Higher wins when more than two sets match.">
                     <input
                         type="number"
                         step={1}
@@ -108,7 +117,7 @@ export function SetForm({
                         className={inputClass}
                     />
                 </Field>
-                <Field label="Starts" help="Your local time. Leave empty to start now">
+                <Field label="Starts" help="Your local time. Leave empty to start now.">
                     <input
                         type="datetime-local"
                         value={toLocalInput(draft.activeFrom)}
@@ -116,7 +125,7 @@ export function SetForm({
                         className={inputClass}
                     />
                 </Field>
-                <Field label="Ends" help="Leave empty to run forever">
+                <Field label="Ends" help="Leave empty to run forever.">
                     <input
                         type="datetime-local"
                         value={toLocalInput(draft.activeUntil)}
@@ -124,12 +133,15 @@ export function SetForm({
                         className={inputClass}
                     />
                 </Field>
-            </div>
+              </div>
+            </Advanced>
 
             <div className="flex flex-col gap-2">
-                <div className="text-sm text-gray-400">
-                    Requirements ({draft.requirements.length} of {MAX_REQUIREMENTS}). The player has to wear all of
-                    them at once, each in its own slot.
+                <div>
+                    <div className="text-sm font-medium">
+                        Requirements <span className="font-normal text-muted-foreground">{draft.requirements.length} of {MAX_REQUIREMENTS}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">The player has to wear all of them at once, each in its own slot.</p>
                 </div>
                 {draft.requirements.map((requirement, index) => (
                     <RequirementEditor
@@ -137,6 +149,7 @@ export function SetForm({
                         index={index}
                         value={requirement}
                         catalog={catalog}
+                        invalid={attempted}
                         onChange={(next) =>
                             patch({ requirements: draft.requirements.map((item, i) => (i === index ? next : item)) })
                         }
@@ -147,36 +160,30 @@ export function SetForm({
                         }
                     />
                 ))}
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    className="w-fit"
                     disabled={draft.requirements.length >= MAX_REQUIREMENTS}
-                    onClick={() =>
-                        patch({ requirements: [...draft.requirements, { kind: "cosmetic", cosmeticId: null }] })
-                    }
-                    className={secondaryButton}
+                    onClick={() => patch({ requirements: [...draft.requirements, { kind: "cosmetic", cosmeticId: null }] })}
                 >
-                    <Plus size={14} />
+                    <Plus />
                     Add a requirement
-                </button>
-                {repeat && <p className="text-sm text-amber-300">{repeat}</p>}
+                </Button>
+                {repeat && <p className="text-sm text-amber-400">{repeat}</p>}
             </div>
 
             {initial ? (
                 initial.effect_asset_id != null && (
-                    <label className="flex items-center gap-2 text-sm text-gray-400">
-                        <input
-                            type="checkbox"
-                            checked={draft.effectAssetId === null}
-                            onChange={(event) =>
-                                patch({ effectAssetId: event.target.checked ? null : initial.effect_asset_id })
-                            }
-                            className="h-4 w-4 accent-[#61dafb]"
-                        />
-                        Remove the effect (the set still counts, but shows nothing)
-                    </label>
+                    <Toggle
+                        label="Remove the effect"
+                        description="The set still counts, but shows nothing."
+                        checked={draft.effectAssetId === null}
+                        onChange={(remove) => patch({ effectAssetId: remove ? null : initial.effect_asset_id })}
+                    />
                 )
             ) : (
-                <Field label="Effect (optional)" help="A .zip effect bundle, 4 MiB at most. You can add it later too">
+                <Field label="Effect (optional)" help="A .zip effect bundle, 4 MiB at most. You can add it later too.">
                     <input
                         key={fileKey}
                         type="file"
@@ -185,35 +192,43 @@ export function SetForm({
                             setEffect(event.target.files?.[0] ?? null);
                             setOutcome(null);
                         }}
-                        className="text-sm text-gray-400 file:mr-3 file:rounded file:border file:border-gray-600 file:bg-gray-700 file:px-3 file:py-1.5 file:text-gray-200"
+                        className={`${inputClass} file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground`}
                     />
                 </Field>
             )}
 
-            {attempted && !built.ok && <p className="text-sm text-amber-300">{built.error}</p>}
-            {check.busy && <p className="text-xs text-gray-500">Checking the effect…</p>}
-            {check.problem && <p className="text-sm text-amber-300">{check.problem}</p>}
-            {check.note && <p className="text-xs text-gray-500">{check.note}</p>}
+            {attempted && !built.ok && (
+                <p className="text-sm text-destructive" role="alert">
+                    {built.error}
+                </p>
+            )}
+            {check.busy && (
+                <p className="text-xs text-muted-foreground" role="status">
+                    Checking the effect…
+                </p>
+            )}
+            {check.problem && <p className="text-sm text-amber-400">{check.problem}</p>}
+            {check.note && <p className="text-xs text-muted-foreground">{check.note}</p>}
             {check.report?.status === "invalid" && (
-                <p className="text-sm text-red-300">The effect has errors, so the set can't be saved with it. Fix them, or pick another file.</p>
+                <p className="text-sm text-destructive">The effect has errors, so the set can't be saved with it. Fix them, or pick another file.</p>
             )}
             <IssueList issues={check.report?.issues ?? []} />
             {check.analysis && (
                 <div className="flex flex-col gap-1 text-sm">
-                    <span className="text-gray-400">Checked in your browser:</span>
+                    <span className="text-muted-foreground">Checked in your browser:</span>
                     <AnalysisTable analysis={check.analysis} />
                 </div>
             )}
             {outcome && (
                 <div className="flex flex-col gap-2">
-                    <p className="text-sm text-green-300">The set was saved and its effect uploaded.</p>
+                    <p className="text-sm text-emerald-400">The set was saved and its effect uploaded.</p>
                     <OutcomeNotes outcome={outcome} />
                 </div>
             )}
             <ProblemBanner error={save.error} />
             {upload.error && (
                 <>
-                    <p className="text-sm text-amber-300">
+                    <p className="text-sm text-amber-400">
                         The set was saved, but we couldn't confirm its effect uploaded. Check the set's row before trying again.
                     </p>
                     <ProblemBanner error={upload.error} />
@@ -221,10 +236,10 @@ export function SetForm({
             )}
 
             {built.ok && <PayloadPreview body={initial ? { id: initial.id, ...built.body } : built.body} />}
-            <button type="submit" disabled={save.isPending || upload.isPending || check.busy} className={primaryButton}>
-                <Save size={16} />
+            <Button type="submit" className="w-fit" disabled={save.isPending || upload.isPending || check.busy}>
+                <Save />
                 {save.isPending || upload.isPending ? "Saving…" : initial ? "Save changes" : "Create set"}
-            </button>
+            </Button>
         </form>
     );
 }

@@ -17,6 +17,13 @@ import {
     heatFill,
     heatInk,
 } from "@/components/viz";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from "@/components/ui/card";
 import { SectionBody, TileGrid, seriesTable } from "@/components/analytics/shared";
 
 const RETENTION_OFFSETS = [
@@ -166,23 +173,27 @@ function CohortGrid({
     };
 
     return (
-        <div className="flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl">
-            <div className="flex items-center justify-between gap-2">
-                <div className="font-semibold text-gray-200">Cohort grid</div>
-                <CsvButton title="Cohort grid" data={table} />
-            </div>
-            <div className="max-h-128 overflow-auto">
+        <Card>
+            <CardHeader>
+                <CardTitle>Cohort grid</CardTitle>
+                <CardAction>
+                    <CsvButton title="Cohort grid" data={table} />
+                </CardAction>
+            </CardHeader>
+            <CardContent>
+            <div className="max-h-128 overflow-auto rounded-lg border">
                 <table className="w-full text-left text-sm">
-                    <thead className="sticky top-0 bg-gray-800 text-gray-400">
-                        <tr className="border-b border-gray-700">
-                            <th className="px-3 py-2 font-medium whitespace-nowrap">
+                    <thead className="sticky top-0 bg-muted text-muted-foreground">
+                        <tr className="border-b">
+                            <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
                                 Cohort
                             </th>
-                            <th className="px-3 py-2 text-right font-medium">
+                            <th scope="col" className="px-3 py-2 text-right font-medium">
                                 Size
                             </th>
                             {RETENTION_OFFSETS.map((offset) => (
                                 <th
+                                    scope="col"
                                     key={offset}
                                     className="px-2 py-2 text-center font-medium tabular-nums"
                                 >
@@ -196,7 +207,7 @@ function CohortGrid({
                             <tr>
                                 <td
                                     colSpan={RETENTION_OFFSETS.length + 2}
-                                    className="px-3 py-3 text-gray-500"
+                                    className="px-3 py-3 text-muted-foreground"
                                 >
                                     No cohorts in this range.
                                 </td>
@@ -205,12 +216,12 @@ function CohortGrid({
                         {cohorts.map((cohort) => (
                             <tr
                                 key={cohort.cohort_day}
-                                className="border-b border-gray-700/50 last:border-0"
+                                className="border-b last:border-0"
                             >
-                                <td className="px-3 py-1.5 whitespace-nowrap text-gray-300">
+                                <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
                                     {formatDayLabel(cohort.cohort_day)}
-                                </td>
-                                <td className="px-3 py-1.5 text-right tabular-nums text-gray-200">
+                                </th>
+                                <td className="px-3 py-1.5 text-right tabular-nums">
                                     {formatNumber(cohort.cohort_size)}
                                 </td>
                                 {RETENTION_OFFSETS.map((offset) => {
@@ -221,7 +232,7 @@ function CohortGrid({
                                         return (
                                             <td
                                                 key={offset}
-                                                className="px-2 py-1.5 text-center text-gray-600"
+                                                className="px-2 py-1.5 text-center text-muted-foreground/50"
                                                 title="Not knowable yet"
                                             >
                                                 —
@@ -250,6 +261,7 @@ function CohortGrid({
                     </tbody>
                 </table>
             </div>
-        </div>
+            </CardContent>
+        </Card>
     );
 }

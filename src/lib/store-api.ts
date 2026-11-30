@@ -180,6 +180,10 @@ export interface CosmeticUnit {
     description: string | null;
     cover_url: string | null;
     preview_url: string | null;
+    /** Sum over the variants. */
+    purchase_count: number;
+    /** The newest variant's. */
+    created_at: string;
 }
 
 export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
@@ -200,6 +204,8 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             // Variants share one product; any priced sibling speaks for all.
             unit.store_product_id ??= cosmetic.store_product_id;
             unit.base_price ??= cosmetic.base_price;
+            unit.purchase_count += cosmetic.purchase_count;
+            if (cosmetic.created_at > unit.created_at) unit.created_at = cosmetic.created_at;
             continue;
         }
         units.set(key, {
@@ -216,6 +222,8 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             description: cosmetic.description,
             cover_url: cosmetic.cover_url,
             preview_url: cosmetic.preview_url,
+            purchase_count: cosmetic.purchase_count,
+            created_at: cosmetic.created_at,
         });
     }
 

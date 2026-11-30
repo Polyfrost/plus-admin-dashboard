@@ -2,6 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { apiFetch } from "@/lib/session";
+import { Button } from "@/components/ui/button";
 import {
     formatBytes,
     formatDateTime,
@@ -272,13 +273,13 @@ function ProfileTable({
                         ]),
                     }}
                 />
-                <p className="px-1 text-xs text-gray-500">
+                <p className="px-1 text-xs text-muted-foreground">
                     Open downloaded files at{" "}
                     <a
                         href="https://spark.lucko.me"
                         target="_blank"
                         rel="noreferrer"
-                        className="underline hover:text-gray-300"
+                        className="underline hover:text-foreground"
                     >
                         spark.lucko.me
                     </a>{" "}
@@ -331,14 +332,17 @@ function ProfileDownload({
     };
 
     return (
-        <button
+        <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={download}
             disabled={stale || state === "busy"}
-            className="inline-flex items-center gap-1 rounded border border-gray-600 px-2 py-1 text-xs text-gray-400 hover:border-gray-500 hover:text-gray-200 disabled:cursor-wait disabled:opacity-40"
+            aria-label={`${state === "failed" ? "Retry" : "Download"} profile ${profile.id.slice(-8)}`}
+            className={state === "failed" ? "text-destructive" : undefined}
         >
-            <Download size={12} />
+            <Download />
             {state === "failed" ? "Retry" : "Download"}
-        </button>
+        </Button>
     );
 }

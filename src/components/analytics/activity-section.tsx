@@ -181,7 +181,7 @@ export function ActivitySection({
             </SectionBody>
 
             {!hourlyAvailable ? (
-                <div className="rounded-lg bg-gray-800/60 px-4 py-4 text-sm text-gray-500">
+                <div className="rounded-xl border border-dashed px-4 py-4 text-sm text-muted-foreground">
                     The hourly series is capped at 1000 points server-side.
                     Choose a range of {MAX_HOURLY_SPAN_DAYS} days or fewer to
                     see it.

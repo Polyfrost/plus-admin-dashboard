@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Save, X } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
 import {
     cosmeticUnits,
     formatMinor,
@@ -9,25 +10,38 @@ import {
     useCollections,
     useTags,
 } from "@/lib/store-api";
+import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
     Badge,
     CheckList,
-    DeleteButton,
     ErrorBanner,
     Field,
     Pager,
-    Panel,
     PayloadPreview,
     Table,
     Toggle,
     fromLocalInput,
     inputClass,
     optionalNumber,
-    primaryButton,
-    secondaryButton,
     toLocalInput,
     type CheckItem,
 } from "./shared";
+import {
+    ConfirmDelete,
+    EmptyList,
+    FilterSelect,
+    FormDialog,
+    ListSkeleton,
+    More,
+    SearchBox,
+    Toolbar,
+    errorMessage,
+    useStoreSearch,
+} from "./kit";
 
 export interface Targets {
     collections: number[];
@@ -138,10 +152,35 @@ export function useTargetItems() {
     };
 }
 
+type Phase = "active" | "scheduled" | "ended" | "disabled";
+
+const PHASES: { value: Phase; label: string }[] = [
+    { value: "active", label: "Running" },
+    { value: "scheduled", label: "Scheduled" },
+    { value: "ended", label: "Ended" },
+    { value: "disabled", label: "Disabled" },
+];
+
+function phaseOf(discount: Discount, now = Date.now()): Phase {
+    if (!discount.enabled) return "disabled";
+    if (discount.starts_at && new Date(discount.starts_at).getTime() > now) return "scheduled";
+    if (discount.ends_at && new Date(discount.ends_at).getTime() < now) return "ended";
+    if (discount.max_redemptions != null && discount.redemptions >= discount.max_redemptions) return "ended";
+    return "active";
+}
+
+const PHASE_TONE = { active: "green", scheduled: "blue", ended: "gray", disabled: "amber" } as const;
+
+const formatDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 export function DiscountsPanel({ kind }: { kind: Kind }) {
-    const list = usePagedQuery<Discount>(`/v1/admin/discounts?kind=${kind}`);
+    // ponytail: the backend has no search, so filters apply to the loaded page of 100.
+    const list = usePagedQuery<Discount>(`/v1/admin/discounts?kind=${kind}`, 100);
     const items = useTargetItems();
-    const [editing, setEditing] = useState<number | null>(null);
+    const [search, set] = useStoreSearch();
+    // A discount to edit, or `null` for a new one.
+    const [editing, setEditing] = useState<Discount | null | undefined>();
+    const noun = kind === "sale" ? "sales" : "coupons";
 
     const toggle = useAdminMutation<Discount>((discount) => ({
         method: "POST",
@@ -153,75 +192,98 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
         path: `/v1/admin/discounts/${id}`,
     }));
 
+    const q = (search.q ?? "").trim().toLowerCase();
+    const phase = PHASES.find((p) => p.value === search.status)?.value;
+    const shown = (list.data?.items ?? []).filter(
+        (discount) =>
+            (!phase || phaseOf(discount) === phase) &&
+            (!q || `${discount.name} ${discount.code ?? ""} ${discount.description ?? ""}`.toLowerCase().includes(q)),
+    );
+
     return (
-        <Panel
-            title={kind === "sale" ? "Sales" : "Coupons"}
-            description={
-                kind === "sale"
-                    ? "Run on their own and show on the storefront as a struck-through price. Each item gets its best sale. Also created on PayNow, so its checkout charges the same."
-                    : "Only apply when the buyer types the code, on top of any sale. Also created on PayNow. Products with coupons disabled in their listing rules ignore them."
-            }
-        >
-            <DiscountForm kind={kind} items={items} />
+        <div className="flex flex-col gap-4">
+            <Toolbar>
+                <SearchBox
+                    value={search.q ?? ""}
+                    onChange={(next) => set({ q: next || undefined })}
+                    placeholder={kind === "sale" ? "Search sales" : "Search coupons or codes"}
+                />
+                <FilterSelect label="Status" value={phase} onChange={(next) => set({ status: next })} options={PHASES} all="Any status" />
+                <Button className="ml-auto" onClick={() => setEditing(null)}>
+                    <Plus />
+                    {kind === "sale" ? "New sale" : "New coupon"}
+                </Button>
+            </Toolbar>
+            <p className="text-sm text-muted-foreground">
+                {kind === "sale"
+                    ? "Sales run by themselves and show as a struck-through price; each item gets its best sale. Mirrored to PayNow."
+                    : "Coupons apply when the buyer types the code, on top of any sale. Mirrored to PayNow. Products with coupons disabled ignore them."}
+            </p>
 
-            <ErrorBanner
-                error={list.error ?? items.error ?? toggle.error ?? remove.error}
-            />
+            <ErrorBanner error={list.error ?? items.error} />
 
-            <Table
-                headers={[
-                    "Name",
-                    ...(kind === "coupon" ? ["Code"] : []),
-                    "Discount",
-                    "Applies to",
-                    "Runs",
-                    "Used",
-                    "Enabled",
-                    "",
-                ]}
-                empty={!list.isPending && !list.data?.items.length}
-            >
-                {list.data?.items.map((discount) => (
-                    <DiscountRow
-                        key={discount.id}
-                        discount={discount}
-                        kind={kind}
-                        items={items}
-                        open={editing === discount.id}
-                        onEdit={() =>
-                            setEditing(
-                                editing === discount.id ? null : discount.id,
-                            )
-                        }
-                        onToggle={() => toggle.mutate(discount)}
-                        onDelete={() => {
-                            if (
-                                confirm(
-                                    `Delete "${discount.name}"? Its redemption history goes with it — disabling keeps it.`,
-                                )
-                            ) {
-                                remove.mutate(discount.id);
+            {list.isPending ? (
+                <ListSkeleton />
+            ) : !shown.length ? (
+                <EmptyList
+                    filtered={Boolean(q || phase)}
+                    noun={noun}
+                    onReset={() => set({ q: undefined, status: undefined })}
+                    action={
+                        <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
+                            <Plus />
+                            {kind === "sale" ? "New sale" : "New coupon"}
+                        </Button>
+                    }
+                />
+            ) : (
+                <Table
+                    headers={["Name", ...(kind === "coupon" ? ["Code"] : []), "Discount", "Applies to", "Status", "Used", ""]}
+                    empty={false}
+                >
+                    {shown.map((discount) => (
+                        <DiscountRow
+                            key={discount.id}
+                            discount={discount}
+                            kind={kind}
+                            scope={discount.applies_to_all ? "Everything" : items.nameOf(discount.targets) || "—"}
+                            onEdit={() => setEditing(discount)}
+                            onToggle={() =>
+                                toggle.mutate(discount, {
+                                    onSuccess: () =>
+                                        toast.success(`${discount.name} ${discount.enabled ? "disabled" : "enabled"}`),
+                                    onError: (error) => toast.error(errorMessage(error)),
+                                })
                             }
-                        }}
-                        pending={toggle.isPending || remove.isPending}
-                    />
-                ))}
-            </Table>
+                            onDelete={() =>
+                                remove.mutate(discount.id, {
+                                    onSuccess: () => toast.success(`Deleted ${discount.name}`),
+                                    onError: (error) => toast.error(errorMessage(error)),
+                                })
+                            }
+                            pending={toggle.isPending || remove.isPending}
+                        />
+                    ))}
+                </Table>
+            )}
             <Pager
                 page={list.page}
                 totalPages={list.data?.total_pages ?? 1}
                 totalItems={list.data?.total_items}
                 onChange={list.setPage}
             />
-        </Panel>
+
+            {editing !== undefined && (
+                <DiscountForm kind={kind} items={items} initial={editing ?? undefined} onClose={() => setEditing(undefined)} />
+            )}
+        </div>
     );
 }
 
 function DiscountRow({
     discount,
     kind,
-    items,
-    open,
+    scope,
     onEdit,
     onToggle,
     onDelete,
@@ -229,93 +291,88 @@ function DiscountRow({
 }: {
     discount: Discount;
     kind: Kind;
-    items: ReturnType<typeof useTargetItems>;
-    open: boolean;
+    scope: string;
     onEdit: () => void;
     onToggle: () => void;
     onDelete: () => void;
     pending: boolean;
 }) {
-    const cols = kind === "coupon" ? 8 : 7;
-    const scope = discount.applies_to_all
-        ? "Everything"
-        : items.nameOf(discount.targets) || "—";
-
+    const phase = phaseOf(discount);
     return (
-        <>
-            <tr>
-                <td className="px-4 py-3">
+        <tr>
+            <td>
+                <button
+                    type="button"
+                    onClick={onEdit}
+                    className="rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                >
                     {discount.name}
-                    {!discount.paynow_id && (
-                        <span className="ml-2" title="Saved here, not yet on PayNow. provision-paynow --sync-discounts repairs it.">
-                            <Badge tone="amber">not on PayNow</Badge>
-                        </span>
-                    )}
-                </td>
-                {kind === "coupon" && (
-                    <td className="px-4 py-3 font-mono">{discount.code}</td>
+                </button>
+                {!discount.paynow_id && (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <span tabIndex={0} className="ml-2 inline-block">
+                                <Badge tone="amber">Not on PayNow</Badge>
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent>Saved here, not yet on PayNow. provision-paynow --sync-discounts repairs it.</TooltipContent>
+                    </Tooltip>
                 )}
-                <td className="px-4 py-3">
-                    {describe(discount)}
-                    {discount.min_subtotal_minor != null && (
-                        <div className="text-xs text-gray-500">
-                            over{" "}
-                            {formatMinor(
-                                discount.min_subtotal_minor,
-                                discount.currency,
-                            )}
-                        </div>
-                    )}
-                </td>
-                <td className="max-w-xs truncate px-4 py-3 text-gray-400" title={scope}>
-                    {scope}
-                </td>
-                <td className="px-4 py-3 text-xs text-gray-500">
-                    {discount.starts_at
-                        ? new Date(discount.starts_at).toLocaleString()
-                        : "now"}
-                    {" → "}
-                    {discount.ends_at
-                        ? new Date(discount.ends_at).toLocaleString()
-                        : "no end"}
-                </td>
-                <td className="px-4 py-3 text-gray-400">
-                    {discount.redemptions}
-                    {discount.max_redemptions != null &&
-                        ` / ${discount.max_redemptions}`}
-                </td>
-                <td className="px-4 py-3">
-                    <Toggle
-                        label={discount.enabled ? "On" : "Off"}
-                        checked={discount.enabled}
-                        onChange={onToggle}
-                    />
-                </td>
-                <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={onEdit}
-                            title="Edit"
-                            className="text-gray-400 hover:text-gray-100"
-                        >
-                            {open ? <X size={16} /> : <Pencil size={16} />}
-                        </button>
-                        <DeleteButton onDelete={onDelete} pending={pending} />
+            </td>
+            {kind === "coupon" && <td className="font-mono">{discount.code}</td>}
+            <td>
+                {describe(discount)}
+                {discount.min_subtotal_minor != null && (
+                    <div className="text-xs text-muted-foreground">
+                        over {formatMinor(discount.min_subtotal_minor, discount.currency)}
                     </div>
-                </td>
-            </tr>
-            {open && (
-                <tr>
-                    <td colSpan={cols} className="bg-gray-900/40 px-4 py-4">
-                        <DiscountForm
-                            kind={kind}
-                            items={items}
-                            initial={discount}
-                        />
-                    </td>
-                </tr>
-            )}
-        </>
+                )}
+            </td>
+            <td className="max-w-xs truncate text-muted-foreground" title={scope}>
+                {scope}
+            </td>
+            <td>
+                <Badge tone={PHASE_TONE[phase]}>{PHASES.find((p) => p.value === phase)?.label}</Badge>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                    {discount.starts_at ? formatDate(discount.starts_at) : "Now"} →{" "}
+                    {discount.ends_at ? formatDate(discount.ends_at) : "no end"}
+                </div>
+            </td>
+            <td className="text-muted-foreground tabular-nums">
+                {discount.redemptions}
+                {discount.max_redemptions != null && ` / ${discount.max_redemptions}`}
+            </td>
+            <td>
+                <div className="flex items-center justify-end gap-1">
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Switch
+                                checked={discount.enabled}
+                                onCheckedChange={onToggle}
+                                disabled={pending}
+                                aria-label={`Enabled: ${discount.name}`}
+                                className="mr-2"
+                            />
+                        </TooltipTrigger>
+                        <TooltipContent>{discount.enabled ? "Enabled" : "Disabled"}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Edit ${discount.name}`}>
+                                <Pencil />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Edit</TooltipContent>
+                    </Tooltip>
+                    <ConfirmDelete
+                        title={`Delete "${discount.name}"?`}
+                        description="Its redemption history goes with it. Disabling keeps it."
+                        onConfirm={onDelete}
+                        pending={pending}
+                    />
+                </div>
+            </td>
+        </tr>
     );
 }
 
@@ -323,11 +380,14 @@ function DiscountForm({
     kind,
     items,
     initial,
+    onClose,
 }: {
     kind: Kind;
     items: ReturnType<typeof useTargetItems>;
     initial?: Discount;
+    onClose: () => void;
 }) {
+    const productItems = useCosmeticItems("key", { bundles: true });
     const [name, setName] = useState(initial?.name ?? "");
     const [description, setDescription] = useState(initial?.description ?? "");
     const [code, setCode] = useState(initial?.code ?? "");
@@ -335,18 +395,14 @@ function DiscountForm({
     const [percent, setPercent] = useState(String(initial?.percent_off ?? 10));
     // Typed in major units; stored in minor.
     const [amount, setAmount] = useState(
-        initial?.amount_off_minor != null
-            ? String(initial.amount_off_minor / 100)
-            : "",
+        initial?.amount_off_minor != null ? String(initial.amount_off_minor / 100) : "",
     );
     const [currency, setCurrency] = useState(initial?.currency ?? "usd");
     const [startsAt, setStartsAt] = useState(toLocalInput(initial?.starts_at));
     const [endsAt, setEndsAt] = useState(toLocalInput(initial?.ends_at));
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
     const [all, setAll] = useState(initial?.applies_to_all ?? false);
-    const [individually, setIndividually] = useState(
-        initial?.apply_individually ?? true,
-    );
+    const [individually, setIndividually] = useState(initial?.apply_individually ?? true);
     const [products, setProducts] = useState<string[]>(
         initial
             ? [
@@ -357,13 +413,9 @@ function DiscountForm({
             : [],
     );
     const [tags, setTags] = useState<number[]>(initial?.targets.tags ?? []);
-    const [collections, setCollections] = useState<number[]>(
-        initial?.targets.collections ?? [],
-    );
+    const [collections, setCollections] = useState<number[]>(initial?.targets.collections ?? []);
     const [minSubtotal, setMinSubtotal] = useState(
-        initial?.min_subtotal_minor != null
-            ? String(initial.min_subtotal_minor / 100)
-            : "",
+        initial?.min_subtotal_minor != null ? String(initial.min_subtotal_minor / 100) : "",
     );
     const [maxRedemptions, setMaxRedemptions] = useState(
         initial?.max_redemptions != null ? String(initial.max_redemptions) : "",
@@ -373,11 +425,8 @@ function DiscountForm({
     );
 
     const ids = (prefix: string) =>
-        products
-            .filter((key) => key.startsWith(prefix))
-            .map((key) => Number(key.slice(1)));
-    const toMinor = (value: string) =>
-        value.trim() === "" ? null : Math.round(Number(value) * 100);
+        products.filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(1)));
+    const toMinor = (value: string) => (value.trim() === "" ? null : Math.round(Number(value) * 100));
 
     const body = {
         name,
@@ -402,72 +451,59 @@ function DiscountForm({
         max_redemptions: optionalNumber(maxRedemptions),
         max_per_player: optionalNumber(maxPerPlayer),
     };
-    const hasTargets =
-        all || products.length > 0 || tags.length > 0 || collections.length > 0;
+    const hasTargets = all || products.length > 0 || tags.length > 0 || collections.length > 0;
 
     const save = useAdminMutation<void>(() =>
         initial
-            ? {
-                  method: "POST",
-                  path: `/v1/admin/discounts/${initial.id}`,
-                  body,
-              }
+            ? { method: "POST", path: `/v1/admin/discounts/${initial.id}`, body }
             : { method: "POST", path: "/v1/admin/discounts", body },
     );
 
-    const reset = () => {
-        setName("");
-        setDescription("");
-        setCode("");
-        setProducts([]);
-        setTags([]);
-        setCollections([]);
-    };
-
     return (
-        <form
-            onSubmit={(event) => {
-                event.preventDefault();
-                save.mutate(undefined, { onSuccess: initial ? undefined : reset });
-            }}
-            className={
-                initial
-                    ? "flex flex-col gap-3"
-                    : "flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl"
+        <FormDialog
+            open
+            wide
+            onOpenChange={(next) => !next && onClose()}
+            title={initial ? `Edit ${initial.name}` : kind === "sale" ? "New sale" : "New coupon"}
+            submitLabel={initial ? "Save changes" : kind === "sale" ? "Create sale" : "Create coupon"}
+            pending={save.isPending}
+            disabled={!name.trim() || !hasTargets}
+            error={save.error}
+            onSubmit={() =>
+                save.mutate(undefined, {
+                    onSuccess: () => {
+                        toast.success(initial ? "Saved" : `Created ${name}`);
+                        onClose();
+                    },
+                })
             }
         >
-            <div className="font-semibold text-gray-300">
-                {initial ? `Edit ${initial.name}` : `Create a ${kind}`}
-            </div>
             <div className="flex flex-wrap gap-3">
                 <Field label="Name">
-                    <input
+                    <Input
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                         required
                         placeholder={kind === "sale" ? "Summer sale" : "Creator code"}
-                        className={inputClass}
                     />
                 </Field>
                 {kind === "coupon" && (
                     <Field label="Code" help="Matched case-insensitively">
-                        <input
+                        <Input
                             value={code}
-                            onChange={(event) =>
-                                setCode(event.target.value.toUpperCase())
-                            }
+                            onChange={(event) => setCode(event.target.value.toUpperCase())}
                             required
                             placeholder="SUMMER25"
-                            className={`${inputClass} font-mono`}
+                            className="font-mono"
                         />
                     </Field>
                 )}
-                <Field label="Type">
+            </div>
+            <div className="flex flex-wrap gap-3">
+                <Field label="Type" className="max-w-48">
                     <select
                         value={fixed ? "fixed" : "percent"}
-                        onChange={(event) =>
-                            setFixed(event.target.value === "fixed")
-                        }
+                        onChange={(event) => setFixed(event.target.value === "fixed")}
                         className={inputClass}
                     >
                         <option value="percent">Percent off</option>
@@ -476,34 +512,27 @@ function DiscountForm({
                 </Field>
                 {fixed ? (
                     <>
-                        <Field label="Amount off" help="In major units — 2.50">
-                            <input
+                        <Field label="Amount off" help="In major units, e.g. 2.50">
+                            <Input
                                 type="number"
                                 min="0.01"
                                 step="0.01"
                                 value={amount}
                                 onChange={(event) => setAmount(event.target.value)}
                                 required
-                                className={inputClass}
                             />
                         </Field>
-                        <Field
-                            label="Currency"
-                            help="Only lines priced in it are discounted"
-                        >
-                            <input
+                        <Field label="Currency" help="Only lines priced in it are discounted">
+                            <Input
                                 value={currency}
-                                onChange={(event) =>
-                                    setCurrency(event.target.value.toLowerCase())
-                                }
+                                onChange={(event) => setCurrency(event.target.value.toLowerCase())}
                                 required
-                                className={inputClass}
                             />
                         </Field>
                     </>
                 ) : (
                     <Field label="Percent off" help="1–100">
-                        <input
+                        <Input
                             type="number"
                             min="1"
                             max="100"
@@ -511,124 +540,101 @@ function DiscountForm({
                             value={percent}
                             onChange={(event) => setPercent(event.target.value)}
                             required
-                            className={inputClass}
                         />
                     </Field>
                 )}
             </div>
-            <Field label="Description">
-                <input
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    className={inputClass}
-                />
-            </Field>
-            <div className="flex flex-wrap gap-3">
-                <Field label="Starts" help="Empty starts now">
-                    <input
-                        type="datetime-local"
-                        value={startsAt}
-                        onChange={(event) => setStartsAt(event.target.value)}
-                        className={inputClass}
-                    />
-                </Field>
-                <Field label="Ends" help="Empty runs until removed">
-                    <input
-                        type="datetime-local"
-                        value={endsAt}
-                        onChange={(event) => setEndsAt(event.target.value)}
-                        className={inputClass}
-                    />
-                </Field>
-                <Field label="Minimum basket" help="Before discounts, e.g. 20.00; empty for none">
-                    <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={minSubtotal}
-                        onChange={(event) => setMinSubtotal(event.target.value)}
-                        className={inputClass}
-                    />
-                </Field>
-                <Field label="Max uses" help="Across everyone">
-                    <input
-                        type="number"
-                        min="1"
-                        value={maxRedemptions}
-                        onChange={(event) =>
-                            setMaxRedemptions(event.target.value)
-                        }
-                        className={inputClass}
-                    />
-                </Field>
-                <Field label="Max per player">
-                    <input
-                        type="number"
-                        min="1"
-                        value={maxPerPlayer}
-                        onChange={(event) => setMaxPerPlayer(event.target.value)}
-                        className={inputClass}
-                    />
-                </Field>
-            </div>
-
-            <Toggle
-                label="Applies to the whole store"
-                checked={all}
-                onChange={setAll}
-            />
-            {!all && (
-                <div className="grid gap-3 md:grid-cols-3">
-                    <Field label="Products">
-                        <CheckList
-                            items={items.products}
-                            selected={products}
-                            onChange={setProducts}
-                        />
-                    </Field>
-                    <Field label="Tags">
-                        <CheckList
-                            items={items.tags}
-                            selected={tags}
-                            onChange={setTags}
-                            empty="No tags yet."
-                        />
-                    </Field>
-                    <Field label="Collections">
-                        <CheckList
-                            items={items.collections}
-                            selected={collections}
-                            onChange={setCollections}
-                            empty="No collections yet."
-                        />
-                    </Field>
-                </div>
-            )}
             {kind === "coupon" && fixed && (
                 <Toggle
-                    label="Take the amount off each covered item, not once off the order"
+                    label="Take it off each covered item"
+                    description="Off: once off the whole order"
                     checked={individually}
                     onChange={setIndividually}
                 />
             )}
-            <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
-            <PayloadPreview body={body} />
-            <ErrorBanner error={save.error} />
-            {save.isSuccess && initial && (
-                <p className="text-sm text-green-300">Saved.</p>
-            )}
-            <button
-                type="submit"
-                disabled={!name.trim() || !hasTargets || save.isPending}
-                className={initial ? secondaryButton : primaryButton}
+
+            <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+                <legend className="px-1 text-sm font-medium">Applies to</legend>
+                <Toggle label="The whole store" checked={all} onChange={setAll} />
+                {!all && (
+                    <>
+                        <div className="flex flex-col gap-1.5 text-sm">
+                            <span className="font-medium">Products</span>
+                            <CosmeticPicker
+                                items={productItems.items}
+                                value={products}
+                                onChange={setProducts}
+                                title="Discounted products"
+                                placeholder="No products chosen"
+                            />
+                        </div>
+                        <div className="grid gap-3 md:grid-cols-2">
+                            <Field label="Tags">
+                                <CheckList items={items.tags} selected={tags} onChange={setTags} empty="No tags yet." />
+                            </Field>
+                            <Field label="Collections">
+                                <CheckList
+                                    items={items.collections}
+                                    selected={collections}
+                                    onChange={setCollections}
+                                    empty="No collections yet."
+                                />
+                            </Field>
+                        </div>
+                        {!hasTargets && (
+                            <p className="text-xs text-destructive">Pick at least one product, tag or collection.</p>
+                        )}
+                    </>
+                )}
+            </fieldset>
+
+            <More
+                title="Schedule and limits"
+                defaultOpen={Boolean(startsAt || endsAt || minSubtotal || maxRedemptions || maxPerPlayer)}
             >
-                {initial ? <Save size={16} /> : <Plus size={16} />}
-                {save.isPending
-                    ? "Saving…"
-                    : initial
-                      ? "Save changes"
-                      : `Create ${kind}`}
-            </button>
-        </form>
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Starts" help="Empty starts now">
+                        <Input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+                    </Field>
+                    <Field label="Ends" help="Empty runs until removed">
+                        <Input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
+                    </Field>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Minimum basket" help="Before discounts, e.g. 20.00">
+                        <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={minSubtotal}
+                            onChange={(event) => setMinSubtotal(event.target.value)}
+                        />
+                    </Field>
+                    <Field label="Max uses" help="Across everyone">
+                        <Input
+                            type="number"
+                            min="1"
+                            value={maxRedemptions}
+                            onChange={(event) => setMaxRedemptions(event.target.value)}
+                        />
+                    </Field>
+                    <Field label="Max per player">
+                        <Input
+                            type="number"
+                            min="1"
+                            value={maxPerPlayer}
+                            onChange={(event) => setMaxPerPlayer(event.target.value)}
+                        />
+                    </Field>
+                </div>
+            </More>
+            <More title="Description" defaultOpen={Boolean(initial?.description)}>
+                <Field label="Description">
+                    <Input value={description} onChange={(event) => setDescription(event.target.value)} />
+                </Field>
+                <PayloadPreview body={body} />
+            </More>
+            <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
+        </FormDialog>
     );
 }

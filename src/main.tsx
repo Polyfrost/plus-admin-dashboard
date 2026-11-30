@@ -11,6 +11,8 @@ import ReactDOM from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
 
 import "./styles.css";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 
 // Tanstack Query Client
 const queryClient = new QueryClient({
@@ -36,7 +38,7 @@ const router = createRouter({
     scrollRestoration: true,
     defaultStructuralSharing: true,
     defaultPreloadStaleTime: 0,
-    defaultNotFoundComponent: () => <div>Not Found</div>,
+    defaultNotFoundComponent: () => <p className="p-6 text-muted-foreground">This page does not exist.</p>,
 });
 
 // Register the router instance for type safety
@@ -53,7 +55,10 @@ if (rootElement && !rootElement.innerHTML) {
     root.render(
         <StrictMode>
             <QueryClientProvider client={queryClient}>
-                <RouterProvider router={router} />
+                <TooltipProvider delayDuration={300}>
+                    <RouterProvider router={router} />
+                    <Toaster position="bottom-right" />
+                </TooltipProvider>
             </QueryClientProvider>
         </StrictMode>,
     );

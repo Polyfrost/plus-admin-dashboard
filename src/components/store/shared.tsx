@@ -1,161 +1,191 @@
-import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Search, Trash2 } from "lucide-react";
 import { PERMISSIONS, Perm } from "@/lib/permissions";
+import { toggleRange } from "@/lib/selection";
+import { cn } from "@/lib/utils";
+import { buttonVariants, Button } from "@/components/ui/button";
+import { Badge as UiBadge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Collapsible } from "radix-ui";
+import {
+    Table as UiTable,
+    TableBody,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+/**
+ * The building blocks the store, events, access and player pages share,
+ * styled with shadcn/ui.
+ */
 
 export function Panel({
     title,
     description,
+    actions,
     children,
 }: {
     title: string;
-    description: ReactNode;
+    description?: ReactNode;
+    actions?: ReactNode;
     children: ReactNode;
 }) {
     return (
-        <div className="flex flex-col gap-4">
-            <div>
-                <h2 className="text-xl font-bold text-gray-100">{title}</h2>
-                <p className="mt-1 max-w-3xl text-sm text-gray-500">
-                    {description}
-                </p>
+        <section className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+                    {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+                </div>
+                {actions}
             </div>
             {children}
-        </div>
+        </section>
     );
+}
+
+/** A bordered surface for a form or group of controls. */
+export function Surface({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className={cn("flex flex-col gap-4 rounded-xl border bg-card p-4", className)}>{children}</div>;
 }
 
 export function Field({
     label,
     help,
     children,
+    className,
 }: {
-    label: string;
-    help?: string;
+    label: ReactNode;
+    help?: ReactNode;
     children: ReactNode;
+    className?: string;
 }) {
     return (
-        <label className="flex min-w-40 flex-1 flex-col gap-1 text-sm text-gray-400">
-            {label}
+        <label className={cn("flex min-w-40 flex-1 flex-col gap-1.5 text-sm", className)}>
+            <span className="font-medium">{label}</span>
             {children}
-            {help && <span className="text-xs text-gray-600">{help}</span>}
+            {help && <span className="text-xs text-muted-foreground">{help}</span>}
         </label>
     );
 }
 
+/** For native `<input>`, `<select>` and `<textarea>`; matches shadcn's Input. */
 export const inputClass =
-    "rounded border border-gray-600 bg-gray-700 px-3 py-2 text-gray-200 focus:border-[#61dafb] focus:outline-none";
+    "min-h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30 [&>option]:bg-popover";
 
 export function Toggle({
     label,
     checked,
     onChange,
+    description,
 }: {
-    label: string;
+    label: ReactNode;
     checked: boolean;
     onChange: (next: boolean) => void;
+    description?: ReactNode;
 }) {
+    const id = useId();
     return (
-        <label className="flex items-center gap-2 text-sm text-gray-400">
-            <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => onChange(event.target.checked)}
-                className="h-4 w-4 accent-[#61dafb]"
-            />
-            {label}
-        </label>
+        <div className="flex items-start gap-3">
+            <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+            <label htmlFor={id} className="text-sm">
+                {label}
+                {description && <span className="block text-xs text-muted-foreground">{description}</span>}
+            </label>
+        </div>
     );
 }
 
-/**
- * Several fields have non-obvious units, so the exact body is always visible
- * before it is sent.
- */
-export function PayloadPreview({
-    body,
-    target = "the backend",
-}: {
-    body: unknown;
-    target?: string;
-}) {
-    const [open, setOpen] = useState(false);
-
+/** The exact body a form sends, for fields with non-obvious units. Collapsed by default. */
+export function PayloadPreview({ body, target = "the backend" }: { body: unknown; target?: string }) {
     return (
-        <div className="flex flex-col gap-2">
-            <button
-                type="button"
-                onClick={() => setOpen(!open)}
-                className="flex w-fit items-center gap-1 text-xs text-gray-500 hover:text-gray-300"
-            >
-                {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                {open ? "Hide" : "Show"} the request {target} will receive
-            </button>
-            {open && (
-                <pre className="overflow-x-auto rounded bg-gray-900 p-3 text-xs text-gray-400">
+        <Collapsible.Root className="group/payload flex flex-col gap-2">
+            <Collapsible.Trigger className="flex w-fit items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]/payload:-rotate-90" />
+                Request {target} will receive
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+                <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs text-muted-foreground">
                     {JSON.stringify(body, null, 2)}
                 </pre>
-            )}
-        </div>
+            </Collapsible.Content>
+        </Collapsible.Root>
     );
 }
 
 export function ErrorBanner({ error }: { error: unknown }) {
     if (!error) return null;
     return (
-        <div className="rounded border border-red-700 bg-red-900/40 px-4 py-3 text-sm text-red-200">
-            {(error as Error).message}
-        </div>
+        <Alert variant="destructive">
+            <CircleAlert />
+            <AlertDescription className="whitespace-pre-wrap">{(error as Error).message}</AlertDescription>
+        </Alert>
     );
 }
 
 export function DeleteButton({
     onDelete,
     pending,
+    label = "Delete",
 }: {
     onDelete: () => void;
     pending: boolean;
+    label?: string;
 }) {
     return (
-        <button
-            onClick={onDelete}
-            disabled={pending}
-            title="Delete"
-            className="text-gray-500 hover:text-red-300 disabled:opacity-50"
-        >
-            <Trash2 size={16} />
-        </button>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onDelete}
+                    disabled={pending}
+                    aria-label={label}
+                    className="text-muted-foreground hover:text-destructive"
+                >
+                    <Trash2 />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
     );
 }
 
+/** Rows are plain `<tr>`/`<td>`; cells get padding from here. */
 export function Table({
     headers,
     children,
     empty,
+    emptyText = "Nothing here yet.",
 }: {
     headers: string[];
     children: ReactNode;
     empty: boolean;
+    emptyText?: string;
 }) {
     if (empty) {
-        return <p className="text-sm text-gray-500">Nothing here yet.</p>;
+        return (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{emptyText}</p>
+        );
     }
-
     return (
-        <div className="overflow-x-auto rounded-lg bg-gray-800 shadow-xl">
-            <table className="w-full text-left text-sm">
-                <thead className="border-b border-gray-700 text-xs uppercase tracking-wide text-gray-500">
-                    <tr>
-                        {headers.map((header) => (
-                            <th key={header} className="px-4 py-3 font-semibold">
-                                {header}
-                            </th>
+        <div className="overflow-hidden rounded-xl border">
+            <UiTable className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:align-middle [&_tbody_tr]:border-b [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-muted/40">
+                <TableHeader className="bg-muted/40">
+                    <TableRow>
+                        {headers.map((header, index) => (
+                            <TableHead key={index} className="px-3">
+                                {header || <span className="sr-only">Actions</span>}
+                            </TableHead>
                         ))}
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-700/60 text-gray-300">
-                    {children}
-                </tbody>
-            </table>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>{children}</TableBody>
+            </UiTable>
         </div>
     );
 }
@@ -166,7 +196,10 @@ export interface CheckItem<K> {
     hint?: string;
 }
 
-/** A searchable multi-select; the search box appears once the list is long. */
+/**
+ * A searchable multi-select list. Shift-click selects a range, like a file
+ * manager; the search box appears once the list is long.
+ */
 export function CheckList<K extends string | number>({
     items,
     selected,
@@ -179,101 +212,124 @@ export function CheckList<K extends string | number>({
     empty?: string;
 }) {
     const [search, setSearch] = useState("");
+    const anchor = useRef<K | null>(null);
     const needle = search.trim().toLowerCase();
     const shown = needle
-        ? items.filter((item) =>
-              `${item.label} ${item.hint ?? ""} ${item.id}`
-                  .toLowerCase()
-                  .includes(needle),
-          )
+        ? items.filter((item) => `${item.label} ${item.hint ?? ""} ${item.id}`.toLowerCase().includes(needle))
         : items;
+    const order = shown.map((item) => item.id);
+    const allShown = shown.length > 0 && shown.every((item) => selected.includes(item.id));
 
-    if (!items.length) {
-        return <p className="text-sm text-gray-500">{empty}</p>;
-    }
+    if (!items.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
 
     return (
         <div className="flex flex-col gap-2">
             {items.length > 8 && (
-                <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder={`Search ${items.length}…`}
-                    className={inputClass}
-                />
+                <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                        type="search"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder={`Search ${items.length}…`}
+                        aria-label="Filter the list"
+                        className={cn(inputClass, "pl-8")}
+                    />
+                </div>
             )}
-            <div className="flex max-h-60 flex-col overflow-y-auto rounded border border-gray-700 bg-gray-900/50">
+            <div
+                role="group"
+                className="flex max-h-64 flex-col overflow-y-auto rounded-lg border bg-background/40 p-1"
+            >
                 {shown.map((item) => (
                     <label
                         key={item.id}
-                        className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700/50"
+                        // On the label, not the box: a click anywhere on the row (or Space on
+                        // the box, which bubbles here) toggles once and keeps the shift key.
+                        onClick={(event) => {
+                            event.preventDefault();
+                            onChange(toggleRange(order, selected, item.id, event.shiftKey, anchor.current));
+                            anchor.current = item.id;
+                        }}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm select-none hover:bg-accent has-[[data-state=checked]]:bg-primary/10"
                     >
-                        <input
-                            type="checkbox"
-                            checked={selected.includes(item.id)}
-                            onChange={(event) =>
-                                onChange(
-                                    event.target.checked
-                                        ? [...selected, item.id]
-                                        : selected.filter((id) => id !== item.id),
-                                )
-                            }
-                            className="h-4 w-4 accent-[#61dafb]"
-                        />
+                        <Checkbox checked={selected.includes(item.id)} />
                         <span className="truncate">{item.label}</span>
-                        {item.hint && (
-                            <span className="ml-auto shrink-0 text-xs text-gray-500">
-                                {item.hint}
-                            </span>
-                        )}
+                        {item.hint && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{item.hint}</span>}
                     </label>
                 ))}
+                {!shown.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">No matches.</p>}
             </div>
-            <span className="text-xs text-gray-500">
-                {selected.length} selected
-            </span>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span aria-live="polite">{selected.length} selected</span>
+                <span className="hidden sm:inline">Shift-click to select a range</span>
+                <button
+                    type="button"
+                    className="ml-auto text-primary hover:underline disabled:opacity-50"
+                    disabled={!shown.length}
+                    onClick={() =>
+                        onChange(
+                            allShown
+                                ? selected.filter((id) => !order.includes(id))
+                                : [...new Set([...selected, ...order])],
+                        )
+                    }
+                >
+                    {allShown ? "Clear" : "Select"} {needle ? "matches" : "all"}
+                </button>
+            </div>
         </div>
     );
 }
 
-/** A small cover image; an animated preview plays on hover when there is one. */
-export function Thumb({ cover, preview }: { cover: string | null | undefined; preview?: string | null }) {
+/**
+ * A small cover image. Hovering or focusing swaps in the animated preview;
+ * the cover is hidden meanwhile because the preview is transparent.
+ */
+export function Thumb({
+    cover,
+    preview,
+    className,
+}: {
+    cover: string | null | undefined;
+    preview?: string | null;
+    className?: string;
+}) {
     return (
-        <div className="group relative h-12 w-12 shrink-0 overflow-hidden rounded bg-gray-900">
-            {cover && <img src={cover} alt="" loading="lazy" className="h-full w-full object-contain" />}
+        <div className={cn("group/thumb relative size-12 shrink-0 overflow-hidden rounded-md bg-muted", className)}>
+            {cover && (
+                <img
+                    src={cover}
+                    alt=""
+                    loading="lazy"
+                    className={cn(
+                        "size-full object-contain",
+                        preview && "group-hover/thumb:invisible group-focus-visible/tile:invisible group-hover/tile:invisible",
+                    )}
+                />
+            )}
             {preview && (
                 <img
                     src={preview}
                     alt=""
                     loading="lazy"
-                    className="absolute inset-0 hidden h-full w-full object-contain group-hover:block"
+                    className="invisible absolute inset-0 size-full object-contain group-hover/thumb:visible group-hover/tile:visible group-focus-visible/tile:visible"
                 />
             )}
         </div>
     );
 }
 
-export function Badge({
-    tone = "gray",
-    children,
-}: {
-    tone?: "gray" | "green" | "amber" | "red" | "blue";
-    children: ReactNode;
-}) {
-    const tones = {
-        gray: "bg-gray-700 text-gray-300",
-        green: "bg-green-900/60 text-green-300",
-        amber: "bg-amber-900/60 text-amber-300",
-        red: "bg-red-900/60 text-red-300",
-        blue: "bg-sky-900/60 text-sky-300",
-    };
-    return (
-        <span
-            className={`inline-block rounded px-1.5 py-0.5 text-xs ${tones[tone]}`}
-        >
-            {children}
-        </span>
-    );
+const TONES = {
+    gray: "bg-muted text-muted-foreground",
+    green: "bg-emerald-500/15 text-emerald-400",
+    amber: "bg-amber-500/15 text-amber-400",
+    red: "bg-destructive/15 text-destructive",
+    blue: "bg-primary/15 text-primary",
+} as const;
+
+export function Badge({ tone = "gray", children }: { tone?: keyof typeof TONES; children: ReactNode }) {
+    return <UiBadge className={cn("border-transparent", TONES[tone])}>{children}</UiBadge>;
 }
 
 /** Previous / next for a 1-indexed page; hidden when everything fits on one. */
@@ -290,31 +346,23 @@ export function Pager({
 }) {
     if (totalPages <= 1) return null;
     return (
-        <div className="flex items-center gap-3 text-sm text-gray-400">
-            <button
-                onClick={() => onChange(page - 1)}
-                disabled={page <= 1}
-                className={secondaryButton}
-            >
-                Previous
-            </button>
-            Page {page} of {totalPages}
-            {totalItems !== undefined && ` · ${totalItems} total`}
-            <button
-                onClick={() => onChange(page + 1)}
-                disabled={page >= totalPages}
-                className={secondaryButton}
-            >
-                Next
-            </button>
-        </div>
+        <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+            <span>
+                Page {page} of {totalPages}
+                {totalItems !== undefined && ` · ${totalItems} total`}
+            </span>
+            <Button variant="outline" size="icon-sm" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page">
+                <ChevronLeft />
+            </Button>
+            <Button variant="outline" size="icon-sm" onClick={() => onChange(page + 1)} disabled={page >= totalPages} aria-label="Next page">
+                <ChevronRight />
+            </Button>
+        </nav>
     );
 }
 
-export const primaryButton =
-    "flex w-fit items-center gap-2 rounded bg-[#61dafb] px-4 py-2 font-semibold text-gray-900 disabled:opacity-50";
-export const secondaryButton =
-    "flex w-fit items-center gap-2 rounded border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:text-gray-100 disabled:opacity-50";
+export const primaryButton = cn(buttonVariants(), "w-fit");
+export const secondaryButton = cn(buttonVariants({ variant: "outline" }), "w-fit");
 
 /** `<input type="datetime-local">` speaks local time without a zone. */
 export function toLocalInput(iso: string | null | undefined): string {
@@ -345,37 +393,31 @@ export function PermissionPicker({
 }) {
     const administrator = (flags & Perm.ADMINISTRATOR) !== 0n;
     return (
-        <fieldset className="grid gap-2 sm:grid-cols-2">
-            <legend className="mb-2 text-sm text-gray-400">Permissions</legend>
-            {options.map((permission) => {
-                const bit = Perm[permission.key];
-                const implied =
-                    administrator &&
-                    bit !== Perm.ADMINISTRATOR &&
-                    bit !== Perm.EQUIP_ANY_COSMETIC;
-                return (
-                    <label
-                        key={permission.key}
-                        className="flex items-start gap-2 rounded border border-gray-700 px-3 py-2 text-sm"
-                    >
-                        <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={(flags & bit) !== 0n || implied}
-                            disabled={implied}
-                            onChange={(event) =>
-                                onChange(event.target.checked ? flags | bit : flags & ~bit)
-                            }
-                        />
-                        <span>
-                            <span className="text-gray-200">{permission.label}</span>
-                            <span className="block text-xs text-gray-500">
-                                {permission.description}
+        <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium">Permissions</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+                {options.map((permission) => {
+                    const bit = Perm[permission.key];
+                    const implied = administrator && bit !== Perm.ADMINISTRATOR && bit !== Perm.EQUIP_ANY_COSMETIC;
+                    return (
+                        <label
+                            key={permission.key}
+                            className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-disabled:cursor-default"
+                        >
+                            <Checkbox
+                                className="mt-0.5"
+                                checked={(flags & bit) !== 0n || implied}
+                                disabled={implied}
+                                onCheckedChange={(checked) => onChange(checked ? flags | bit : flags & ~bit)}
+                            />
+                            <span>
+                                <span className="font-medium">{permission.label}</span>
+                                <span className="block text-xs text-muted-foreground">{permission.description}</span>
                             </span>
-                        </span>
-                    </label>
-                );
-            })}
+                        </label>
+                    );
+                })}
+            </div>
         </fieldset>
     );
 }

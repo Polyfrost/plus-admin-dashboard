@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Play, Repeat } from "lucide-react";
 import { Renderer, type Camera } from "@/vendor/plusrenderer/index.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
 import { skipsPlayer } from "@/lib/cosmetics-api";
@@ -8,10 +9,17 @@ import { NameplatePreview } from "./preview/NameplatePreview";
 import { PendingPreview } from "./preview/PendingPreview";
 import { SessionPreview } from "./preview/SessionPreview";
 import { blobOf, bundleFiles, resolveEntries } from "./preview/source";
+import { animationTiming } from "./preview/animation";
+import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass } from "./preview/ViewControls";
+import { cn } from "@/lib/utils";
 
 const PLAYER = 0;
 const CAPE = 1;
 const COSMETIC = 2;
+
+const HOME: Camera = { yaw: 30, pitch: 10, distance: 60, targetY: 18 };
+/** Pause between the end of a one-shot animation and its replay. */
+const REPLAY_GAP = 0.6;
 
 // Same clock as the rAF timestamp passed to `draw`.
 const now = () => performance.now() / 1000;
@@ -26,11 +34,10 @@ export interface PreviewInfo extends Partial<ManifestInfo> {
     variantKeys?: string[];
 }
 
-const control = "rounded bg-gray-800 px-2 py-1 text-gray-200 hover:bg-gray-700";
-
 /**
  * Draws a cosmetic, cape or emote on a player with plusrenderer, the same
- * renderer the client uses. Drag to orbit.
+ * renderer the client uses. Drag to orbit, scroll or pinch to zoom; with the
+ * canvas focused, arrow keys orbit and +/- zoom.
  */
 export function CosmeticPreview({
     source,
@@ -70,12 +77,14 @@ export function CosmeticPreview({
     const [mode, setMode] = useState<PreviewMode>(type === "nameplate" ? "nameplate" : "model");
     const [pendingKind, setPendingKind] = useState("");
     const [bundle, setBundle] = useState<{ kind: string; files: Record<string, Uint8Array> } | null>(null);
-    const yaw = useRef(30);
-    const dragging = useRef<number | null>(null);
+    const [spin, setSpin] = useState(false);
+    const [repeat, setRepeat] = useState(true);
+    const [animated, setAnimated] = useState<{ slot: number; length: number; loops: boolean } | null>(null);
+    const camera = useRef<Camera>({ ...HOME });
     // When the current animation started, on the draw clock; capes run from 0.
     const started = useRef(0);
-    const frozen = useRef(frozenAt);
-    frozen.current = frozenAt;
+    const live = useRef({ frozenAt, spin, repeat, animated });
+    live.current = { frozenAt, spin, repeat, animated };
     const capture = useRef<((canvas: HTMLCanvasElement) => void) | null>(null);
     const infoCallback = useRef(onInfo);
     infoCallback.current = onInfo;
@@ -103,15 +112,17 @@ export function CosmeticPreview({
         let frame = 0;
         let last: number | null = null;
         const draw = (ms: number) => {
-            if (!dragging.current && last !== null) yaw.current += ((ms - last) / 1000) * 30;
+            const { frozenAt, spin, repeat, animated } = live.current;
+            const view = camera.current;
+            if (spin && last !== null) view.yaw = ((view.yaw + ((ms - last) / 1000) * SPIN_SPEED + 540) % 360) - 180;
             last = ms;
-            const camera: Camera = { yaw: ((yaw.current + 540) % 360) - 180, pitch: 10, distance: 60, targetY: 18 };
-            renderer.draw(
-                camera,
-                frozen.current == null
-                    ? ms / 1000
-                    : started.current + frozen.current,
-            );
+            const seconds = ms / 1000;
+            // One-shot animations (most emotes) start over after a short pause.
+            if (repeat && frozenAt == null && animated && !animated.loops && seconds - started.current > animated.length + REPLAY_GAP) {
+                started.current = seconds;
+                renderer.play(animated.slot, seconds);
+            }
+            renderer.draw(view, frozenAt == null ? seconds : started.current + frozenAt);
             const take = capture.current;
             if (take) {
                 capture.current = null;
@@ -138,6 +149,7 @@ export function CosmeticPreview({
         renderer.clear(CAPE);
         renderer.clear(COSMETIC);
         started.current = 0;
+        setAnimated(null);
         if (!source || (Array.isArray(source) && !source.length)) return;
 
         (async () => {
@@ -167,11 +179,17 @@ export function CosmeticPreview({
                 .bundleParts(entries.map((e) => e.path))
                 .map((i) => entries[i]);
 
+            const animate = async (slot: number) => {
+                const json = await blobOf(animation!.bytes).text();
+                renderer.loadAnimation(slot, json);
+                started.current = now();
+                renderer.play(slot, started.current);
+                if (!cancelled) setAnimated({ slot, ...animationTiming(json) });
+            };
+
             if (type === "emote" || (animation && !geometry)) {
                 if (!animation) throw new Error("No animation (.json) in this emote");
-                renderer.loadAnimation(PLAYER, await blobOf(animation.bytes).text());
-                started.current = now();
-                renderer.play(PLAYER, started.current);
+                await animate(PLAYER);
             } else if (geometry) {
                 if (!texture) throw new Error("A model needs a .geo.json and a .png");
                 renderer.loadCosmetic(
@@ -180,11 +198,7 @@ export function CosmeticPreview({
                     bodySlot,
                     await createImageBitmap(blobOf(texture.bytes)),
                 );
-                if (animation) {
-                    renderer.loadAnimation(COSMETIC, await blobOf(animation.bytes).text());
-                    started.current = now();
-                    renderer.play(COSMETIC, started.current);
-                }
+                if (animation) await animate(COSMETIC);
             } else if (texture) {
                 renderer.loadCape(
                     CAPE,
@@ -205,6 +219,22 @@ export function CosmeticPreview({
     useEffect(() => {
         renderer?.setVisible(PLAYER, !skipPlayer);
     }, [renderer, skipPlayer, source, type, bodySlot, slim]);
+
+    useEffect(
+        () =>
+            attachOrbit(canvas.current!, () => camera.current, {
+                minDistance: 22,
+                maxDistance: 130,
+                reset: () => (camera.current = { ...HOME }),
+            }),
+        [],
+    );
+
+    const replay = () => {
+        if (!renderer || !animated) return;
+        started.current = now();
+        renderer.play(animated.slot, started.current);
+    };
 
     const saveCover = () => {
         if (!onCoverBlob) return;
@@ -247,38 +277,42 @@ export function CosmeticPreview({
             {mode === "pending" && <PendingPreview kind={pendingKind} coverUrl={coverUrl} className={className} />}
             <canvas
                 ref={canvas}
-                className={`${className} cursor-grab touch-none rounded bg-gray-900 ${mode === "model" ? "" : "hidden"}`}
-                onPointerDown={(e) => {
-                    dragging.current = e.clientX;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                }}
-                onPointerUp={() => (dragging.current = null)}
-                onPointerMove={(e) => {
-                    if (dragging.current === null) return;
-                    yaw.current += (e.clientX - dragging.current) * 0.6;
-                    dragging.current = e.clientX;
-                }}
+                tabIndex={mode === "model" ? 0 : -1}
+                role="img"
+                aria-label={ORBIT_HELP}
+                className={cn(className, canvasClass, mode !== "model" && "hidden")}
             />
             {mode === "model" && (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-                    <label className="flex items-center gap-1">
-                        <input
-                            type="checkbox"
-                            checked={slim}
-                            onChange={(e) => setSlim(e.target.checked)}
-                            className="accent-[#61dafb]"
-                        />
-                        Slim
-                    </label>
-                    {onCoverBlob && (
-                        <button type="button" onClick={saveCover} className={control}>
-                            Save as cover
-                        </button>
+                <ViewToolbar
+                    spin={spin}
+                    onSpin={setSpin}
+                    onZoom={(factor) => (camera.current.distance = Math.min(130, Math.max(22, camera.current.distance * factor)))}
+                    onReset={() => (camera.current = { ...HOME })}
+                    slim={slim}
+                    onSlim={setSlim}
+                >
+                    {animated && (
+                        <>
+                            <ToolbarDivider />
+                            <IconButton label="Play from the start" onClick={replay} disabled={frozenAt != null}>
+                                <Play />
+                            </IconButton>
+                            {!animated.loops && (
+                                <IconToggle label="Repeat" pressed={repeat} onPressedChange={setRepeat}>
+                                    <Repeat />
+                                </IconToggle>
+                            )}
+                        </>
                     )}
-                    {error && <span className="text-red-300">{error}</span>}
-                </div>
+                    {onCoverBlob && <SaveCoverButton onClick={saveCover} />}
+                    {error && <span role="alert" className="text-destructive">{error}</span>}
+                </ViewToolbar>
             )}
-            {(mode === "nameplate" || mode === "pending") && error && <span className="text-xs text-red-300">{error}</span>}
+            {(mode === "nameplate" || mode === "pending") && error && (
+                <span role="alert" className="text-xs text-destructive">
+                    {error}
+                </span>
+            )}
         </div>
     );
 }

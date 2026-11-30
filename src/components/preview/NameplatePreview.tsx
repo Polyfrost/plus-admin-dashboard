@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SaveCoverButton } from "./ViewControls";
 import { coverPng, frameAt, loadNameplate, nameplateEngine, nameplateKeys, paint, utcFrame, variantOf, type Nameplate } from "./nameplateRaster";
 import { bundleFiles, resolveEntries, type PreviewSource } from "./source";
 
@@ -82,17 +83,17 @@ export function NameplatePreview({
 
     return (
         <div className="flex flex-col gap-2">
-            <div className={`${className} flex items-center justify-center overflow-hidden rounded bg-gray-900`}>
+            <div className={`${className} flex items-center justify-center overflow-hidden rounded-xl border bg-muted`}>
                 <canvas ref={canvas} className="max-h-full max-w-full [image-rendering:pixelated]" />
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 {keys.length > 1 && variantKey == null && (
                     <label className="flex items-center gap-1">
                         Variant
                         <select
                             value={picked ?? keys[0]}
                             onChange={(e) => setPicked(e.target.value)}
-                            className="rounded bg-gray-800 px-1 py-0.5 text-gray-200"
+                            className="rounded-md border border-input bg-transparent px-1 py-0.5 text-foreground dark:bg-input/30 [&>option]:bg-popover"
                         >
                             {keys.map((k) => (
                                 <option key={k} value={k}>
@@ -103,14 +104,12 @@ export function NameplatePreview({
                     </label>
                 )}
                 {onCoverBlob && asset && (
-                    <button type="button" onClick={saveCover} className="rounded bg-gray-800 px-2 py-1 text-gray-200 hover:bg-gray-700">
-                        Save as cover
-                    </button>
+                    <SaveCoverButton onClick={saveCover} />
                 )}
                 {asset?.textureNote && (
-                    <span className={asset.texturesBlank ? "text-amber-300" : "text-gray-400"}>{asset.textureNote}</span>
+                    <span className={asset.texturesBlank ? "text-amber-400" : undefined}>{asset.textureNote}</span>
                 )}
-                {error && <span className="text-red-300">{error}</span>}
+                {error && <span role="alert" className="text-destructive">{error}</span>}
             </div>
         </div>
     );

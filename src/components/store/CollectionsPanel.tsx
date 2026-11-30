@@ -1,29 +1,23 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Save, X } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { useSession } from "@/lib/session";
-import {
-    assetUrl,
-    cosmeticUnits,
-    useAdminMutation,
-    useCatalog,
-    useCollections,
-    type Collection,
-} from "@/lib/store-api";
-import {
-    DeleteButton,
-    ErrorBanner,
-    Field,
-    Panel,
-    Table,
-    inputClass,
-    primaryButton,
-} from "./shared";
+import { assetUrl, cosmeticUnits, useAdminMutation, useCatalog, useCollections, type Collection } from "@/lib/store-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ErrorBanner, Field, Table } from "./shared";
+import { ConfirmDelete, EmptyList, FormDialog, ListSkeleton, SearchBox, Toolbar, errorMessage, useStoreSearch } from "./kit";
 
 export function CollectionsPanel() {
     const collections = useCollections();
     const catalog = useCatalog();
     const units = useMemo(() => cosmeticUnits(catalog.data), [catalog.data]);
-    const [editing, setEditing] = useState<number | null>(null);
+    const { env } = useSession();
+    const [search, set] = useStoreSearch();
+    // A collection to edit, or `null` for a new one.
+    const [editing, setEditing] = useState<Collection | null | undefined>();
 
     const remove = useAdminMutation<number>((id) => ({
         method: "DELETE",
@@ -31,112 +25,91 @@ export function CollectionsPanel() {
     }));
 
     const members = (id: number) =>
-        [
-            ...units.filter((unit) => unit.collection === id),
-            ...(catalog.data?.bundles ?? []).filter(
-                (bundle) => bundle.collection === id,
-            ),
-        ].length;
+        units.filter((unit) => unit.collection === id).length +
+        (catalog.data?.bundles ?? []).filter((bundle) => bundle.collection === id).length;
 
-    return (
-        <Panel
-            title="Collections"
-            description="Groups of products shown together in the shop, and a way to aim a sale or coupon at all of them. Put a product in a collection from its details under Products."
-        >
-            <CollectionForm />
-            <ErrorBanner error={collections.error ?? remove.error} />
-            <Table
-                headers={["", "Collection", "Description", "Products", ""]}
-                empty={!collections.isPending && !collections.data?.collections.length}
-            >
-                {collections.data?.collections.map((collection) => {
-                    const open = editing === collection.id;
-                    return (
-                        <CollectionRow
-                            key={collection.id}
-                            collection={collection}
-                            products={members(collection.id)}
-                            open={open}
-                            onToggle={() => setEditing(open ? null : collection.id)}
-                            pending={remove.isPending}
-                            onDelete={() => {
-                                if (
-                                    confirm(
-                                        `Delete the collection "${collection.name}"? Its products stay, just outside any collection.`,
-                                    )
-                                ) {
-                                    remove.mutate(collection.id);
-                                }
-                            }}
-                        />
-                    );
-                })}
-            </Table>
-        </Panel>
+    const q = (search.q ?? "").trim().toLowerCase();
+    const shown = (collections.data?.collections ?? []).filter(
+        (collection) => !q || `${collection.name} ${collection.description ?? ""}`.toLowerCase().includes(q),
     );
-}
 
-function CollectionRow({
-    collection,
-    products,
-    open,
-    onToggle,
-    pending,
-    onDelete,
-}: {
-    collection: Collection;
-    products: number;
-    open: boolean;
-    onToggle: () => void;
-    pending: boolean;
-    onDelete: () => void;
-}) {
-    const { env } = useSession();
-    const image = assetUrl(env, collection.asset_id);
     return (
-        <>
-            <tr>
-                <td className="w-20 py-2 pl-4">
-                    <div className="h-14 w-14 overflow-hidden rounded bg-gray-900">
-                        {image && <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />}
-                    </div>
-                </td>
-                <td className="px-4 py-3">{collection.name}</td>
-                <td className="max-w-xs truncate px-4 py-3 text-gray-500">
-                    {collection.description ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-gray-400">{products}</td>
-                <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={onToggle}
-                            title="Edit"
-                            className="text-gray-400 hover:text-gray-100"
-                        >
-                            {open ? <X size={16} /> : <Pencil size={16} />}
-                        </button>
-                        <DeleteButton pending={pending} onDelete={onDelete} />
-                    </div>
-                </td>
-            </tr>
-            {open && (
-                <tr>
-                    <td colSpan={5} className="bg-gray-900/40 px-4 py-4">
-                        <CollectionForm initial={collection} />
-                    </td>
-                </tr>
+        <div className="flex flex-col gap-4">
+            <Toolbar>
+                <SearchBox value={search.q ?? ""} onChange={(next) => set({ q: next || undefined })} placeholder="Search collections" />
+                <Button className="ml-auto" onClick={() => setEditing(null)}>
+                    <Plus />
+                    New collection
+                </Button>
+            </Toolbar>
+            <p className="text-sm text-muted-foreground">
+                Products shown together in the shop, and a way to aim a sale or coupon at all of them. Put a product in a
+                collection from its details under Products.
+            </p>
+            <ErrorBanner error={collections.error} />
+            {collections.isPending ? (
+                <ListSkeleton />
+            ) : !shown.length ? (
+                <EmptyList filtered={Boolean(q)} noun="collections" onReset={() => set({ q: undefined })} />
+            ) : (
+                <Table headers={["", "Collection", "Description", "Products", ""]} empty={false}>
+                    {shown.map((collection) => {
+                        const image = assetUrl(env, collection.asset_id);
+                        return (
+                            <tr key={collection.id}>
+                                <td className="w-16">
+                                    <div className="size-12 overflow-hidden rounded-md bg-muted">
+                                        {image && <img src={image} alt="" loading="lazy" className="size-full object-cover" />}
+                                    </div>
+                                </td>
+                                <td className="font-medium">{collection.name}</td>
+                                <td className="max-w-xs truncate text-muted-foreground">{collection.description ?? "—"}</td>
+                                <td className="tabular-nums text-muted-foreground">{members(collection.id)}</td>
+                                <td>
+                                    <div className="flex items-center justify-end gap-1">
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    onClick={() => setEditing(collection)}
+                                                    aria-label={`Edit ${collection.name}`}
+                                                >
+                                                    <Pencil />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>Edit</TooltipContent>
+                                        </Tooltip>
+                                        <ConfirmDelete
+                                            title={`Delete the collection "${collection.name}"?`}
+                                            description="Its products stay, just outside any collection."
+                                            pending={remove.isPending}
+                                            onConfirm={() =>
+                                                remove.mutate(collection.id, {
+                                                    onSuccess: () => toast.success(`Deleted ${collection.name}`),
+                                                    onError: (error) => toast.error(errorMessage(error)),
+                                                })
+                                            }
+                                        />
+                                    </div>
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </Table>
             )}
-        </>
+            {editing !== undefined && (
+                <CollectionForm initial={editing ?? undefined} onClose={() => setEditing(undefined)} />
+            )}
+        </div>
     );
 }
 
 /** Creates a collection, or edits `initial`. Both endpoints take a form upload. */
-function CollectionForm({ initial }: { initial?: Collection }) {
+function CollectionForm({ initial, onClose }: { initial?: Collection; onClose: () => void }) {
     const [name, setName] = useState(initial?.name ?? "");
     const [description, setDescription] = useState(initial?.description ?? "");
     const [cover, setCover] = useState<File | null>(null);
-    // Remount the file input after a save so it forgets the old pick.
-    const [fileKey, setFileKey] = useState(0);
     const { env } = useSession();
     const [picked, setPicked] = useState<string>();
     const shown = picked ?? assetUrl(env, initial?.asset_id);
@@ -152,46 +125,30 @@ function CollectionForm({ initial }: { initial?: Collection }) {
     });
 
     return (
-        <form
-            onSubmit={(event) => {
-                event.preventDefault();
+        <FormDialog
+            open
+            onOpenChange={(next) => !next && onClose()}
+            title={initial ? `Edit ${initial.name}` : "New collection"}
+            submitLabel={initial ? "Save collection" : "Create collection"}
+            pending={save.isPending}
+            disabled={!name.trim()}
+            error={save.error}
+            onSubmit={() =>
                 save.mutate(undefined, {
                     onSuccess: () => {
-                        setCover(null);
-                        setPicked(undefined);
-                        setFileKey(fileKey + 1);
-                        if (!initial) {
-                            setName("");
-                            setDescription("");
-                        }
+                        if (picked) URL.revokeObjectURL(picked);
+                        toast.success(initial ? "Saved" : `Created ${name}`);
+                        onClose();
                     },
-                });
-            }}
-            className={
-                initial
-                    ? "flex flex-col gap-3"
-                    : "flex flex-col gap-3 rounded-lg bg-gray-800 p-4 shadow-xl"
+                })
             }
         >
-            <div className="font-semibold text-gray-300">
-                {initial ? `Edit ${initial.name}` : "Create a collection"}
-            </div>
-            <div className="flex flex-wrap gap-3">
-                <Field label="Name">
-                    <input
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        required
-                        placeholder="Winter 2026"
-                        className={inputClass}
-                    />
-                </Field>
-                <Field
-                    label="Image"
-                    help={initial ? "Leave empty to keep the current one" : "Optional"}
-                >
-                    <input
-                        key={fileKey}
+            <Field label="Name">
+                <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Winter 2026" />
+            </Field>
+            <div className="flex items-end gap-3">
+                <Field label="Image" help={initial ? "Leave empty to keep the current one" : "Optional"}>
+                    <Input
                         type="file"
                         accept="image/*"
                         onChange={(event) => {
@@ -200,40 +157,13 @@ function CollectionForm({ initial }: { initial?: Collection }) {
                             if (picked) URL.revokeObjectURL(picked);
                             setPicked(file ? URL.createObjectURL(file) : undefined);
                         }}
-                        className={inputClass}
                     />
                 </Field>
-                {shown && (
-                    <img src={shown} alt="Collection image" className="h-24 w-24 rounded bg-gray-900 object-cover" />
-                )}
+                {shown && <img src={shown} alt="Collection image" className="size-20 shrink-0 rounded-md bg-muted object-cover" />}
             </div>
-            <Field
-                label="Description"
-                help={initial ? "The backend keeps the old one when this is empty" : undefined}
-            >
-                <textarea
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    rows={2}
-                    className={inputClass}
-                />
+            <Field label="Description" help={initial ? "The backend keeps the old one when this is empty" : undefined}>
+                <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />
             </Field>
-            <ErrorBanner error={save.error} />
-            {initial && save.isSuccess && (
-                <p className="text-sm text-green-300">Saved.</p>
-            )}
-            <button
-                type="submit"
-                disabled={!name.trim() || save.isPending}
-                className={primaryButton}
-            >
-                {initial ? <Save size={16} /> : <Plus size={16} />}
-                {save.isPending
-                    ? "Saving…"
-                    : initial
-                      ? "Save collection"
-                      : "Create collection"}
-            </button>
-        </form>
+        </FormDialog>
     );
 }
