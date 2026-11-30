@@ -27,12 +27,14 @@ const HELP: Record<string, string> = {
     "cluster_sharing.max_tombstones": "Deleted instances remembered per player, so other devices learn of it",
     "chat.max_message_length": "For group, DM and party chat messages",
     "chat.special_chat_cooldown_secs": "Between one player's messages to a Special Chat target",
+    "referrals.redeem_window_secs": "How long after first logging in a player may use a friend's code",
 };
 
 const SECTIONS: Record<string, string> = {
     cluster_sharing: "OneClient cloud sync and share codes. Served to every player.",
     chat: "Social chat limits.",
     outfits: "Wardrobe limits per player.",
+    referrals: "Friend referral codes.",
 };
 
 const label = (key: string) => {

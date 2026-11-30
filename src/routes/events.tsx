@@ -57,6 +57,8 @@ const MEASURES = {
     playtime: { label: "Play time", unit: "minutes", scale: 60 },
     chat_messages: { label: "Chat messages", unit: "messages", scale: 1 },
     friends: { label: "Friends", unit: "friends", scale: 1 },
+    referrals: { label: "Referrals since opening", unit: "referrals", scale: 1 },
+    total_referrals: { label: "Referrals, all time", unit: "referrals", scale: 1 },
     host_world: { label: "Host a world", unit: "minutes", scale: 60 },
     linked_account: { label: "Linked account", unit: "", scale: 1 },
 } as const;
@@ -180,7 +182,7 @@ function Events() {
             </h1>
             <Panel
                 title="Daily rewards"
-                description="Each event opens one reward per UTC day, claimable in game for the claim window from the start of its day. Rewards stay hidden from players until they open. A reward can ask for activity first (play time, messages, friends, hosting, a linked account), counted from when it opens. Editing keeps claims against their day."
+                description="Each event opens one reward per UTC day, claimable in game for the claim window from the start of its day. Rewards stay hidden from players until they open. A reward can ask for activity first (play time, messages, friends, referrals, hosting, a linked account). Activity counts from when it opens; friends and all-time referrals count however long ago. Editing keeps claims against their day."
             >
                 <EventForm />
                 <ErrorBanner error={events.error ?? remove.error} />
