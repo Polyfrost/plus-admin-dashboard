@@ -20,9 +20,11 @@ import {
     PayloadPreview,
     Table,
     Toggle,
+    fromLocalInput,
     inputClass,
     primaryButton,
     secondaryButton,
+    toLocalInput,
 } from "@/components/store/shared";
 import { useTargetItems, type Targets } from "@/components/store/DiscountsPanel";
 
@@ -78,6 +80,8 @@ interface EventConfig {
     kind: "daily_rewards";
     claim_window_hours: number;
     rewards: DayReward[];
+    /** A null side follows the rewards. */
+    schedule: { starts_at: string | null; ends_at: string | null };
 }
 
 interface EventView extends EventConfig {
@@ -325,10 +329,17 @@ function Claims({ event, name }: { event: EventView; name: (id: number) => strin
 
 /* ---------- Form ---------- */
 
+/** Inputs drop seconds, so an untouched one resends the stored time exactly. */
+function scheduledAt(value: string, stored: string | null | undefined): string | null {
+    return stored && value === toLocalInput(stored) ? stored : fromLocalInput(value);
+}
+
 function EventForm({ initial }: { initial?: EventView }) {
     const [name, setName] = useState(initial?.name ?? "");
     const [slug, setSlug] = useState(initial?.slug ?? "");
     const [windowHours, setWindowHours] = useState(String(initial?.claim_window_hours ?? 24));
+    const [startsAt, setStartsAt] = useState(toLocalInput(initial?.schedule?.starts_at));
+    const [endsAt, setEndsAt] = useState(toLocalInput(initial?.schedule?.ends_at));
     const [days, setDays] = useState<DayReward[]>(
         initial?.rewards ?? [{ day: today(), reward: newReward("cosmetic"), requirements: [] }],
     );
@@ -339,6 +350,10 @@ function EventForm({ initial }: { initial?: EventView }) {
         kind: "daily_rewards",
         claim_window_hours: Number(windowHours),
         rewards: days,
+        schedule: {
+            starts_at: scheduledAt(startsAt, initial?.schedule?.starts_at),
+            ends_at: scheduledAt(endsAt, initial?.schedule?.ends_at),
+        },
     };
     const save = useAdminMutation<void>(() => ({
         method: "POST",
@@ -359,6 +374,8 @@ function EventForm({ initial }: { initial?: EventView }) {
                         : () => {
                               setName("");
                               setSlug("");
+                              setStartsAt("");
+                              setEndsAt("");
                               setDays([{ day: today(), reward: newReward("cosmetic"), requirements: [] }]);
                           },
                 });
@@ -390,6 +407,12 @@ function EventForm({ initial }: { initial?: EventView }) {
                         required
                         className={inputClass}
                     />
+                </Field>
+                <Field label="Starts (your local time)" help="Empty starts when the first reward opens">
+                    <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Ends (your local time)" help="Empty ends when the last reward closes">
+                    <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className={inputClass} />
                 </Field>
             </div>
 
