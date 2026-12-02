@@ -671,6 +671,13 @@ export function buildVariantUpdate(variant: CatalogCosmetic, edits: VariantEdits
     return body;
 }
 
+/** The `variant_order` updates that move the variant at `from` to `to`, numbering the group 0..n-1. */
+export function reorderVariants(variants: readonly CatalogCosmetic[], from: number, to: number) {
+    const next = [...variants];
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next.flatMap((variant, index) => (variant.variant_order === index ? [] : [{ cosmetic_id: variant.id, variant_order: index }]));
+}
+
 export function sharedAssetVariants(variants: readonly CatalogCosmetic[], variant: CatalogCosmetic): CatalogCosmetic[] {
     if (variant.asset_id == null) return [];
     return variants.filter((other) => other.id !== variant.id && other.asset_id === variant.asset_id);

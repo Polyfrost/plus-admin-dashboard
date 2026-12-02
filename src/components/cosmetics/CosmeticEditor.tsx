@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Eye, EyeOff, ImageUp, RefreshCw, Save, Trash2, Upload } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit } from "@/lib/store-api";
 import {
@@ -10,6 +11,7 @@ import {
     coverMode,
     needsVariantKey,
     parseUploadOutcome,
+    reorderVariants,
     sharedAssetVariants,
     skipsPlayer,
     validateSlots,
@@ -18,18 +20,20 @@ import {
     type UploadOutcome,
 } from "@/lib/cosmetics-api";
 import { kindLabel } from "@/lib/cosmetics";
+import { Perm, has } from "@/lib/permissions";
+import { useRequiredMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview } from "@/components/CosmeticPreview";
 import { makeCoverFile, needsDashboardCover, useAutoCover } from "@/components/preview/autoCover";
 import { useCoverMaker, useCoverUpload, type CoverMade } from "@/components/preview/coverMaker";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
-import { Badge, CheckList, ErrorBanner, Field, Toggle, inputClass } from "@/components/store/shared";
+import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
     AlertDialog,
-    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -46,6 +50,7 @@ import {
     FramePicker,
     NOTHING,
     ProblemList,
+    SKIN_MODELS,
     SkipPlayerToggle,
     VariantKeyField,
     adoptCover,
@@ -86,7 +91,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
 
     return (
         <>
-            <SheetHeader className="border-b">
+            <SheetHeader className="gap-2 border-b">
                 <div className="flex flex-wrap items-center gap-2 pr-8">
                     <SheetTitle className="text-xl">{unit.name}</SheetTitle>
                     <Badge>{kindLabel(unit.type)}</Badge>
@@ -95,17 +100,20 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                 </div>
                 <SheetDescription>
                     #{unit.first.id}
-                    {multi && ` · ${unit.variants.length} variants`} · owned {unit.purchase_count} times. Price, collection and listing live in
-                    Store → Products.
+                    {multi && ` · ${unit.variants.length} variants`} · owned {unit.purchase_count} times
                 </SheetDescription>
+                <StoreLinks unit={unit} />
             </SheetHeader>
 
             <Tabs defaultValue="preview" className="gap-4 p-4">
                 <TabsList className="w-full justify-start overflow-x-auto">
                     <TabsTrigger value="preview">Preview & cover</TabsTrigger>
                     <TabsTrigger value="details">Details</TabsTrigger>
-                    <TabsTrigger value="variants">{grouped ? "Variants" : "File & slots"}</TabsTrigger>
-                    <TabsTrigger value="danger">Danger zone</TabsTrigger>
+                    <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
+                    <TabsTrigger value="danger" className="text-destructive data-active:text-destructive dark:text-destructive dark:data-active:text-destructive">
+                        <TriangleAlert />
+                        Danger zone
+                    </TabsTrigger>
                 </TabsList>
 
                 {hiddenNameplate && (
@@ -114,23 +122,110 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     </p>
                 )}
 
-                {multi && <VariantSwitcher unit={unit} value={variant.id} onChange={setVariantId} />}
-
-                <TabsContent value="preview">
+                <TabsContent value="preview" className="flex flex-col gap-4">
+                    {multi && <VariantSwitcher unit={unit} value={variant.id} onChange={setVariantId} />}
                     <PreviewTab key={variant.id} unit={unit} variant={variant} />
                 </TabsContent>
                 <TabsContent value="details">
                     <DetailsForm unit={unit} />
                 </TabsContent>
                 <TabsContent value="variants" className="flex flex-col gap-6">
+                    <Visibility unit={unit} />
+                    {grouped ? (
+                        <VariantList unit={unit} value={variant.id} onChange={setVariantId} />
+                    ) : (
+                        <p className="text-xs text-muted-foreground">
+                            This cosmetic has no variants. Variants can only be added to a cosmetic made with them in New cosmetic.
+                        </p>
+                    )}
                     <VariantForm key={variant.id} variant={variant} siblings={unit.variants} grouped={grouped} />
-                    {grouped && <AddVariantForm unit={unit} />}
                 </TabsContent>
                 <TabsContent value="danger">
                     <DangerZone unit={unit} variant={variant} onDeleted={onClose} />
                 </TabsContent>
             </Tabs>
         </>
+    );
+}
+
+/** Deep links into Store → Products, for admins who can manage it. */
+function StoreLinks({ unit }: { unit: CosmeticUnit }) {
+    if (!has(useRequiredMe().permissions, Perm.MANAGE_STORE)) {
+        return <p className="text-xs text-muted-foreground">Price, collection and listing live in Store → Products.</p>;
+    }
+    if (!unit.store_product_id) {
+        return (
+            <div className="flex flex-wrap items-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                    <Link to="/store" search={{ tab: "products", status: "unsold", q: unit.name, product: unit.key }}>
+                        <Store />
+                        Set up in store
+                    </Link>
+                </Button>
+                <span className="text-xs text-muted-foreground">Not for sale yet. Price it in Store → Products.</span>
+            </div>
+        );
+    }
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+                <Link to="/store" search={{ tab: "products", product: unit.key }}>
+                    <ExternalLink />
+                    Product settings
+                </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+                <Link to="/store" search={{ tab: "products", product: unit.key, section: "listing" }}>
+                    <Store />
+                    Store listing
+                </Link>
+            </Button>
+        </div>
+    );
+}
+
+/** Enabling just happens; disabling asks first. Grouped cosmetics only switch as a whole. */
+function Visibility({ unit }: { unit: CosmeticUnit }) {
+    const [confirming, setConfirming] = useState(false);
+    const mutation = useAdminMutation<boolean>((enabled) => ({
+        method: "POST",
+        path: "/cosmetics/manage/update",
+        body: { cosmetic_id: unit.first.id, enabled },
+    }));
+    const apply = (enabled: boolean) =>
+        mutation.mutate(enabled, { onSuccess: () => toast.success(`${unit.name} ${enabled ? "enabled" : "disabled"}`) });
+    const multi = unit.variants.length > 1;
+    return (
+        <div className="flex flex-col gap-2 rounded-xl border p-4">
+            <Toggle
+                label={
+                    <span className="flex items-center gap-2 font-medium">
+                        Shown to players
+                        <Badge tone={unit.enabled ? "green" : "amber"}>{unit.enabled ? "Enabled" : "Disabled"}</Badge>
+                    </span>
+                }
+                checked={unit.enabled}
+                onChange={(next) => !mutation.isPending && (next ? apply(true) : setConfirming(true))}
+                description={
+                    <>
+                        {unit.enabled ? "In the store and the client" : "Hidden from the store and the client"}
+                        {multi ? ", for every variant at once. Variants can't be switched off one by one; delete one under Danger zone." : "."} Owners keep
+                        it either way.
+                    </>
+                }
+            />
+            <ErrorBanner error={mutation.error} />
+            <ConfirmDialog
+                open={confirming}
+                onCancel={() => setConfirming(false)}
+                onConfirm={() => apply(false)}
+                title={`Disable ${unit.name}?`}
+                description={`${multi ? "Every variant leaves" : "It leaves"} the store and the client. ${
+                    unit.type === "nameplate" ? "Anyone who already owns it can still equip it." : "Owners keep it."
+                } You can enable it again any time.`}
+                action="Disable"
+            />
+        </div>
     );
 }
 
@@ -344,7 +439,7 @@ function FormActions({ dirty, pending, onReset, label = "Save", disabled = false
 function Section({ title, hint, action, children }: { title: string; hint?: ReactNode; action?: ReactNode; children: ReactNode }) {
     return (
         <section className="flex flex-col gap-3">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
                 <h3 className="font-medium">{title}</h3>
                 {action}
             </div>
@@ -354,11 +449,94 @@ function Section({ title, hint, action, children }: { title: string; hint?: Reac
     );
 }
 
+type Move = { cosmetic_id: number; variant_order: number };
+
+/** The group's variants in the order players see them: pick one to edit below, move it, or add another. */
+function VariantList({ unit, value, onChange }: { unit: CosmeticUnit; value: number; onChange: (id: number) => void }) {
+    const [adding, setAdding] = useState(false);
+    const move = useAdminMutation<Move>((body) => ({ method: "POST", path: "/cosmetics/manage/update-variant", body }));
+    const reorder = async (from: number, to: number) => {
+        for (const body of reorderVariants(unit.variants, from, to)) await move.mutateAsync(body);
+    };
+
+    return (
+        <>
+            <Section
+                title="Variants"
+                hint="Versions of one cosmetic, like colors or slim and wide arms. Players buy it once, own every variant and pick which one to wear. They see them in this order."
+                action={
+                    <Button size="sm" onClick={() => setAdding(true)} disabled={adding}>
+                        <Plus />
+                        Add variant
+                    </Button>
+                }
+            >
+                <ol className="divide-y rounded-xl border">
+                    {unit.variants.map((v, index) => {
+                        const title = variantTitle(v);
+                        const selected = v.id === value;
+                        return (
+                            <li key={v.id} className={cn("flex items-center gap-2 p-2", selected && "bg-primary/5")}>
+                                <span className="w-6 shrink-0 text-center text-xs text-muted-foreground tabular-nums" aria-label={`Position ${index + 1}`}>
+                                    {index + 1}
+                                </span>
+                                <button
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={() => onChange(v.id)}
+                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                    <span className="size-10 shrink-0 overflow-hidden rounded bg-muted">
+                                        {v.cover_url && <img src={v.cover_url} alt="" className="size-full object-contain" />}
+                                    </span>
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate font-medium">{title}</span>
+                                        <span className="truncate text-xs text-muted-foreground">
+                                            #{v.id}
+                                            {v.variant_key && <span className="font-mono"> · {v.variant_key}</span>}
+                                            {v.model_variant && ` · ${v.model_variant}`}
+                                        </span>
+                                    </span>
+                                </button>
+                                {selected && <Badge tone="blue">Editing</Badge>}
+                                <Badge tone={unit.enabled && v.enabled ? "green" : "amber"}>
+                                    {!unit.enabled ? "Hidden" : v.enabled ? "Shown" : "Variant off"}
+                                </Badge>
+                                <div className="flex shrink-0">
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Move ${title} up`}
+                                        disabled={index === 0 || move.isPending}
+                                        onClick={() => void reorder(index, index - 1).catch(() => undefined)}
+                                    >
+                                        <ArrowUp />
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Move ${title} down`}
+                                        disabled={index === unit.variants.length - 1 || move.isPending}
+                                        onClick={() => void reorder(index, index + 1).catch(() => undefined)}
+                                    >
+                                        <ArrowDown />
+                                    </Button>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ol>
+                <ProblemBanner error={move.error} />
+            </Section>
+            {adding && <AddVariantForm unit={unit} onClose={() => setAdding(false)} />}
+        </>
+    );
+}
+
 /** The selected variant's own fields and file; group-wide ones live in Details. */
 function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic; siblings: CatalogCosmetic[]; grouped: boolean }) {
     const [label, setLabel] = useState(variant.variant_name ?? "");
     const [model, setModel] = useState(variant.model_variant ?? "");
-    const [order, setOrder] = useState(String(variant.variant_order));
     const [variantKey, setVariantKey] = useState(variant.variant_key ?? "");
     const knownSlots = variant.slots !== undefined;
     // The catalogue may not report slots, so they're only sent when picked.
@@ -397,14 +575,12 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     const body = buildVariantUpdate(variant, {
         variantName: label,
         modelVariant: model,
-        variantOrder: Number(order),
         variantKey: showKey ? variantKey : undefined,
         slots,
     });
     const reset = () => {
         setLabel(variant.variant_name ?? "");
         setModel(variant.model_variant ?? "");
-        setOrder(String(variant.variant_order));
         setVariantKey(variant.variant_key ?? "");
         setSlots(variant.slots ?? []);
     };
@@ -471,7 +647,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                 className="flex flex-col gap-4"
             >
                 <Section
-                    title={grouped ? `Variant “${variantTitle(variant)}”` : "Fit"}
+                    title={grouped ? `Edit “${variantTitle(variant)}”` : "Fit"}
                     hint={
                         <>
                             #{variant.id}
@@ -497,35 +673,24 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                         )}
                         {skinned && (
                             <Field label="Skin model" help="Regenerate the cover after changing this.">
-                                <select value={model} onChange={(event) => setModel(event.target.value)} className={inputClass}>
-                                    <option value="">Any</option>
-                                    <option value="slim">Slim</option>
-                                    <option value="wide">Wide</option>
-                                </select>
+                                <OptionSelect value={model} onChange={setModel} options={SKIN_MODELS} />
                             </Field>
                         )}
                     </div>
                     {keyProblems.length > 0 && <ProblemList problems={keyProblems} />}
                 </Section>
-                {(grouped || variant.type !== "emote") && (
-                    <Advanced summary={variant.type === "emote" ? "Order" : grouped ? "Order and body slots" : "Body slots"}>
-                        {grouped && (
-                            <Field label="Order" help="Lower comes first." className="max-w-40">
-                                <input type="number" step="1" value={order} onChange={(event) => setOrder(event.target.value)} required className={inputClass} />
-                            </Field>
-                        )}
-                        {variant.type !== "emote" && (
-                            <Field
-                                label={knownSlots ? "Body slots" : "Replace body slots"}
-                                help={
-                                    knownSlots
-                                        ? "Players wearing it in a removed slot are unequipped."
-                                        : "Leave empty to keep the current slots. Players wearing it in a removed slot are unequipped."
-                                }
-                            >
-                                <CheckList items={slotItems(variant.type)} selected={slots} onChange={setSlots} />
-                            </Field>
-                        )}
+                {variant.type !== "emote" && (
+                    <Advanced summary="Body slots">
+                        <Field
+                            label={knownSlots ? "Body slots" : "Replace body slots"}
+                            help={
+                                knownSlots
+                                    ? "Players wearing it in a removed slot are unequipped."
+                                    : "Leave empty to keep the current slots. Players wearing it in a removed slot are unequipped."
+                            }
+                        >
+                            <CheckList items={slotItems(variant.type)} selected={slots} onChange={setSlots} />
+                        </Field>
                         {slotError && <p className="text-sm text-destructive">{slotError}</p>}
                     </Advanced>
                 )}
@@ -595,8 +760,8 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     );
 }
 
-/** Uploads one more variant into an existing group; collapsed until it's wanted. */
-function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
+/** Uploads one more variant into an existing group. */
+function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) {
     const [label, setLabel] = useState("");
     const [model, setModel] = useState("");
     const [variantKey, setVariantKey] = useState("");
@@ -630,7 +795,7 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
     );
     const sentCover = cover ?? auto.file;
 
-    const submit = async (event: React.FormEvent) => {
+    const submit = async (event: FormEvent) => {
         event.preventDefault();
         setLocalError(null);
         try {
@@ -669,13 +834,19 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
     };
 
     return (
-        <details className="group/add rounded-xl border border-dashed">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl p-4 font-medium select-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                <Upload className="size-4" aria-hidden />
-                Add a variant
-                <span className="text-xs font-normal text-muted-foreground">Owners of this cosmetic get every variant.</span>
-            </summary>
-            <form onSubmit={submit} className="flex flex-col gap-3 px-4 pb-4">
+        <section aria-label="New variant" className="flex flex-col gap-3 rounded-xl border border-primary/40 p-4">
+            <div className="flex items-start justify-between gap-2">
+                <div>
+                    <h3 className="font-medium">New variant</h3>
+                    <p className="text-xs text-muted-foreground">
+                        It's added last. Everyone who owns {unit.name} gets it{unit.store_product_id ? ", and it's sold with the rest" : ""}.
+                    </p>
+                </div>
+                <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close the new variant form">
+                    <X />
+                </Button>
+            </div>
+            <form onSubmit={submit} className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-3">
                     <Field label="Label">
                         <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Green" required className={inputClass} />
@@ -683,24 +854,20 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
                     <VariantKeyField type={unit.type} value={variantKey} onChange={setVariantKey} suggestions={keySuggestions(reportKeys(report), report)} />
                     {skinned && (
                         <Field label="Skin model">
-                            <select value={model} onChange={(event) => setModel(event.target.value)} className={inputClass}>
-                                <option value="">Any</option>
-                                <option value="slim">Slim only</option>
-                                <option value="wide">Wide only</option>
-                            </select>
+                            <OptionSelect value={model} onChange={setModel} options={SKIN_MODELS} />
                         </Field>
                     )}
                 </div>
                 {isNameplate && (
                     <Field label="File" help="Variants that share a file each pick a different variant from its manifest.">
-                        <select value={reuse} onChange={(event) => setReuse(event.target.value)} className={inputClass}>
-                            <option value="">Upload a new file</option>
-                            {unit.variants.map((variant) => (
-                                <option key={variant.id} value={variant.id}>
-                                    Same file as {variantLabel(variant)}
-                                </option>
-                            ))}
-                        </select>
+                        <OptionSelect
+                            value={reuse}
+                            onChange={setReuse}
+                            options={[
+                                { value: "", label: "Upload a new file" },
+                                ...unit.variants.map((variant) => ({ value: String(variant.id), label: `Same file as ${variantLabel(variant)}` })),
+                            ]}
+                        />
                     </Field>
                 )}
                 {!reuse && <FilePicker picked={picked} onChange={setPicked} />}
@@ -711,7 +878,6 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
                 <OutcomeNotes outcome={outcome} />
                 <Button
                     type="submit"
-                    variant="outline"
                     className="w-fit"
                     disabled={
                         !label.trim() ||
@@ -727,7 +893,7 @@ function AddVariantForm({ unit }: { unit: CosmeticUnit }) {
                     {create.isPending ? "Uploading…" : auto.busy ? "Making a cover…" : "Upload variant"}
                 </Button>
             </form>
-        </details>
+        </section>
     );
 }
 
@@ -735,85 +901,53 @@ type Deleting = { scope: "variant" | "unit"; name: string; body: { cosmetic_id: 
 
 function DangerZone({ unit, variant, onDeleted }: { unit: CosmeticUnit; variant: CatalogCosmetic; onDeleted: () => void }) {
     const [deleting, setDeleting] = useState<Deleting | null>(null);
-    const [disabling, setDisabling] = useState(false);
-    const setEnabled = useAdminMutation<boolean>((enabled) => ({
-        method: "POST",
-        path: "/cosmetics/manage/update",
-        body: { cosmetic_id: unit.first.id, enabled },
-    }));
-    const toggle = () =>
-        setEnabled.mutate(!unit.enabled, {
-            onSuccess: () => {
-                setDisabling(false);
-                toast.success(unit.enabled ? `${unit.name} disabled` : `${unit.name} enabled`);
-            },
-        });
     const multi = unit.variants.length > 1;
 
     return (
-        <div className="flex flex-col gap-3">
-            <DangerRow
-                title={unit.enabled ? "Disable" : "Enable"}
-                text={
-                    unit.enabled
-                        ? "It leaves the store and the client. Owners keep it, and you can enable it again any time."
-                        : "Shows it in the store and the client again."
-                }
-            >
-                <Button variant="outline" disabled={setEnabled.isPending} onClick={() => (unit.enabled ? setDisabling(true) : toggle())}>
-                    {unit.enabled ? <EyeOff /> : <Eye />}
-                    {unit.enabled ? "Disable" : "Enable"}
-                </Button>
-            </DangerRow>
-            {!disabling && <ErrorBanner error={setEnabled.error} />}
-            {multi && (
-                <DangerRow title={`Delete the “${variantTitle(variant)}” variant`} text="Removes just this variant for good. The other variants stay.">
+        <section aria-labelledby="danger-zone" className="overflow-hidden rounded-xl border border-destructive/40">
+            <header className="flex items-start gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                <div>
+                    <h3 id="danger-zone" className="font-medium text-destructive">
+                        Danger zone
+                    </h3>
+                    <p className="text-xs text-muted-foreground">Each action asks before it runs and can't be undone.</p>
+                </div>
+            </header>
+            <ul className="divide-y divide-destructive/20">
+                {multi && (
+                    <DangerRow
+                        title={`Delete the ${variantTitle(variant)} variant`}
+                        text="Removes the selected variant for good: everyone who owns it loses it and it's unequipped. The other variants and the store product stay. Select another under Variants."
+                    >
+                        <Button
+                            variant="destructive"
+                            onClick={() => setDeleting({ scope: "variant", name: variantTitle(variant), body: { cosmetic_id: variant.id, permanent: true } })}
+                        >
+                            <Trash2 />
+                            Delete variant
+                        </Button>
+                    </DangerRow>
+                )}
+                <DangerRow
+                    title={`Delete ${unit.name} permanently`}
+                    text={`For mistakes. Removes ${multi ? "every variant" : "it"} from every player who owns it, and its store product if it's sold; past orders keep their records. Refused while a bundle, an event or another product's requirements use it. To just take it down, disable it instead.`}
+                >
                     <Button
                         variant="destructive"
-                        onClick={() => setDeleting({ scope: "variant", name: variantTitle(variant), body: { cosmetic_id: variant.id, permanent: true } })}
+                        onClick={() =>
+                            setDeleting({
+                                scope: "unit",
+                                name: unit.name,
+                                body: { cosmetic_id: unit.first.id, permanent: true, ...(unit.group_id !== null && { whole_group: true as const }) },
+                            })
+                        }
                     >
                         <Trash2 />
-                        Delete this variant
+                        Delete permanently
                     </Button>
                 </DangerRow>
-            )}
-            <DangerRow
-                title="Delete permanently"
-                text={`For mistakes. Removes ${multi ? "every variant" : "it"} from every player who owns it; past orders keep their records. A cosmetic that's on sale, or in a bundle, event or product requirement, can't be deleted.`}
-            >
-                <Button
-                    variant="destructive"
-                    onClick={() =>
-                        setDeleting({
-                            scope: "unit",
-                            name: unit.name,
-                            body: { cosmetic_id: unit.first.id, permanent: true, ...(unit.group_id !== null && { whole_group: true as const }) },
-                        })
-                    }
-                >
-                    <Trash2 />
-                    Delete permanently
-                </Button>
-            </DangerRow>
-
-            <AlertDialog open={disabling} onOpenChange={setDisabling}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Disable {unit.name}?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            It leaves the store and the client. Owners keep it, and it can be enabled again.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <ErrorBanner error={setEnabled.error} />
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <Button onClick={toggle} disabled={setEnabled.isPending}>
-                            <EyeOff />
-                            {setEnabled.isPending ? "Disabling…" : "Disable"}
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            </ul>
 
             {deleting && (
                 <DeleteDialog
@@ -825,19 +959,22 @@ function DangerZone({ unit, variant, onDeleted }: { unit: CosmeticUnit; variant:
                     }}
                 />
             )}
-        </div>
+        </section>
     );
 }
 
 function DangerRow({ title, text, children }: { title: string; text: string; children: ReactNode }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/30 p-4">
-            <div className="max-w-md">
-                <div className="font-medium">{title}</div>
+        <li className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="flex max-w-md flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                    {title}
+                    <Badge tone="red">Can't be undone</Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">{text}</p>
             </div>
-            {children}
-        </div>
+            <div className="flex flex-wrap items-center gap-2">{children}</div>
+        </li>
     );
 }
 
@@ -850,36 +987,37 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Deleting; onClos
     return (
         <AlertDialog open onOpenChange={(open) => !open && onClose()}>
             <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Delete {target.name} for good?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        This can't be undone. Players who own it lose it and it's unequipped everywhere.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <Field label={<>Type <strong className="font-semibold">{target.name}</strong> to confirm</>}>
-                    <input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus autoComplete="off" className={inputClass} />
-                </Field>
-                <ErrorBanner error={remove.error} />
-                <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                        variant="destructive"
-                        disabled={!matches || remove.isPending}
-                        onClick={(event) => {
-                            // Stays open until the backend answers, so a refusal can be read.
-                            event.preventDefault();
-                            remove.mutate(undefined, {
-                                onSuccess: () => {
-                                    toast.success(`${target.name} deleted`);
-                                    onDeleted();
-                                },
-                            });
-                        }}
-                    >
-                        <Trash2 />
-                        {remove.isPending ? "Deleting…" : "Delete permanently"}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!matches || remove.isPending) return;
+                        remove.mutate(undefined, {
+                            onSuccess: () => {
+                                toast.success(`${target.name} deleted`);
+                                onDeleted();
+                            },
+                        });
+                    }}
+                    className="flex flex-col gap-4"
+                >
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete {target.name} for good?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This can't be undone. Players who own it lose it and it's unequipped everywhere.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <Field label={<>Type <strong className="font-semibold">{target.name}</strong> to confirm</>}>
+                        <input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus autoComplete="off" className={inputClass} />
+                    </Field>
+                    <ErrorBanner error={remove.error} />
+                    <AlertDialogFooter>
+                        <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+                        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending}>
+                            <Trash2 />
+                            {remove.isPending ? "Deleting…" : "Delete permanently"}
+                        </Button>
+                    </AlertDialogFooter>
+                </form>
             </AlertDialogContent>
         </AlertDialog>
     );

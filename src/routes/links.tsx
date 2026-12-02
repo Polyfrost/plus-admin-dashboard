@@ -1,17 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
+import { ChartLine, Check, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch, useSession } from "@/lib/session";
+import { apiFetch, useRequiredMe, useSession } from "@/lib/session";
 import type { Paged } from "@/lib/store-api";
+import { Perm, has } from "@/lib/permissions";
+import { LINK_CLICKS_SINCE, analyticsGet, formatDayLabel, formatMinor, formatNumber, shiftDay, utcToday, type LinksResponse } from "@/lib/analytics";
+import { DAY_PERIODS } from "@/lib/analytics-range";
+import { ChartCard, ColumnChart, LineChart, SERIES_COLORS, StatTile } from "@/components/viz";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { FilterSelect } from "@/components/store/kit";
 import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { DeleteButton, ErrorBanner, Field, Pager, Table, inputClass } from "@/components/store/shared";
+import { DeleteButton, ErrorBanner, Field, IconAction, Pager, Table, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/links")({
@@ -69,6 +75,8 @@ function CopyButton({ value }: { value: string }) {
 
 function Links() {
     const { env } = useSession();
+    const canViewAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
+    const [performanceOf, setPerformanceOf] = useState<string | null>(null);
     const [page, setPage] = useState(1);
     const [creating, setCreating] = useState(false);
     const [deleting, setDeleting] = useState<string | null>(null);
@@ -170,7 +178,12 @@ function Links() {
                             </td>
                             <td className="font-mono text-muted-foreground">{link.referral ?? "None"}</td>
                             <td className="text-right font-medium tabular-nums">{link.clicks.toLocaleString()}</td>
-                            <td className="text-right">
+                            <td className="text-right whitespace-nowrap">
+                                {canViewAnalytics && (
+                                    <IconAction label={`Performance of ${link.slug}`} onClick={() => setPerformanceOf(link.slug)}>
+                                        <ChartLine />
+                                    </IconAction>
+                                )}
                                 <DeleteButton
                                     label={`Delete ${link.slug}`}
                                     pending={deleteMutation.isPending}
@@ -182,6 +195,8 @@ function Links() {
                 </Table>
             )}
             <Pager page={page} totalPages={data?.total_pages ?? 1} totalItems={data?.total_items} onChange={setPage} />
+
+            {performanceOf && <LinkPerformanceSheet env={env} slug={performanceOf} onClose={() => setPerformanceOf(null)} />}
 
             {creating && (
                 <CreateLink
@@ -289,5 +304,106 @@ function CreateLink({ env, onClose, onCreated }: { env: string; onClose: () => v
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function LinkPerformanceSheet({ env, slug, onClose }: { env: string; slug: string; onClose: () => void }) {
+    const [period, setPeriod] = useState<(typeof DAY_PERIODS)[number]["value"]>("30");
+    const end = utcToday();
+    const start = shiftDay(end, 1 - Number(period));
+    const { data, error, isPending } = useQuery({
+        queryKey: ["analytics", "/links", env, slug, start, end],
+        queryFn: () => analyticsGet<LinksResponse>(env, "/links", { start, end, slug }),
+        enabled: true,
+    });
+    const link = data?.links[0];
+    const days = link?.days ?? [];
+    const labels = days.map((day) => formatDayLabel(day.day));
+    const hasCode = link?.code_orders != null;
+    const hasRevenue = link?.code_revenue_minor != null;
+
+    return (
+        <Sheet open onOpenChange={(open) => !open && onClose()}>
+            <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
+                <SheetHeader className="border-b pr-12">
+                    <SheetTitle className="font-mono">{slug}</SheetTitle>
+                    <SheetDescription>
+                        Traffic per UTC day{link?.referral_code ? `, and orders with the code ${link.referral_code}` : ""}.
+                    </SheetDescription>
+                </SheetHeader>
+                <div className="flex flex-col gap-4 p-4">
+                    <FilterSelect label="Period" value={period} onChange={(next) => next && setPeriod(next)} options={DAY_PERIODS} />
+                    <ErrorBanner error={error} />
+                    {isPending ? (
+                        <Skeleton className="h-64" />
+                    ) : (
+                        link && (
+                            <>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    <StatTile label="Clicks" value={formatNumber(link.clicks)} />
+                                    <StatTile label="New visitors" value={formatNumber(link.new_visitors)} sub={`${formatNumber(link.unique_visitors)} ever`} />
+                                    {hasCode && <StatTile label="Code orders" value={formatNumber(link.code_orders!)} />}
+                                    {hasRevenue && <StatTile label="Code revenue" value={formatMinor(link.code_revenue_minor!)} />}
+                                </div>
+                                <ChartCard
+                                    title="Traffic"
+                                    subtitle={
+                                        start < LINK_CLICKS_SINCE
+                                            ? `Clicks are counted per day from ${formatDayLabel(LINK_CLICKS_SINCE)}; earlier days are unknown, so they're left blank.`
+                                            : undefined
+                                    }
+                                    table={{
+                                        columns: ["Day", "Clicks", "New visitors", ...(hasCode ? ["Code orders"] : []), ...(hasRevenue ? ["Code revenue"] : [])],
+                                        rows: days.map((day) => [
+                                            day.day,
+                                            day.day < LINK_CLICKS_SINCE ? "—" : formatNumber(day.clicks),
+                                            formatNumber(day.new_visitors),
+                                            ...(hasCode ? [formatNumber(day.code_orders ?? 0)] : []),
+                                            ...(hasRevenue ? [formatMinor(day.code_revenue_minor ?? 0)] : []),
+                                        ]),
+                                    }}
+                                >
+                                    <LineChart
+                                        labels={labels}
+                                        series={[
+                                            {
+                                                key: "clicks",
+                                                name: "Clicks",
+                                                color: SERIES_COLORS[0],
+                                                values: days.map((day) => (day.day < LINK_CLICKS_SINCE ? null : day.clicks)),
+                                            },
+                                            {
+                                                key: "new",
+                                                name: "New visitors",
+                                                color: SERIES_COLORS[1],
+                                                values: days.map((day) => day.new_visitors),
+                                            },
+                                        ]}
+                                    />
+                                </ChartCard>
+                                {hasCode && (
+                                    <ChartCard
+                                        title="Orders with the code"
+                                        subtitle="Every order that used the code, wherever the buyer found it, so links sharing a code show the same orders."
+                                    >
+                                        <ColumnChart
+                                            labels={labels}
+                                            series={[
+                                                {
+                                                    key: "orders",
+                                                    name: "Orders",
+                                                    color: SERIES_COLORS[2],
+                                                    values: days.map((day) => day.code_orders ?? 0),
+                                                },
+                                            ]}
+                                        />
+                                    </ChartCard>
+                                )}
+                            </>
+                        )
+                    )}
+                </div>
+            </SheetContent>
+        </Sheet>
     );
 }

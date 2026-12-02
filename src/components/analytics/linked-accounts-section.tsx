@@ -37,6 +37,7 @@ export function LinkedAccountsSection({
         >
             <SectionBody query={query} what="linked accounts">
                 {(data, dimmed) => {
+                    const keys = data.days.map((day) => day.day);
                     const labels = data.days.map((day) =>
                         formatDayLabel(day.day),
                     );
@@ -98,7 +99,8 @@ export function LinkedAccountsSection({
                                     table={seriesTable("Day", labels, held)}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={held}
                                         area
                                     />
@@ -110,7 +112,8 @@ export function LinkedAccountsSection({
                                     table={seriesTable("Day", labels, made)}
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={made}
                                     />
                                 </ChartCard>

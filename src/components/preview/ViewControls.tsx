@@ -109,6 +109,9 @@ export function attachOrbit(
 export const canvasClass =
     "cursor-grab touch-none rounded-xl border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing";
 
+/** The small pickers under a preview. */
+export const inlineSelect = "h-6 w-auto min-w-24 px-1.5 text-xs text-foreground";
+
 /** Auto-rotate, zoom, reset and arm width; `children` go after them. */
 export function ViewToolbar({
     spin,

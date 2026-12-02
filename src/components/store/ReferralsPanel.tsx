@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { formatMinor, useAdminMutation, useAdminQuery, usePagedQuery, type Paged } from "@/lib/store-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Badge, ErrorBanner, Field, Pager, Table, Toggle, inputClass } from "./shared";
+import { Badge, ErrorBanner, Field, Pager, Table, Toggle } from "./shared";
 import {
     ConfirmDelete,
     EmptyList,
@@ -44,8 +45,11 @@ const STATUSES = [
 export function ReferralsPanel() {
     // ponytail: the backend has no search, so filters apply to the loaded page of 100.
     const referrals = usePagedQuery<Referral>("/v1/admin/referrals", 100);
-    // ponytail: only the newest 100 coupons are offered and named here; add a coupon search if that runs out.
-    const coupons = useAdminQuery<Paged<Coupon>>("/v1/admin/discounts?kind=coupon&nb=100");
+    // ponytail: only the newest 100 coupons of each source are offered and named here; add a coupon search if that runs out.
+    // Event rewards make a coupon per claim, so they are left out.
+    const manual = useAdminQuery<Paged<Coupon>>("/v1/admin/discounts?kind=coupon&source=manual&nb=100");
+    const linked = useAdminQuery<Paged<Coupon>>("/v1/admin/discounts?kind=coupon&source=referral&nb=100");
+    const coupons = [...(linked.data?.items ?? []), ...(manual.data?.items ?? [])];
     const [search, set] = useStoreSearch();
     // A code to edit, or `null` for a new one.
     const [editing, setEditing] = useState<Referral | null | undefined>();
@@ -57,7 +61,7 @@ export function ReferralsPanel() {
 
     const couponName = (id: number | null) => {
         if (id === null) return "—";
-        const coupon = coupons.data?.items.find((c) => c.id === id);
+        const coupon = coupons.find((c) => c.id === id);
         return coupon ? `${coupon.name} (${coupon.code})` : `#${id}`;
     };
 
@@ -144,13 +148,15 @@ export function ReferralsPanel() {
             {editing !== undefined && (
                 <ReferralForm
                     initial={editing ?? undefined}
-                    coupons={coupons.data?.items ?? []}
+                    coupons={coupons}
                     onClose={() => setEditing(undefined)}
                 />
             )}
         </div>
     );
 }
+
+const NONE = "none";
 
 /** Creates a code, or edits `initial`. The code itself can't change. */
 function ReferralForm({ initial, coupons, onClose }: { initial?: Referral; coupons: Coupon[]; onClose: () => void }) {
@@ -199,14 +205,19 @@ function ReferralForm({ initial, coupons, onClose }: { initial?: Referral; coupo
                 <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Creator name" />
             </Field>
             <Field label="Coupon" help="Applied automatically with the code">
-                <select value={discount} onChange={(event) => setDiscount(event.target.value)} className={inputClass}>
-                    <option value="">None</option>
-                    {coupons.map((coupon) => (
-                        <option key={coupon.id} value={coupon.id}>
-                            {coupon.name} ({coupon.code})
-                        </option>
-                    ))}
-                </select>
+                <Select value={discount || NONE} onValueChange={(next) => setDiscount(next === NONE ? "" : next)}>
+                    <SelectTrigger className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={NONE}>None</SelectItem>
+                        {coupons.map((coupon) => (
+                            <SelectItem key={coupon.id} value={String(coupon.id)}>
+                                {coupon.name} ({coupon.code})
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </Field>
             <Toggle label="Active" checked={enabled} onChange={setEnabled} />
         </FormDialog>

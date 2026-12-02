@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
     CalendarDays,
+    Gift,
     ChartColumn,
     ChevronsUpDown,
     Layers,
@@ -65,6 +66,7 @@ const ICONS: Record<string, LucideIcon> = {
     store: Store,
     users: Users,
     calendar: CalendarDays,
+    gift: Gift,
     chat: MessagesSquare,
     link: Link2,
     chart: ChartColumn,

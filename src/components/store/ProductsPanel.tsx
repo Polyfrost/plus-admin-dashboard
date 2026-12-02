@@ -1,11 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Ellipsis, ImageUp, Plus, StoreIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
     cosmeticUnits,
+    formatMinor,
     formatPrice,
+    planInterval,
     useAdminMutation,
     useAdminQuery,
+    bundlePlans,
     useCatalog,
     useCollections,
     type CatalogBundle,
@@ -14,12 +17,22 @@ import {
     type CosmeticUnit,
 } from "@/lib/store-api";
 import { useRequiredMe } from "@/lib/session";
+import {
+    dollarsToMinor,
+    formatMultiplier,
+    majorToMinor,
+    minorToDollars,
+    regionalMinor,
+    type PricingRegion,
+    type ProductRegionPrice,
+} from "@/lib/pricing";
 import { Perm, has } from "@/lib/permissions";
 import { groupByKind, kindLabel, kindPlural, sortUnits } from "@/lib/cosmetics";
 import { useCoverMaker } from "@/components/preview/coverMaker";
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -43,11 +56,12 @@ import {
     Badge,
     ErrorBanner,
     Field,
+    OptionSelect,
     PayloadPreview,
+    Table,
     Thumb,
     Toggle,
     fromLocalInput,
-    inputClass,
     optionalNumber,
     toLocalInput,
 } from "./shared";
@@ -61,6 +75,7 @@ import {
     SearchBox,
     Toolbar,
     errorMessage,
+    friendlyError,
     useStoreSearch,
 } from "./kit";
 
@@ -165,6 +180,7 @@ export function ProductsPanel() {
     const collections = useCollections();
     const units = useMemo(() => cosmeticUnits(catalog.data), [catalog.data]);
     const rows = useRows(units, catalog.data?.bundles ?? []);
+    const plans = bundlePlans(catalog.data?.bundles ?? []);
     const [search, set] = useStoreSearch();
     const [creating, setCreating] = useState<string[] | null>(null);
 
@@ -191,6 +207,13 @@ export function ProductsPanel() {
     const sections = kind ? [{ type: kind, items: sorted }] : groupByKind(sorted);
     const kinds = groupByKind(rows).map((group) => ({ value: group.type, label: typeLabel(group.type) }));
     const editing = rows.find((row) => row.key === search.product && row.product);
+    // A link to an unsold unit (from the cosmetic drawer) opens the sell dialog instead.
+    const unsold = rows.find((row) => row.key === search.product && !row.product);
+    useEffect(() => {
+        if (!unsold) return;
+        setCreating([unsold.key]);
+        set({ product: undefined, section: undefined });
+    }, [unsold?.key]);
 
     const open = (row: Row) => (row.product ? set({ product: row.key }) : setCreating([row.key]));
     const canUnlist = has(useRequiredMe().permissions, Perm.MANAGE_STORE);
@@ -243,7 +266,11 @@ export function ProductsPanel() {
                         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                             {section.items.map((row) => (
                                 <li key={row.key} className="flex items-center">
-                                    <ProductRow row={row} onOpen={() => open(row)} />
+                                    <ProductRow
+                                        row={row}
+                                        plan={row.product?.kind === "bundles" ? plans.get(row.product.id) : undefined}
+                                        onOpen={() => open(row)}
+                                    />
                                     {canUnlist && row.product && row.status !== "unsold" && (
                                         <RowMenu name={row.name} onUnlist={() => setUnlisting(row.product)} />
                                     )}
@@ -254,7 +281,7 @@ export function ProductsPanel() {
                 ))
             )}
 
-            <Sheet open={!!editing} onOpenChange={(next) => !next && set({ product: undefined })}>
+            <Sheet open={!!editing} onOpenChange={(next) => !next && set({ product: undefined, section: undefined })}>
                 <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
                     {editing?.product && (
                         <ProductEditor
@@ -263,7 +290,8 @@ export function ProductsPanel() {
                             product={editing.product}
                             units={units}
                             collections={collections.data?.collections ?? []}
-                            onDeleted={() => set({ product: undefined })}
+                            section={search.section === "listing" || search.section === "regions" ? search.section : "details"}
+                            onDeleted={() => set({ product: undefined, section: undefined })}
                         />
                     )}
                 </SheetContent>
@@ -285,7 +313,7 @@ export function ProductsPanel() {
     );
 }
 
-function ProductRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
+function ProductRow({ row, plan, onOpen }: { row: Row; plan: number | undefined; onOpen: () => void }) {
     return (
         <button
             type="button"
@@ -294,7 +322,10 @@ function ProductRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
         >
             <Thumb cover={row.cover} preview={row.preview} className="size-10" />
             <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{row.name}</span>
+                <span className="flex items-center gap-2">
+                    <span className="truncate font-medium">{row.name}</span>
+                    {plan && <Badge tone="blue">Subscription · {planInterval(plan).toLowerCase()}</Badge>}
+                </span>
                 <span className="block truncate text-xs text-muted-foreground">{row.hint}</span>
             </span>
             <span className="w-16 text-right text-sm tabular-nums">{row.status !== "unsold" ? formatPrice(row.price) : ""}</span>
@@ -310,6 +341,8 @@ function ProductRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
     );
 }
 
+const NO_COLLECTION = "none";
+
 function CollectionSelect({
     collections,
     value,
@@ -320,14 +353,19 @@ function CollectionSelect({
     onChange: (next: string) => void;
 }) {
     return (
-        <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClass}>
-            <option value="">No collection</option>
-            {collections.map((collection) => (
-                <option key={collection.id} value={collection.id}>
-                    {collection.name}
-                </option>
-            ))}
-        </select>
+        <Select value={value || NO_COLLECTION} onValueChange={(next) => onChange(next === NO_COLLECTION ? "" : next)}>
+            <SelectTrigger className="w-full">
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem value={NO_COLLECTION}>No collection</SelectItem>
+                {collections.map((collection) => (
+                    <SelectItem key={collection.id} value={String(collection.id)}>
+                        {collection.name}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
     );
 }
 
@@ -480,12 +518,15 @@ function ProductEditor({
     product,
     units,
     collections,
+    section,
     onDeleted,
 }: {
     row: Row;
     product: Product;
     units: CosmeticUnit[];
     collections: Collection[];
+    /** The tab it opens on: `?section=listing` deep-links to the listing rules. */
+    section: "details" | "listing" | "regions";
     onDeleted: () => void;
 }) {
     return (
@@ -500,10 +541,11 @@ function ProductEditor({
                     </SheetDescription>
                 </div>
             </SheetHeader>
-            <Tabs defaultValue="details" className="p-4">
+            <Tabs defaultValue={section} className="p-4">
                 <TabsList>
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="listing">Listing rules</TabsTrigger>
+                    <TabsTrigger value="regions">Regional prices</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="pt-2">
                     <ProductDetails product={product} units={units} collections={collections} />
@@ -511,6 +553,9 @@ function ProductEditor({
                 </TabsContent>
                 <TabsContent value="listing" className="pt-2">
                     <ListingEditor product={product} units={units} />
+                </TabsContent>
+                <TabsContent value="regions" className="pt-2">
+                    <RegionalPrices product={product} />
                 </TabsContent>
             </Tabs>
         </>
@@ -833,6 +878,22 @@ interface Listing {
     requires: number[];
     requires_all: boolean;
     expires_after_days: number | null;
+    /** Bundles only; absent on older backends. */
+    subscription_months?: number | null;
+}
+
+const PLAN_PRESETS = ["1", "3", "6", "12"] as const;
+type Billing = "once" | (typeof PLAN_PRESETS)[number] | "custom";
+
+const BILLING_OPTIONS: { value: Billing; label: string }[] = [
+    { value: "once", label: "One-time purchase" },
+    ...PLAN_PRESETS.map((months) => ({ value: months, label: `Subscription, ${planInterval(Number(months)).toLowerCase()}` })),
+    { value: "custom", label: "Subscription, every N months" },
+];
+
+function billingOf(months: number | null | undefined): Billing {
+    if (months == null) return "once";
+    return PLAN_PRESETS.find((preset) => Number(preset) === months) ?? "custom";
 }
 
 function ListingEditor({ product, units }: { product: Product; units: CosmeticUnit[] }) {
@@ -849,11 +910,22 @@ function ListingEditor({ product, units }: { product: Product; units: CosmeticUn
             path={path}
             listing={listing.data ?? null}
             units={units}
+            bundle={product.kind === "bundles"}
         />
     );
 }
 
-function ListingForm({ path, listing, units }: { path: string; listing: Listing | null; units: CosmeticUnit[] }) {
+function ListingForm({
+    path,
+    listing,
+    units,
+    bundle,
+}: {
+    path: string;
+    listing: Listing | null;
+    units: CosmeticUnit[];
+    bundle: boolean;
+}) {
     const firstItems = useCosmeticItems("first");
     const text = (value: number | null | undefined) => (value == null ? "" : String(value));
 
@@ -872,6 +944,23 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
         units.filter((unit) => unit.variants.some((v) => listing?.requires.includes(v.id))).map((unit) => unit.first.id),
     );
     const [requiresAll, setRequiresAll] = useState(listing?.requires_all ?? true);
+    const savedMonths = listing?.subscription_months ?? null;
+    const [billing, setBilling] = useState<Billing>(billingOf(savedMonths));
+    const [customMonths, setCustomMonths] = useState(text(savedMonths));
+    const plan = billing !== "once";
+    const months = billing === "once" ? null : billing === "custom" ? optionalNumber(customMonths) : Number(billing);
+    const monthsInvalid = plan && (months == null || !Number.isInteger(months) || months < 1);
+
+    // A plan can't be gifted, rented or limited; the backend rejects those together.
+    const chooseBilling = (next: Billing) => {
+        setBilling(next);
+        if (next === "once") return;
+        setGiftingDisabled(true);
+        setStock("");
+        setRentalDays("");
+        setPerPlayer("");
+        setPerPlayerDays("");
+    };
 
     const body = {
         for_sale: forSale,
@@ -880,11 +969,12 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
         stock_limit: optionalNumber(stock),
         customer_limit: optionalNumber(perPlayer),
         customer_limit_days: optionalNumber(perPlayerDays),
-        gifting_disabled: giftingDisabled,
+        gifting_disabled: plan || giftingDisabled,
         coupons_disabled: couponsDisabled,
         requires,
         requires_all: requiresAll,
         expires_after_days: optionalNumber(rentalDays),
+        ...(bundle && { subscription_months: months }),
     };
 
     const save = useAdminMutation<void>(() => ({ method: "PUT", path, body }));
@@ -899,6 +989,45 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
             className="flex flex-col gap-4"
         >
             <p className="text-xs text-muted-foreground">Enforced at checkout. Empty fields mean no limit.</p>
+            {bundle && (
+                <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap gap-3">
+                        <Field label="Subscription" help="A plan bills its price every interval and is sold only that way">
+                            <OptionSelect aria-label="Subscription" value={billing} onChange={chooseBilling} options={BILLING_OPTIONS} />
+                        </Field>
+                        {billing === "custom" && (
+                            <Field label="Every how many months" className="max-w-40">
+                                <Input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={customMonths}
+                                    onChange={(event) => setCustomMonths(event.target.value)}
+                                    aria-invalid={monthsInvalid}
+                                    required
+                                />
+                            </Field>
+                        )}
+                    </div>
+                    {plan && (
+                        <Alert>
+                            <AlertDescription>
+                                Plans can't be gifted, rented or limited, so gifting is off and rental days, stock and per-player
+                                limits are cleared. Leave plans out of sales and coupons. Don't switch a plan back to a one-time
+                                purchase while people are subscribed.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {!plan && savedMonths != null && (
+                        <Alert variant="destructive">
+                            <AlertDescription>
+                                This bundle is a subscription plan. Making it a one-time purchase while people are subscribed leaves
+                                their renewals on a product that no longer sells as one.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                </div>
+            )}
             <Toggle
                 label="For sale"
                 description="Off hides it from the store and disables it on PayNow"
@@ -914,6 +1043,7 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
                 </Field>
             </div>
             <More title="Limits" defaultOpen={Boolean(stock || perPlayer || rentalDays)}>
+                {plan && <p className="text-xs text-muted-foreground">Off for subscription plans.</p>}
                 <div className="flex flex-wrap gap-3">
                     <Field
                         label="Stock"
@@ -923,29 +1053,47 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
                                 : "Units ever sold, refunds excluded"
                         }
                     >
-                        <Input type="number" min="1" value={stock} onChange={(event) => setStock(event.target.value)} />
+                        <Input type="number" min="1" value={stock} disabled={plan} onChange={(event) => setStock(event.target.value)} />
                     </Field>
                     <Field label="Rental days" help="Owned this long; buying again extends it">
-                        <Input type="number" min="1" value={rentalDays} onChange={(event) => setRentalDays(event.target.value)} />
+                        <Input
+                            type="number"
+                            min="1"
+                            value={rentalDays}
+                            disabled={plan}
+                            onChange={(event) => setRentalDays(event.target.value)}
+                        />
                     </Field>
                 </div>
                 <div className="flex flex-wrap gap-3">
                     <Field label="Per player" help="Gifts included">
-                        <Input type="number" min="1" value={perPlayer} onChange={(event) => setPerPlayer(event.target.value)} />
+                        <Input
+                            type="number"
+                            min="1"
+                            value={perPlayer}
+                            disabled={plan}
+                            onChange={(event) => setPerPlayer(event.target.value)}
+                        />
                     </Field>
                     <Field label="Within days" help="Empty is forever">
                         <Input
                             type="number"
                             min="1"
                             value={perPlayerDays}
-                            disabled={!perPlayer}
+                            disabled={plan || !perPlayer}
                             onChange={(event) => setPerPlayerDays(event.target.value)}
                         />
                     </Field>
                 </div>
             </More>
             <More title="Checkout rules" defaultOpen={giftingDisabled || couponsDisabled}>
-                <Toggle label="Gifting disabled" checked={giftingDisabled} onChange={setGiftingDisabled} />
+                <Toggle
+                    label="Gifting disabled"
+                    description={plan ? "Always, for a subscription plan" : undefined}
+                    checked={plan || giftingDisabled}
+                    disabled={plan}
+                    onChange={setGiftingDisabled}
+                />
                 <Toggle
                     label="Coupons never apply"
                     description="Sales still do"
@@ -976,9 +1124,149 @@ function ListingForm({ path, listing, units }: { path: string; listing: Listing 
             </More>
             <PayloadPreview body={body} />
             <ErrorBanner error={save.error} />
-            <Button type="submit" className="w-fit" disabled={save.isPending}>
+            <Button type="submit" className="w-fit" disabled={save.isPending || monthsInvalid}>
                 {save.isPending ? "Saving…" : "Save listing rules"}
             </Button>
         </form>
+    );
+}
+
+/** What the product costs in each pricing region, with per-region overrides. */
+function RegionalPrices({ product }: { product: Product }) {
+    const path = `/v1/admin/pricing/${product.kind}/${product.id}/regions`;
+    const prices = useAdminQuery<ProductRegionPrice[]>(path);
+    const regions = useAdminQuery<PricingRegion[]>("/v1/admin/pricing/regions");
+    const baseMinor = majorToMinor(product.kind === "bundles" ? product.bundle.base_price : product.unit.base_price);
+    const multipliers = new Map(regions.data?.map((region) => [region.id, region.multiplier_bp]));
+
+    return (
+        <div className="flex flex-col gap-4">
+            <p className="text-xs text-muted-foreground">
+                Every price here is USD; PayNow shows buyers their local currency. A region's multiplier sets the price unless
+                you override it. Changes reach PayNow in the background. Multipliers are on Store → Regions.
+            </p>
+            <ErrorBanner error={friendlyError(prices.error, "regional prices")} />
+            {prices.isPending ? (
+                <ListSkeleton rows={4} />
+            ) : prices.error ? null : !prices.data?.length ? (
+                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    No pricing regions yet. Sync them from Store → Regions.
+                </p>
+            ) : (
+                <>
+                    {baseMinor == null && (
+                        <Alert>
+                            <AlertDescription>This product has no base price, so nothing is charged anywhere yet.</AlertDescription>
+                        </Alert>
+                    )}
+                    <Table headers={["Region", "From multiplier", "Override", "Charged"]} empty={false}>
+                        {prices.data.map((row) => (
+                            <RegionPriceRow
+                                key={`${row.region}:${row.override_minor}`}
+                                path={path}
+                                row={row}
+                                baseMinor={baseMinor}
+                                bp={multipliers.get(row.region)}
+                            />
+                        ))}
+                    </Table>
+                </>
+            )}
+        </div>
+    );
+}
+
+function RegionPriceRow({
+    path,
+    row,
+    baseMinor,
+    bp,
+}: {
+    path: string;
+    row: ProductRegionPrice;
+    baseMinor: number | null;
+    bp: number | undefined;
+}) {
+    const regionPath = `${path}/${encodeURIComponent(row.region)}`;
+    const [text, setText] = useState(row.override_minor == null ? "" : minorToDollars(row.override_minor));
+    const parsed = dollarsToMinor(text);
+    const error = text.trim() && "error" in parsed ? parsed.error : undefined;
+    const set = useAdminMutation<number>((minor) => ({ method: "PUT", path: regionPath, body: { price_minor: minor } }));
+    const clear = useAdminMutation<void>(() => ({ method: "DELETE", path: regionPath }));
+    const pending = set.isPending || clear.isPending;
+    const unchanged = "value" in parsed && parsed.value === row.override_minor;
+
+    return (
+        <tr>
+            <td>
+                {row.name}
+                {!row.enabled && (
+                    <div className="text-xs text-muted-foreground">Region off: charges the base price</div>
+                )}
+            </td>
+            <td className="tabular-nums">
+                {baseMinor != null && bp != null ? (
+                    <>
+                        {formatMinor(regionalMinor(baseMinor, bp), "USD")}
+                        <div className="text-xs text-muted-foreground">{formatMultiplier(bp)}</div>
+                    </>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                )}
+            </td>
+            <td>
+                <form
+                    className="flex flex-col gap-1"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!("value" in parsed) || unchanged) return;
+                        set.mutate(parsed.value, {
+                            onSuccess: () => toast.success(`${row.name} price set`),
+                            onError: (failure) => toast.error(`Couldn't set ${row.name}'s price: ${errorMessage(failure)}`),
+                        });
+                    }}
+                >
+                    <div className="flex items-center gap-1.5">
+                        <div className="relative w-24">
+                            <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
+                                $
+                            </span>
+                            <Input
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                step="0.01"
+                                value={text}
+                                onChange={(event) => setText(event.target.value)}
+                                placeholder="None"
+                                aria-label={`${row.name} override, USD`}
+                                aria-invalid={!!error}
+                                className="pl-6 tabular-nums"
+                            />
+                        </div>
+                        <Button type="submit" size="sm" disabled={pending || !!error || !text.trim() || unchanged}>
+                            Set
+                        </Button>
+                        {row.override_minor != null && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={pending}
+                                onClick={() =>
+                                    clear.mutate(undefined, {
+                                        onSuccess: () => toast.success(`${row.name} follows its multiplier again`),
+                                        onError: (failure) => toast.error(`Couldn't clear ${row.name}'s price: ${errorMessage(failure)}`),
+                                    })
+                                }
+                            >
+                                Clear
+                            </Button>
+                        )}
+                    </div>
+                    {error && <span className="text-xs text-destructive">{error}</span>}
+                </form>
+            </td>
+            <td className="font-medium tabular-nums">{formatMinor(row.price_minor, "USD")}</td>
+        </tr>
     );
 }

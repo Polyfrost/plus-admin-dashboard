@@ -190,6 +190,7 @@ export function ActivitySection({
                 <SectionBody query={hourly} what="the hourly series">
                     {(data, dimmed) => {
                         const points = data.series ?? [];
+                        const keys = points.map((point) => point.hour_start);
                         const labels = points.map((point) => {
                             const date = new Date(point.hour_start);
                             return `${formatDayLabel(point.hour_start.slice(0, 10))} ${String(date.getUTCHours()).padStart(2, "0")}:00`;
@@ -240,7 +241,7 @@ export function ActivitySection({
                                     subtitle="One point per UTC hour"
                                     table={seriesTable("Hour", labels, counts)}
                                 >
-                                    <LineChart labels={labels} series={counts} />
+                                    <LineChart labels={labels} x={keys} series={counts} zoom />
                                 </ChartCard>
                                 <ChartCard
                                     title="Hourly playtime"
@@ -252,7 +253,8 @@ export function ActivitySection({
                                     )}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={hourlyPlaytime}
                                         area
                                         formatValue={formatHours}

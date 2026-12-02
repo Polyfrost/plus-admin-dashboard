@@ -16,7 +16,7 @@ import { EVENT_KINDS } from "./kinds";
 import { kindFields, type EventView } from "./types";
 
 /** Inputs drop seconds, so an untouched one resends the stored time exactly. */
-function scheduledAt(value: string, stored: string | null | undefined): string | null {
+export function scheduledAt(value: string, stored: string | null | undefined): string | null {
     return stored && value === toLocalInput(stored) ? stored : fromLocalInput(value);
 }
 

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { cosmeticUnits, formatPrice, useCatalog, type CosmeticUnit } from "@/lib/store-api";
 import { SORTS, groupByKind, kindLabel, kindPlural, matchesSearch, sortUnits, type SortKey } from "@/lib/cosmetics";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/page";
-import { ErrorBanner, Thumb, inputClass } from "@/components/store/shared";
+import { ErrorBanner, OptionSelect, Thumb, inputClass } from "@/components/store/shared";
 import { Chip, Count } from "@/components/cosmetics/CosmeticPicker";
 import { CosmeticEditorSheet } from "@/components/cosmetics/CosmeticEditor";
 import { CreateWizard } from "@/components/cosmetics/CreateWizard";
@@ -44,7 +44,8 @@ export const Route = createFileRoute("/cosmetics")({
 function CosmeticsRoute() {
     const filters = Route.useSearch();
     const navigate = Route.useNavigate();
-    const set = (patch: Partial<Filters>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true });
+    // resetScroll: false, or every search change (opening a cosmetic included) jumps the grid back to the top.
+    const set = (patch: Partial<Filters>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true, resetScroll: false });
     const { q = "", kind, status = "enabled", sale = "all", sort = "name" } = filters;
 
     const catalog = useCatalog();
@@ -91,23 +92,35 @@ function CosmeticsRoute() {
                             className={cn(inputClass, "pl-8")}
                         />
                     </div>
-                    <Select label="Status" value={status} onChange={(value) => set({ status: value === "enabled" ? undefined : (value as Status) })}>
-                        <option value="enabled">Enabled</option>
-                        <option value="disabled">Disabled ({disabledCount})</option>
-                        <option value="all">Enabled and disabled</option>
-                    </Select>
-                    <Select label="Store" value={sale} onChange={(value) => set({ sale: value === "all" ? undefined : (value as Sale) })}>
-                        <option value="all">Sold or not</option>
-                        <option value="sold">On sale</option>
-                        <option value="unsold">Not on sale</option>
-                    </Select>
-                    <Select label="Sort" value={sort} onChange={(value) => set({ sort: value === "name" ? undefined : (value as SortKey) })}>
-                        {SORTS.map((option) => (
-                            <option key={option.id} value={option.id}>
-                                Sort: {option.label}
-                            </option>
-                        ))}
-                    </Select>
+                    <OptionSelect
+                        aria-label="Status"
+                        value={status}
+                        onChange={(value) => set({ status: value === "enabled" ? undefined : (value as Status) })}
+                        options={[
+                            { value: "enabled", label: "Enabled" },
+                            { value: "disabled", label: `Disabled (${disabledCount})` },
+                            { value: "all", label: "Enabled and disabled" },
+                        ]}
+                        className="w-auto"
+                    />
+                    <OptionSelect
+                        aria-label="Store"
+                        value={sale}
+                        onChange={(value) => set({ sale: value === "all" ? undefined : (value as Sale) })}
+                        options={[
+                            { value: "all", label: "Sold or not" },
+                            { value: "sold", label: "On sale" },
+                            { value: "unsold", label: "Not on sale" },
+                        ]}
+                        className="w-auto"
+                    />
+                    <OptionSelect
+                        aria-label="Sort"
+                        value={sort}
+                        onChange={(value) => set({ sort: value === "name" ? undefined : (value as SortKey) })}
+                        options={SORTS.map((option) => ({ value: option.id, label: `Sort: ${option.label}` }))}
+                        className="w-auto"
+                    />
                 </div>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind">
                     <Chip active={!kind} onClick={() => set({ kind: undefined })}>
@@ -197,13 +210,5 @@ function Tile({ unit, onOpen }: { unit: CosmeticUnit; onOpen: () => void }) {
                 </span>
             </div>
         </button>
-    );
-}
-
-function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
-    return (
-        <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, "w-auto")}>
-            {children}
-        </select>
     );
 }

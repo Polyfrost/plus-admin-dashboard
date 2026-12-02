@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { CosmeticPreview, type PreviewSource } from "@/components/CosmeticPreview";
 import { needsDashboardCover, useAutoCover, type AutoCover, type CoverRequest } from "@/components/preview/autoCover";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
-import { Badge, CheckList, Field, Toggle, inputClass } from "@/components/store/shared";
+import { Badge, CheckList, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -57,6 +57,7 @@ import {
     GroupCheck,
     NOTHING,
     ProblemList,
+    SKIN_MODELS,
     SkipPlayerToggle,
     TYPES,
     VariantKeyField,
@@ -104,6 +105,8 @@ const newDraft = (): Draft => ({
 });
 
 type UploadState = "busy" | "done" | Error;
+
+const STEP_FORM = "new-cosmetic-step";
 
 /** The new-cosmetic wizard, in a large dialog. */
 export function CreateWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -260,6 +263,12 @@ function Wizard({ onClose }: { onClose: () => void }) {
             void catalog.refetch();
         }
         setStep(next);
+    };
+
+    // The footer's Next submits the step's form, so Enter in a field advances too.
+    const submitStep = (event: FormEvent) => {
+        event.preventDefault();
+        if (stepValid[step]) goTo(step + 1);
     };
 
     const patchDraft = (key: string, patch: Partial<Draft>) =>
@@ -456,7 +465,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
 
                 {step === 1 && type && (
                     <Step title="Name it" hint="Players see the name and description in the store and wardrobe.">
-                        <div className="flex max-w-2xl flex-col gap-4">
+                        <form id={STEP_FORM} onSubmit={submitStep} className="flex max-w-2xl flex-col gap-4">
                             <Field label="Name">
                                 <input
                                     value={name}
@@ -516,14 +525,14 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                     <p className="text-xs text-muted-foreground">{visibility.hint}</p>
                                 </div>
                             )}
-                        </div>
+                        </form>
                     </Step>
                 )}
 
                 {step === 2 && type && (
                     <Step title={grouped ? "Add the variants" : "Pick the file"} hint={fileHint(type)}>
                         <div className="grid gap-6 md:grid-cols-[1fr_22rem]">
-                            <div className="flex flex-col gap-3">
+                            <form id={STEP_FORM} onSubmit={submitStep} className="flex flex-col gap-3">
                                 {type === "effect" && (
                                     <fieldset className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
                                         <legend className="px-1 font-medium">Body slots: {slots.join(", ") || "none"}</legend>
@@ -584,7 +593,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                         Add another variant
                                     </Button>
                                 )}
-                            </div>
+                            </form>
                             <div className="flex flex-col gap-3">
                                 <span className="text-sm font-medium">Preview{grouped && preview.label ? `: ${preview.label}` : ""}</span>
                                 <CosmeticPreview
@@ -695,7 +704,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                     )
                 ) : (
                     step > 0 && (
-                        <Button onClick={() => goTo(step + 1)} disabled={!stepValid[step]}>
+                        <Button type="submit" form={STEP_FORM} disabled={!stepValid[step]}>
                             Next
                             <ArrowRight />
                         </Button>
@@ -831,11 +840,7 @@ function DraftCard({
                     )}
                     {grouped && skinned && (
                         <Field label="Skin model">
-                            <select value={draft.model} onChange={(event) => onPatch({ model: event.target.value as Draft["model"] })} className={inputClass}>
-                                <option value="">Any</option>
-                                <option value="slim">Slim only</option>
-                                <option value="wide">Wide only</option>
-                            </select>
+                            <OptionSelect value={draft.model} onChange={(model) => onPatch({ model: model as Draft["model"] })} options={SKIN_MODELS} />
                         </Field>
                     )}
                     {removable && (
@@ -847,14 +852,7 @@ function DraftCard({
             )}
             {reuseOptions.length > 0 && (
                 <Field label="File">
-                    <select value={draft.reuse} onChange={(event) => onPatch({ reuse: event.target.value })} className={inputClass}>
-                        <option value="">Its own file</option>
-                        {reuseOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
+                    <OptionSelect value={draft.reuse} onChange={(reuse) => onPatch({ reuse })} options={[{ value: "", label: "Its own file" }, ...reuseOptions]} />
                 </Field>
             )}
             {!draft.reuse && <FilePicker picked={draft} onChange={(picked) => onPatch(picked)} />}

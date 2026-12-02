@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { SaveCoverButton } from "./ViewControls";
+import { OptionSelect } from "@/components/store/shared";
+import { SaveCoverButton, inlineSelect } from "./ViewControls";
 import { coverPng, frameAt, loadNameplate, nameplateEngine, nameplateKeys, paint, utcFrame, variantOf, type Nameplate } from "./nameplateRaster";
 import { bundleFiles, resolveEntries, type PreviewSource } from "./source";
 
@@ -90,17 +91,13 @@ export function NameplatePreview({
                 {keys.length > 1 && variantKey == null && (
                     <label className="flex items-center gap-1">
                         Variant
-                        <select
+                        <OptionSelect
                             value={picked ?? keys[0]}
-                            onChange={(e) => setPicked(e.target.value)}
-                            className="rounded-md border border-input bg-transparent px-1 py-0.5 text-foreground dark:bg-input/30 [&>option]:bg-popover"
-                        >
-                            {keys.map((k) => (
-                                <option key={k} value={k}>
-                                    {k}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setPicked}
+                            options={keys.map((k) => ({ value: k, label: k }))}
+                            size="sm"
+                            className={inlineSelect}
+                        />
                     </label>
                 )}
                 {onCoverBlob && asset && (

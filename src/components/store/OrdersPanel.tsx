@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { cosmeticUnits, formatMinor, useAdminQuery, useCatalog } from "@/lib/store-api";
+import { PROVIDERS, cosmeticUnits, formatMinor, providerLabel, useAdminQuery, useCatalog } from "@/lib/store-api";
+import { orderState } from "@/lib/players-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge, ErrorBanner, Field, Pager, Table, fromLocalInput } from "./shared";
-import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, useStoreSearch } from "./kit";
+import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, formatDate, useStoreSearch } from "./kit";
 
 interface Player {
     uuid: string;
@@ -54,17 +55,6 @@ interface OrdersResponse {
 const PAGE_SIZE = 50;
 
 /** Mirrors the backend's `TransactionProvider`. */
-const PROVIDERS = [
-    { value: "paynow", label: "PayNow" },
-    { value: "polyfrost", label: "Free (no checkout)" },
-    { value: "admin_grant", label: "Admin grant" },
-    { value: "event", label: "Event claim" },
-    { value: "stripe", label: "Stripe" },
-    { value: "ingame", label: "In game" },
-] as const;
-
-const providerLabel = (provider: string) => PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
-
 const STATUSES = [
     { value: "completed", label: "Completed" },
     { value: "pending", label: "Pending" },
@@ -81,20 +71,14 @@ const SORTS = [
     { value: "amount_asc", label: "Lowest amount" },
 ] as const;
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 function PlayerName({ player }: { player: Player | null }) {
     if (!player) return <span className="text-muted-foreground">—</span>;
     return <span title={player.uuid}>{player.username ?? <span className="font-mono text-xs">{player.uuid}</span>}</span>;
 }
 
 function StatusBadge({ order }: { order: Order }) {
-    if (order.charged_back_at) return <Badge tone="red">Charged back</Badge>;
-    if (order.status === "refunded") return <Badge tone="red">Refunded</Badge>;
-    if (order.refunded_minor > 0) return <Badge tone="amber">Part refunded</Badge>;
-    if (order.status === "completed") return <Badge tone="green">Completed</Badge>;
-    if (order.status === "failed") return <Badge tone="red">Failed</Badge>;
-    return <Badge>{order.status}</Badge>;
+    const state = orderState(order);
+    return <Badge tone={state.tone}>{state.label}</Badge>;
 }
 
 /** URL keys for the filters; amounts are major units, dates `datetime-local` values. */

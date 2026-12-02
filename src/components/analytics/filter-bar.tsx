@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CalendarRange, RefreshCw } from "lucide-react";
 import {
     RANGE_PRESETS,
@@ -28,6 +29,7 @@ export function FilterBar({
     armed,
     fetching,
     onLoad,
+    children,
 }: {
     rangeId: RangeId;
     setRangeId: (id: RangeId) => void;
@@ -40,6 +42,8 @@ export function FilterBar({
     armed: boolean;
     fetching: boolean;
     onLoad: () => void;
+    /** Extra controls beside the load button. */
+    children?: ReactNode;
 }) {
     return (
         <div
@@ -88,9 +92,12 @@ export function FilterBar({
             )}
             <span className="text-sm text-muted-foreground">
                 {rangeLabel(range.start, range.end)}
-                {spanDays !== null && ` · ${spanDays} days`}
+                {spanDays !== null &&
+                    ` · ${spanDays} ${spanDays === 1 ? "day" : "days"}`}
             </span>
-            <Button onClick={onLoad} disabled={fetching} className="ml-auto">
+            <span className="ml-auto" />
+            {children}
+            <Button onClick={onLoad} disabled={fetching}>
                 <RefreshCw className={fetching ? "animate-spin" : ""} />
                 {fetching ? "Loading…" : armed ? "Refresh" : "Load"}
             </Button>

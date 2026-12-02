@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Download, Info } from "lucide-react";
+import { Download, Flag, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -9,18 +10,32 @@ import {
     AreaChart,
     Bar,
     BarChart,
+    Brush,
     CartesianGrid,
+    Cell,
     Legend,
     Line,
     LineChart as RechartsLineChart,
+    Pie,
+    PieChart as RechartsPieChart,
+    ReferenceArea,
     ReferenceLine,
     ResponsiveContainer,
+    Scatter,
+    ScatterChart as RechartsScatterChart,
     Tooltip,
     XAxis,
     YAxis,
 } from "recharts";
-import { formatCompact } from "@/lib/analytics";
+import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
+import {
+    MARKER_KINDS,
+    placeMarkers,
+    type ChartMarker,
+    type MarkerKind,
+    type PlacedMarker,
+} from "@/lib/chart-markers";
 
 /** Categorical slots, assigned in order and never cycled. */
 export const SERIES_COLORS = [
@@ -99,6 +114,14 @@ function toRows(labels: string[], series: ChartSeries[]) {
  */
 const STATIC = { isAnimationActive: false } as const;
 
+const tooltipStyle = {
+    background: "var(--popover)",
+    color: "var(--popover-foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    fontSize: 12,
+};
+
 const axisProps = {
     stroke: INK.axis,
     tick: { fill: INK.muted, fontSize: 11 },
@@ -129,18 +152,16 @@ function chrome({
             <Tooltip
                 cursor={cursor}
                 formatter={(value) => formatValue(Number(value))}
-                contentStyle={{
-                    background: "var(--popover)",
-                    color: "var(--popover-foreground)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 8,
-                    fontSize: 12,
-                }}
+                contentStyle={tooltipStyle}
                 labelStyle={{ color: INK.muted }}
             />
             {seriesCount > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
         </>
     );
+}
+
+function PlotTools({ children }: { children: ReactNode }) {
+    return <div className="absolute top-0 right-0 z-10 flex gap-1">{children}</div>;
 }
 
 function EmptyPlot({ height }: { height: number }) {
@@ -162,6 +183,179 @@ interface PlotProps {
     formatValue?: (value: number) => string;
     /** Terse, used by the y-axis ticks. */
     formatTick?: (value: number) => string;
+    zoom?: boolean;
+    /** Days or ISO hours behind `labels`; given, the chart shows markers. */
+    x?: string[];
+    markers?: ChartMarker[];
+}
+
+/** Bumping `generation` remounts the brush at full range, clearing the zoom. */
+function useZoom(length: number) {
+    const [state, setState] = useState({ length, generation: 0, zoomed: false });
+    if (state.length !== length) {
+        setState({ length, generation: state.generation + 1, zoomed: false });
+    }
+
+    const brush = (
+        <Brush
+            key={state.generation}
+            dataKey="label"
+            height={22}
+            travellerWidth={8}
+            stroke={INK.muted}
+            fill="var(--muted)"
+            onChange={({ startIndex, endIndex }) => {
+                const zoomed = startIndex > 0 || endIndex < length - 1;
+                setState((current) =>
+                    current.zoomed === zoomed ? current : { ...current, zoomed },
+                );
+            }}
+        />
+    );
+    const reset = state.zoomed && (
+        <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() =>
+                setState((current) => ({
+                    ...current,
+                    generation: current.generation + 1,
+                    zoomed: false,
+                }))
+            }
+        >
+            Reset zoom
+        </Button>
+    );
+    return { brush, reset };
+}
+
+const MarkersContext = createContext<ChartMarker[]>([]);
+
+/** Notes and events every chart with `x` keys below it marks. */
+export function ChartMarkersProvider({
+    markers,
+    children,
+}: {
+    markers: ChartMarker[];
+    children: ReactNode;
+}) {
+    return <MarkersContext value={markers}>{children}</MarkersContext>;
+}
+
+const MARKER_COLORS: Record<MarkerKind, string> = {
+    event: SERIES_COLORS[0],
+    note: SERIES_COLORS[3],
+    release: INK.muted,
+};
+
+function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
+    const color = MARKER_COLORS[marker.kind];
+    const hover = marker.detail ? `${marker.name}\n${marker.detail}` : marker.name;
+    // Staggered so neighbouring markers' names do not print over each other.
+    const label = ({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
+        <text
+            x={(viewBox?.x ?? 0) + 4}
+            y={(viewBox?.y ?? 0) + 12 + (index % 3) * 12}
+            fill={color}
+            fontSize={10}
+        >
+            <title>{hover}</title>
+            {marker.name}
+        </text>
+    );
+    const key = `${marker.kind}:${marker.start}:${marker.name}`;
+    if (from === to) {
+        return (
+            <ReferenceLine
+                key={key}
+                x={labels[from]}
+                stroke={color}
+                strokeDasharray="3 3"
+                label={label}
+            />
+        );
+    }
+    return (
+        <ReferenceArea
+            key={key}
+            x1={labels[from]}
+            x2={labels[to]}
+            fill={color}
+            fillOpacity={0.08}
+            label={label}
+        />
+    );
+}
+
+function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
+    const shared = useContext(MarkersContext);
+    const [hidden, setHidden] = useState<MarkerKind[]>([]);
+    const [off, setOff] = useState(false);
+    if (!x) return { layers: null, control: null };
+
+    const placed = placeMarkers([...shared, ...own], x);
+    const kinds = MARKER_KINDS.filter(({ kind }) =>
+        placed.some((one) => one.marker.kind === kind),
+    );
+    if (kinds.length === 0) return { layers: null, control: null };
+
+    const layers = off
+        ? null
+        : placed
+              .filter((one) => !hidden.includes(one.marker.kind))
+              .map((one, index) => markerLayer(one, labels, index));
+    const control = (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label="Chart markers"
+                    className={off ? "text-muted-foreground" : undefined}
+                >
+                    <Flag />
+                    {off ? "Hidden" : placed.length}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="flex w-48 flex-col gap-2 p-3 text-sm">
+                {kinds.map(({ kind, label }) => (
+                    <label key={kind} className="flex items-center gap-2">
+                        <Checkbox
+                            checked={!off && !hidden.includes(kind)}
+                            disabled={off}
+                            onCheckedChange={(checked) =>
+                                setHidden((current) =>
+                                    checked
+                                        ? current.filter((one) => one !== kind)
+                                        : [...current, kind],
+                                )
+                            }
+                        />
+                        <span
+                            className="size-2 rounded-full"
+                            style={{ background: MARKER_COLORS[kind] }}
+                        />
+                        {label}
+                        <span className="ml-auto text-muted-foreground">
+                            {placed.filter((one) => one.marker.kind === kind).length}
+                        </span>
+                    </label>
+                ))}
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setOff(!off)}
+                >
+                    {off ? "Show markers" : "Hide all"}
+                </Button>
+            </PopoverContent>
+        </Popover>
+    );
+    return { layers, control };
 }
 
 export function LineChart({
@@ -172,12 +366,19 @@ export function LineChart({
     formatTick = formatCompact,
     /** Wash the area under a single series. Ignored for multi-series charts. */
     area = false,
-    markers = [],
+    zoom = false,
+    x,
+    markers,
 }: PlotProps & {
     area?: boolean;
-    markers?: { label: string; name: string }[];
 }) {
+    const zoomer = useZoom(labels.length);
+    const marked = useMarkers(labels, x, markers);
     if (labels.length === 0) return <EmptyPlot height={height} />;
+
+    // A line needs two points; anything shorter is drawn as dots.
+    const dot = labels.length <= 2 ? { r: 3 } : false;
+    const brush = zoom && labels.length > 2 && zoomer.brush;
 
     const rows = toRows(labels, series);
     const parts = chrome({
@@ -185,58 +386,53 @@ export function LineChart({
         formatTick,
         seriesCount: series.length,
     });
-    const rules = markers.map((marker) => (
-        <ReferenceLine
-            key={marker.label}
-            x={marker.label}
-            stroke={INK.muted}
-            strokeDasharray="3 3"
-            label={{
-                value: marker.name,
-                position: "insideTopLeft",
-                fill: INK.muted,
-                fontSize: 10,
-            }}
-        />
-    ));
+    const rules = marked.layers;
 
     return (
-        <ResponsiveContainer width="100%" height={height}>
-            {area && series.length === 1 ? (
-                <AreaChart data={rows}>
-                    {parts}
-                    {rules}
-                    <Area
-                        dataKey={series[0].key}
-                        name={series[0].name}
-                        stroke={series[0].color}
-                        fill={series[0].color}
-                        fillOpacity={0.15}
-                        strokeWidth={2}
-                        dot={false}
-                        connectNulls={false}
-                        {...STATIC}
-                    />
-                </AreaChart>
-            ) : (
-                <RechartsLineChart data={rows}>
-                    {parts}
-                    {rules}
-                    {series.map((one) => (
-                        <Line
-                            key={one.key}
-                            dataKey={one.key}
-                            name={one.name}
-                            stroke={one.color}
+        <div className="relative">
+            <PlotTools>
+                {zoom && zoomer.reset}
+                {marked.control}
+            </PlotTools>
+            <ResponsiveContainer width="100%" height={height}>
+                {area && series.length === 1 ? (
+                    <AreaChart data={rows}>
+                        {parts}
+                        {rules}
+                        {brush}
+                        <Area
+                            dataKey={series[0].key}
+                            name={series[0].name}
+                            stroke={series[0].color}
+                            fill={series[0].color}
+                            fillOpacity={0.15}
                             strokeWidth={2}
-                            dot={false}
+                            dot={dot}
                             connectNulls={false}
                             {...STATIC}
                         />
-                    ))}
-                </RechartsLineChart>
-            )}
-        </ResponsiveContainer>
+                    </AreaChart>
+                ) : (
+                    <RechartsLineChart data={rows}>
+                        {parts}
+                        {rules}
+                        {brush}
+                        {series.map((one) => (
+                            <Line
+                                key={one.key}
+                                dataKey={one.key}
+                                name={one.name}
+                                stroke={one.color}
+                                strokeWidth={2}
+                                dot={dot}
+                                connectNulls={false}
+                                {...STATIC}
+                            />
+                        ))}
+                    </RechartsLineChart>
+                )}
+            </ResponsiveContainer>
+        </div>
     );
 }
 
@@ -247,31 +443,225 @@ export function ColumnChart({
     height = 240,
     formatValue = (value) => value.toLocaleString(),
     formatTick = formatCompact,
+    zoom = false,
+    x,
+    markers,
 }: PlotProps & { stacked?: boolean }) {
+    const zoomer = useZoom(labels.length);
+    const marked = useMarkers(labels, x, markers);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     return (
-        <ResponsiveContainer width="100%" height={height}>
-            <BarChart data={toRows(labels, series)}>
-                {chrome({
-                    formatValue,
-                    formatTick,
-                    seriesCount: series.length,
-                    cursor: { fill: "var(--foreground)", fillOpacity: 0.05 },
-                })}
-                {series.map((one) => (
-                    <Bar
-                        key={one.key}
-                        dataKey={one.key}
-                        name={one.name}
-                        fill={one.color}
-                        stackId={stacked ? "stack" : undefined}
-                        radius={stacked ? undefined : [4, 4, 0, 0]}
-                        maxBarSize={24}
-                        {...STATIC}
-                    />
+        <div className="relative">
+            <PlotTools>
+                {zoom && zoomer.reset}
+                {marked.control}
+            </PlotTools>
+            <ResponsiveContainer width="100%" height={height}>
+                <BarChart data={toRows(labels, series)}>
+                    {chrome({
+                        formatValue,
+                        formatTick,
+                        seriesCount: series.length,
+                        cursor: { fill: "var(--foreground)", fillOpacity: 0.05 },
+                    })}
+                    {marked.layers}
+                    {zoom && labels.length > 2 && zoomer.brush}
+                    {series.map((one) => (
+                        <Bar
+                            key={one.key}
+                            dataKey={one.key}
+                            name={one.name}
+                            fill={one.color}
+                            stackId={stacked ? "stack" : undefined}
+                            radius={stacked ? undefined : [4, 4, 0, 0]}
+                            maxBarSize={24}
+                            {...STATIC}
+                        />
+                    ))}
+                </BarChart>
+            </ResponsiveContainer>
+        </div>
+    );
+}
+
+interface PieSlice {
+    key: string;
+    label: string;
+    value: number;
+}
+
+const PIE_SIZE = 200;
+
+/** A donut beside its legend; slices past the palette fold into "Other". */
+export function PieChart({
+    items,
+    formatValue = (value) => value.toLocaleString(),
+}: {
+    items: PieSlice[];
+    formatValue?: (value: number) => string;
+}) {
+    const cap = SERIES_COLORS.length - 1;
+    const slices: (PieSlice & { color: string })[] = items.slice(0, cap).map((item, index) => ({
+        ...item,
+        color: SERIES_COLORS[index],
+    }));
+    const rest = items.slice(cap).reduce((sum, item) => sum + item.value, 0);
+    if (rest > 0) {
+        slices.push({ key: "__other", label: "Other", value: rest, color: INK.muted });
+    }
+    const total = slices.reduce((sum, slice) => sum + Math.max(0, slice.value), 0);
+    if (total <= 0) {
+        return <div className="text-sm text-muted-foreground">Nothing reported in this range.</div>;
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-6">
+            <div className="shrink-0" style={{ width: PIE_SIZE, height: PIE_SIZE }}>
+                <ResponsiveContainer width="100%" height="100%">
+                    <RechartsPieChart>
+                        <Pie
+                            data={slices.filter((slice) => slice.value > 0)}
+                            dataKey="value"
+                            nameKey="label"
+                            innerRadius="58%"
+                            outerRadius="100%"
+                            stroke="var(--card)"
+                            strokeWidth={2}
+                            {...STATIC}
+                        >
+                            {slices
+                                .filter((slice) => slice.value > 0)
+                                .map((slice) => (
+                                    <Cell key={slice.key} fill={slice.color} />
+                                ))}
+                        </Pie>
+                        <Tooltip
+                            formatter={(value) =>
+                                `${formatValue(Number(value))} (${((Number(value) / total) * 100).toFixed(1)}%)`
+                            }
+                            contentStyle={tooltipStyle}
+                            itemStyle={{ color: "var(--popover-foreground)" }}
+                        />
+                    </RechartsPieChart>
+                </ResponsiveContainer>
+            </div>
+            <ul className="flex min-w-48 flex-1 flex-col gap-1.5 text-sm">
+                {slices.map((slice) => (
+                    <li key={slice.key} className="flex items-center gap-2">
+                        <span
+                            aria-hidden
+                            className="size-2.5 shrink-0 rounded-full"
+                            style={{ background: slice.color }}
+                        />
+                        <span className="truncate">{slice.label}</span>
+                        <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">
+                            {formatValue(slice.value)}
+                            <span className="ml-1 text-muted-foreground/70">
+                                ({((Math.max(0, slice.value) / total) * 100).toFixed(1)}%)
+                            </span>
+                        </span>
+                    </li>
                 ))}
-            </BarChart>
+            </ul>
+        </div>
+    );
+}
+
+interface ScatterPoint {
+    key: string;
+    label: string;
+    x: number;
+    y: number;
+}
+
+/** One dot per point, with a least-squares trend line for correlations. */
+export function ScatterChart({
+    points,
+    xLabel,
+    yLabel,
+    formatX = (value) => value.toLocaleString(),
+    formatY = (value) => value.toLocaleString(),
+}: {
+    points: ScatterPoint[];
+    xLabel: string;
+    yLabel: string;
+    formatX?: (value: number) => string;
+    formatY?: (value: number) => string;
+}) {
+    const height = 280;
+    if (points.length === 0) return <EmptyPlot height={height} />;
+
+    const xs = points.map((point) => point.x);
+    const fit = linearFit(xs, points.map((point) => point.y));
+    const low = Math.min(...xs);
+    const high = Math.max(...xs);
+
+    return (
+        <ResponsiveContainer width="100%" height={height}>
+            <RechartsScatterChart margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
+                <CartesianGrid stroke={INK.grid} />
+                <XAxis
+                    type="number"
+                    dataKey="x"
+                    name={xLabel}
+                    tickFormatter={(value) => formatX(Number(value))}
+                    label={{
+                        value: xLabel,
+                        position: "insideBottom",
+                        offset: -12,
+                        fill: INK.muted,
+                        fontSize: 11,
+                    }}
+                    {...axisProps}
+                />
+                <YAxis
+                    type="number"
+                    dataKey="y"
+                    name={yLabel}
+                    width={64}
+                    tickFormatter={(value) => formatY(Number(value))}
+                    label={{
+                        value: yLabel,
+                        angle: -90,
+                        position: "insideLeft",
+                        fill: INK.muted,
+                        fontSize: 11,
+                        style: { textAnchor: "middle" },
+                    }}
+                    {...axisProps}
+                />
+                <Tooltip
+                    cursor={{ strokeDasharray: "3 3", stroke: INK.axis }}
+                    content={({ active, payload }) => {
+                        const point = payload?.[0]?.payload as ScatterPoint | undefined;
+                        if (!active || !point) return null;
+                        return (
+                            <div style={tooltipStyle} className="px-2.5 py-1.5">
+                                <div className="font-medium">{point.label}</div>
+                                <div className="text-muted-foreground">
+                                    {xLabel}: {formatX(point.x)}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    {yLabel}: {formatY(point.y)}
+                                </div>
+                            </div>
+                        );
+                    }}
+                />
+                {fit && high > low && (
+                    <ReferenceLine
+                        segment={[
+                            { x: low, y: fit.intercept + fit.slope * low },
+                            { x: high, y: fit.intercept + fit.slope * high },
+                        ]}
+                        stroke={INK.muted}
+                        strokeDasharray="4 4"
+                        ifOverflow="extendDomain"
+                    />
+                )}
+                <Scatter data={points} fill={SERIES_COLORS[0]} fillOpacity={0.8} {...STATIC} />
+            </RechartsScatterChart>
         </ResponsiveContainer>
     );
 }
@@ -483,7 +873,7 @@ export function CsvButton({
     );
 }
 
-export function DataTable({
+function DataTable({
     data,
     maxHeight = "24rem",
 }: {
@@ -602,18 +992,58 @@ export function ChartCard({
     );
 }
 
+/** ▲/▼ and a percentage; green means better, so `invert` where a rise is bad. */
+function Delta({
+    change,
+    label,
+    invert = false,
+}: {
+    change: number;
+    label?: string;
+    invert?: boolean;
+}) {
+    const flat = Math.abs(change) < 0.0005;
+    const good = invert ? change < 0 : change > 0;
+    return (
+        <span
+            title={label}
+            className={cn(
+                "text-xs font-medium tabular-nums",
+                flat
+                    ? "text-muted-foreground"
+                    : good
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-destructive",
+            )}
+        >
+            {flat ? "±" : change > 0 ? "▲ " : "▼ "}
+            {Math.abs(change * 100).toLocaleString(undefined, {
+                maximumFractionDigits: 1,
+                minimumFractionDigits: 1,
+            })}
+            %
+        </span>
+    );
+}
+
 export function StatTile({
     icon,
     label,
     value,
     sub,
     hero = false,
+    change,
+    changeLabel,
+    invertChange = false,
 }: {
     icon?: ReactNode;
     label: string;
     value: string;
     sub?: ReactNode;
     hero?: boolean;
+    change?: number | null;
+    changeLabel?: string;
+    invertChange?: boolean;
 }) {
     return (
         <Card size="sm" className="gap-1.5 px-4">
@@ -621,13 +1051,22 @@ export function StatTile({
                 {icon && <span aria-hidden>{icon}</span>}
                 <span>{label}</span>
             </div>
-            <div
-                className={cn(
-                    "font-semibold tracking-tight tabular-nums",
-                    hero ? "text-4xl" : "text-2xl",
+            <div className="flex flex-wrap items-baseline gap-x-2">
+                <span
+                    className={cn(
+                        "font-semibold tracking-tight tabular-nums",
+                        hero ? "text-4xl" : "text-2xl",
+                    )}
+                >
+                    {value}
+                </span>
+                {change != null && Number.isFinite(change) && (
+                    <Delta
+                        change={change}
+                        label={changeLabel}
+                        invert={invertChange}
+                    />
                 )}
-            >
-                {value}
             </div>
             {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
         </Card>

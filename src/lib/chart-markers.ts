@@ -1,0 +1,91 @@
+export type MarkerKind = "event" | "note" | "release";
+
+export const MARKER_KINDS: { kind: MarkerKind; label: string }[] = [
+    { kind: "event", label: "Events" },
+    { kind: "note", label: "Notes" },
+    { kind: "release", label: "Releases" },
+];
+
+export interface ChartMarker {
+    kind: MarkerKind;
+    name: string;
+    /** Shown on hover. */
+    detail?: string;
+    /** A `YYYY-MM-DD` UTC day or an ISO timestamp. */
+    start: string;
+    /** Exclusive. Left out for a single moment. */
+    end?: string | null;
+}
+
+export interface PlacedMarker {
+    marker: ChartMarker;
+    /** Indexes into the chart's x keys, both inclusive. */
+    from: number;
+    to: number;
+}
+
+/** Mirrors the backend's `v1::analytics::notes`. */
+export interface AnalyticsNote {
+    id: number;
+    starts_at: string;
+    ends_at: string | null;
+    title: string;
+    body: string | null;
+    author: string | null;
+    created_at: string;
+}
+
+export interface MarkersResponse {
+    notes: AnalyticsNote[];
+    events: { id: number; name: string; starts_at: string; ends_at: string }[];
+}
+
+export function chartMarkers(data: MarkersResponse | undefined): ChartMarker[] {
+    if (!data) return [];
+    return [
+        ...data.events.map((event): ChartMarker => ({ kind: "event", name: event.name, start: event.starts_at, end: event.ends_at })),
+        ...data.notes.map((note): ChartMarker => ({
+            kind: "note",
+            name: note.title,
+            detail: note.body ?? undefined,
+            start: note.starts_at,
+            end: note.ends_at,
+        })),
+    ];
+}
+
+const DAY_MS = 86_400_000;
+
+function toMs(key: string): number {
+    return Date.parse(key.length === 10 ? `${key}T00:00:00Z` : key);
+}
+
+/**
+ * Puts each marker on the buckets it covers, given the chart's x keys in
+ * ascending order. Markers entirely outside the chart are dropped.
+ */
+export function placeMarkers(markers: ChartMarker[], x: string[]): PlacedMarker[] {
+    if (x.length === 0) return [];
+    const xs = x.map(toMs);
+    const step = xs.length > 1 ? xs[xs.length - 1] - xs[xs.length - 2] : DAY_MS;
+    const first = xs[0];
+    const after = xs[xs.length - 1] + step;
+    const bucket = (ms: number) => {
+        let index = xs.length - 1;
+        while (index > 0 && xs[index] > ms) index--;
+        return index;
+    };
+
+    const placed: PlacedMarker[] = [];
+    for (const marker of markers) {
+        const start = toMs(marker.start);
+        const end = marker.end ? toMs(marker.end) : start + 1;
+        if (Number.isNaN(start) || end <= first || start >= after) continue;
+        placed.push({
+            marker,
+            from: bucket(Math.max(start, first)),
+            to: bucket(Math.min(end, after) - 1),
+        });
+    }
+    return placed;
+}

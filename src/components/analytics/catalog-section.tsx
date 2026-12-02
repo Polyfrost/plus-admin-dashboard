@@ -1,15 +1,23 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Eye, Gift, Layers, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import { CalendarHeart, Eye, Gift, Layers, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
 import {
+    correlation,
     formatMinor,
     formatNumber,
     formatRate,
-    type CatalogEntry,
+    type CatalogItem,
     type CatalogResponse,
     type CatalogSort,
 } from "@/lib/analytics";
 import { rangeLabel } from "@/lib/analytics-range";
-import { ChartCard, HBarList, Section, StatTile } from "@/components/viz";
+import {
+    ChartCard,
+    HBarList,
+    PieChart,
+    ScatterChart,
+    Section,
+    StatTile,
+} from "@/components/viz";
 import {
     Select,
     SelectContent,
@@ -19,14 +27,22 @@ import {
 } from "@/components/ui/select";
 import { SectionBody, TileGrid, optional } from "@/components/analytics/shared";
 
-const CATALOG_SORTS: { id: CatalogSort; label: string }[] = [
+const CATALOG_SORTS: { id: CatalogSort; label: string; revenue?: boolean }[] = [
     { id: "views", label: "Views" },
     { id: "acquisitions", label: "Acquisitions" },
     { id: "conversion", label: "Conversion" },
+    { id: "revenue", label: "Revenue", revenue: true },
 ];
 
-const entryName = (entry: CatalogEntry) =>
-    entry.name?.trim() ? entry.name : `Cosmetic #${entry.cosmetic_id}`;
+const itemKey = (item: CatalogItem) =>
+    item.group_id != null ? `g${item.group_id}` : `c${item.cosmetic_id}`;
+
+const itemName = (item: CatalogItem) =>
+    item.name?.trim()
+        ? item.name
+        : item.group_id != null
+          ? `Group #${item.group_id}`
+          : `Cosmetic #${item.cosmetic_id}`;
 
 export function CatalogSection({
     query,
@@ -34,12 +50,14 @@ export function CatalogSection({
     setSort,
     limit,
     setLimit,
+    canSeeRevenue,
 }: {
     query: UseQueryResult<CatalogResponse>;
     sort: CatalogSort;
     setSort: (sort: CatalogSort) => void;
     limit: number;
     setLimit: (limit: number) => void;
+    canSeeRevenue: boolean;
 }) {
     const controls = (
         <div className="flex items-center gap-2">
@@ -47,11 +65,13 @@ export function CatalogSection({
                 value={sort}
                 onValueChange={(value) => setSort(value as CatalogSort)}
             >
-                <SelectTrigger size="sm" aria-label="Sort cosmetics by">
+                <SelectTrigger size="sm" aria-label="Sort items by">
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    {CATALOG_SORTS.map((option) => (
+                    {CATALOG_SORTS.filter(
+                        (option) => !option.revenue || canSeeRevenue,
+                    ).map((option) => (
                         <SelectItem key={option.id} value={option.id}>
                             Sort by {option.label.toLowerCase()}
                         </SelectItem>
@@ -62,7 +82,7 @@ export function CatalogSection({
                 value={String(limit)}
                 onValueChange={(value) => setLimit(Number(value))}
             >
-                <SelectTrigger size="sm" aria-label="How many cosmetics to list">
+                <SelectTrigger size="sm" aria-label="How many items to list">
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -80,48 +100,75 @@ export function CatalogSection({
     return (
         <Section
             id="catalog"
-            title="Cosmetic performance"
-            description="Views are only counted when a cosmetic is opened, so one seen in a list but never opened does not register. Conversion can exceed 100% for cosmetics acquired in a bundle without being opened first. Paid and free are priced from the order line that delivered each cosmetic, so a free item in a paid basket counts as free. Revenue splits a line's total evenly across what it delivered, so a bundle's price is shared between its contents."
+            title="Item performance"
+            description="An item is a variant group or a cosmetic without variants, so a player who gets several variants of one group counts once. Views are counted when a cosmetic is opened and summed over a group's variants. Acquisitions count distinct players per item per day, summed over the days, matching cosmetics acquired in the daily series. Conversion is acquisitions ÷ views and can exceed 100% for items acquired in a bundle without being opened. Paid and free are priced from the order line that delivered the item; revenue splits a line's total evenly over the distinct items it delivered. Refunds and chargebacks are counted on the day they happened. Without View revenue the sales figures are hidden. Owners, equipped and per-variant figures come from the latest weekly snapshot on or before the range's end."
         >
             <SectionBody query={query} what="the catalog">
                 {(data, dimmed) => {
-                    const entries = data.cosmetics;
+                    const items = data.items;
+                    const salesKnown = items.some(
+                        (item) => item.acquisitions_paid != null,
+                    );
 
-                    const metricOf = (entry: CatalogEntry) =>
+                    const metricOf = (item: CatalogItem) =>
                         sort === "views"
-                            ? entry.views
-                            : sort === "acquisitions"
-                              ? entry.acquisitions
-                              : (entry.conversion ?? 0) * 100;
+                            ? item.views
+                            : sort === "conversion"
+                              ? (item.conversion ?? 0) * 100
+                              : sort === "revenue" && salesKnown
+                                ? (item.revenue_minor ?? 0)
+                                : item.acquisitions;
                     const metricLabel =
+                        sort === "revenue" && !salesKnown
+                            ? "acquisitions"
+                            : (CATALOG_SORTS.find((one) => one.id === sort)
+                                  ?.label.toLowerCase() ?? sort);
+                    const formatMetric = (value: number) =>
                         sort === "conversion"
-                            ? "conversion"
-                            : sort === "acquisitions"
-                              ? "acquisitions"
-                              : "views";
+                            ? `${value.toFixed(1)}%`
+                            : metricLabel === "revenue"
+                              ? formatMinor(value)
+                              : formatNumber(value);
 
-                    const totals = entries.reduce(
-                        (sum, entry) => ({
-                            views: sum.views + entry.views,
-                            acquisitions: sum.acquisitions + entry.acquisitions,
-                            paid: sum.paid + entry.acquisitions_paid,
-                            free: sum.free + entry.acquisitions_free,
-                            granted: sum.granted + entry.acquisitions_granted,
-                            revenue: sum.revenue + (entry.revenue_minor ?? 0),
-                            returned:
-                                sum.returned +
-                                (entry.refunded ?? 0) +
-                                (entry.charged_back ?? 0),
-                        }),
+                    const total = (read: (item: CatalogItem) => number) =>
+                        items.reduce((sum, item) => sum + read(item), 0);
+                    const views = total((item) => item.views);
+                    const acquisitions = total((item) => item.acquisitions);
+                    const paid = total((item) => item.acquisitions_paid ?? 0);
+                    const free = total((item) => item.acquisitions_free ?? 0);
+                    const granted = total((item) => item.acquisitions_granted);
+                    const event = total((item) => item.acquisitions_event);
+                    const revenue = total((item) => item.revenue_minor ?? 0);
+                    const returned = total(
+                        (item) => (item.refunded ?? 0) + (item.charged_back ?? 0),
+                    );
+
+                    const sources = [
+                        ...(salesKnown
+                            ? [
+                                  { key: "paid", label: "Paid", value: paid },
+                                  { key: "free", label: "Free checkout", value: free },
+                              ]
+                            : []),
+                        { key: "granted", label: "Admin grant", value: granted },
+                        { key: "event", label: "Event reward", value: event },
                         {
-                            revenue: 0,
-                            returned: 0,
-                            views: 0,
-                            acquisitions: 0,
-                            paid: 0,
-                            free: 0,
-                            granted: 0,
+                            key: "other",
+                            label: salesKnown ? "Other" : "Purchases & other",
+                            value: Math.max(
+                                0,
+                                acquisitions - paid - free - granted - event,
+                            ),
                         },
+                    ];
+
+                    const viewed = items.filter((item) => item.views > 0);
+                    const r = correlation(
+                        viewed.map((item) => item.views),
+                        viewed.map((item) => item.acquisitions),
+                    );
+                    const variants = items.flatMap((item) =>
+                        item.variants.map((variant) => ({ item, variant })),
                     );
 
                     return (
@@ -131,132 +178,192 @@ export function CatalogSection({
                             <TileGrid>
                                 <StatTile
                                     icon={<Layers size={16} />}
-                                    label="Cosmetics listed"
-                                    value={formatNumber(entries.length)}
+                                    label="Items listed"
+                                    value={formatNumber(items.length)}
                                     sub={rangeLabel(data.start, data.end)}
                                 />
                                 <StatTile
                                     icon={<Eye size={16} />}
                                     label="Views"
-                                    value={formatNumber(totals.views)}
-                                    sub="Across the listed cosmetics"
+                                    value={formatNumber(views)}
+                                    sub="Across the listed items"
                                 />
                                 <StatTile
                                     icon={<ShoppingCart size={16} />}
-                                    label="Paid acquisitions"
-                                    value={formatNumber(totals.paid)}
-                                    sub={`of ${formatNumber(totals.acquisitions)} acquisitions`}
+                                    label="Acquisitions"
+                                    value={formatNumber(acquisitions)}
+                                    sub={
+                                        salesKnown
+                                            ? `${formatNumber(paid)} paid, ${formatNumber(free)} free`
+                                            : "Across the listed items"
+                                    }
                                 />
-                                {entries.some((entry) => entry.revenue_minor != null) && (
+                                {salesKnown && (
                                     <StatTile
                                         icon={<Wallet size={16} />}
                                         label="Revenue"
-                                        value={formatMinor(totals.revenue)}
-                                        sub={`${formatNumber(totals.returned)} acquisitions refunded or charged back`}
+                                        value={formatMinor(revenue)}
+                                        sub={`${formatNumber(returned)} order lines refunded or charged back`}
                                     />
                                 )}
                                 <StatTile
                                     icon={<Gift size={16} />}
-                                    label="Free acquisitions"
-                                    value={formatNumber(totals.free)}
-                                    sub="Purchases that came to zero"
+                                    label="Granted"
+                                    value={formatNumber(granted)}
+                                    sub="Handed out by an admin"
                                 />
                                 <StatTile
-                                    icon={<Gift size={16} />}
-                                    label="Granted"
-                                    value={formatNumber(totals.granted)}
-                                    sub="Handed out by an admin"
+                                    icon={<CalendarHeart size={16} />}
+                                    label="Event rewards"
+                                    value={formatNumber(event)}
                                 />
                                 <StatTile
                                     icon={<TrendingUp size={16} />}
                                     label="Blended conversion"
                                     value={
-                                        totals.views > 0
-                                            ? formatRate(
-                                                  totals.acquisitions /
-                                                      totals.views,
-                                              )
+                                        views > 0
+                                            ? formatRate(acquisitions / views)
                                             : "—"
                                     }
                                     sub="Acquisitions ÷ views"
                                 />
                             </TileGrid>
 
-                            <ChartCard
-                                title={`Top 10 by ${metricLabel}`}
-                                actions={controls}
-                                table={{
-                                    columns: [
-                                        "Cosmetic",
-                                        metricLabel.replace(/^./, (first) =>
-                                            first.toUpperCase(),
-                                        ),
-                                    ],
-                                    rows: entries
-                                        .slice(0, 10)
-                                        .map((entry) => [
-                                            entryName(entry),
-                                            sort === "conversion"
-                                                ? `${metricOf(entry).toFixed(1)}%`
-                                                : formatNumber(metricOf(entry)),
+                            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                                <ChartCard
+                                    title={`Top 10 by ${metricLabel}`}
+                                    actions={controls}
+                                    table={{
+                                        columns: [
+                                            "Item",
+                                            metricLabel.replace(/^./, (first) =>
+                                                first.toUpperCase(),
+                                            ),
+                                        ],
+                                        rows: items
+                                            .slice(0, 10)
+                                            .map((item) => [
+                                                itemName(item),
+                                                formatMetric(metricOf(item)),
+                                            ]),
+                                    }}
+                                >
+                                    <HBarList
+                                        items={items.slice(0, 10).map((item) => ({
+                                            key: itemKey(item),
+                                            label: itemName(item),
+                                            value: metricOf(item),
+                                        }))}
+                                        formatValue={formatMetric}
+                                        empty="No items matched this range."
+                                    />
+                                </ChartCard>
+
+                                <ChartCard
+                                    title="How the listed items were acquired"
+                                    subtitle="Other is what the listed bands do not cover, such as in-game grants"
+                                    table={{
+                                        columns: ["Source", "Acquisitions"],
+                                        rows: sources.map((source) => [
+                                            source.label,
+                                            formatNumber(source.value),
                                         ]),
-                                }}
+                                    }}
+                                >
+                                    <PieChart items={sources} />
+                                </ChartCard>
+                            </div>
+
+                            <ChartCard
+                                title="Views vs acquisitions"
+                                subtitle={`One dot per listed item that was viewed${r === null ? "" : ` · Pearson r = ${r.toFixed(2)}`}`}
                             >
-                                <HBarList
-                                    items={entries.slice(0, 10).map((entry) => ({
-                                        key: String(entry.cosmetic_id),
-                                        label: entryName(entry),
-                                        value: metricOf(entry),
+                                <ScatterChart
+                                    points={viewed.map((item) => ({
+                                        key: itemKey(item),
+                                        label: itemName(item),
+                                        x: item.views,
+                                        y: item.acquisitions,
                                     }))}
-                                    formatValue={(value) =>
-                                        sort === "conversion"
-                                            ? `${value.toFixed(1)}%`
-                                            : formatNumber(value)
-                                    }
-                                    empty="No cosmetics matched this range."
+                                    xLabel="Views"
+                                    yLabel="Acquisitions"
                                 />
                             </ChartCard>
 
                             <ChartCard
-                                title="Every listed cosmetic"
+                                title="Every listed item"
                                 tableMaxHeight="32rem"
                                 table={{
                                     columns: [
-                                        "Cosmetic",
-                                        "ID",
+                                        "Item",
+                                        "Type",
+                                        "Variants",
                                         "Views",
                                         "Acquisitions",
                                         "Paid",
                                         "Free",
                                         "Granted",
+                                        "Event",
                                         "Revenue",
                                         "Refunded",
+                                        "Refunded amount",
                                         "Charged back",
+                                        "Charged back amount",
                                         "Conversion",
                                         "Owners",
                                         "Equipped",
                                         "Shelf rate",
                                     ],
-                                    rows: entries.map((entry) => [
-                                        entryName(entry),
-                                        formatNumber(entry.cosmetic_id),
-                                        formatNumber(entry.views),
-                                        formatNumber(entry.acquisitions),
-                                        formatNumber(entry.acquisitions_paid),
-                                        formatNumber(entry.acquisitions_free),
-                                        formatNumber(
-                                            entry.acquisitions_granted,
-                                        ),
-                                        optional(entry.revenue_minor, formatMinor),
-                                        optional(entry.refunded),
-                                        optional(entry.charged_back),
-                                        optional(entry.conversion, formatRate),
-                                        optional(entry.owners),
-                                        optional(entry.equipped),
-                                        optional(entry.shelf_rate, formatRate),
+                                    rows: items.map((item) => [
+                                        itemName(item),
+                                        item.type,
+                                        item.variants.length > 0
+                                            ? formatNumber(item.variants.length)
+                                            : "—",
+                                        formatNumber(item.views),
+                                        formatNumber(item.acquisitions),
+                                        optional(item.acquisitions_paid),
+                                        optional(item.acquisitions_free),
+                                        formatNumber(item.acquisitions_granted),
+                                        formatNumber(item.acquisitions_event),
+                                        optional(item.revenue_minor, formatMinor),
+                                        optional(item.refunded),
+                                        optional(item.refunded_minor, formatMinor),
+                                        optional(item.charged_back),
+                                        optional(item.charged_back_minor, formatMinor),
+                                        optional(item.conversion, formatRate),
+                                        optional(item.owners),
+                                        optional(item.equipped),
+                                        optional(item.shelf_rate, formatRate),
                                     ]),
                                 }}
                             />
+
+                            {variants.length > 0 && (
+                                <ChartCard
+                                    title="Variants of the listed groups"
+                                    subtitle="Views per variant; owners and equipped from the weekly snapshot"
+                                    tableMaxHeight="32rem"
+                                    table={{
+                                        columns: [
+                                            "Item",
+                                            "Variant",
+                                            "Cosmetic ID",
+                                            "Views",
+                                            "Owners",
+                                            "Equipped",
+                                        ],
+                                        rows: variants.map(({ item, variant }) => [
+                                            itemName(item),
+                                            variant.variant_name?.trim() || "—",
+                                            formatNumber(variant.cosmetic_id),
+                                            formatNumber(variant.views),
+                                            optional(variant.owners),
+                                            optional(variant.equipped),
+                                        ]),
+                                    }}
+                                />
+                            )}
                         </div>
                     );
                 }}

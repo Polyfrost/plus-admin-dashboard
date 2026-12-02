@@ -22,6 +22,7 @@ import {
     mergePublicVariants,
     parseErrorBody,
     parseUploadOutcome,
+    reorderVariants,
     sharedAssetVariants,
     skipsPlayer,
     slotOptions,
@@ -261,6 +262,21 @@ describe("multipart bodies", () => {
             cosmetic_id: 6,
             variant_key: "x",
         });
+    });
+
+    test("reordering renumbers only the variants that moved", () => {
+        const variants = [cosmetic({ id: 1, variant_order: 0 }), cosmetic({ id: 2, variant_order: 1 }), cosmetic({ id: 3, variant_order: 2 })];
+        expect(reorderVariants(variants, 2, 1)).toEqual([
+            { cosmetic_id: 3, variant_order: 1 },
+            { cosmetic_id: 2, variant_order: 2 },
+        ]);
+        expect(reorderVariants(variants, 0, 0)).toEqual([]);
+        // Ties and gaps from older uploads settle into 0..n-1.
+        const tied = [cosmetic({ id: 1, variant_order: 5 }), cosmetic({ id: 2, variant_order: 5 })];
+        expect(reorderVariants(tied, 1, 0)).toEqual([
+            { cosmetic_id: 2, variant_order: 0 },
+            { cosmetic_id: 1, variant_order: 1 },
+        ]);
     });
 });
 

@@ -14,7 +14,7 @@ export const PERMISSIONS = [
     { key: "VIEW_ORDERS", label: "View orders", description: "The order list, with buyers and amounts." },
     { key: "MANAGE_DISCOUNTS", label: "Manage discounts", description: "Sales and coupons." },
     { key: "MANAGE_REFERRALS", label: "Manage referrals", description: "Creator codes." },
-    { key: "MANAGE_EVENTS", label: "Manage events", description: "Daily reward events and their claims." },
+    { key: "MANAGE_EVENTS", label: "Manage events", description: "Daily reward events, gift codes and who claimed them." },
     { key: "ACT_AS_DELEGATE", label: "Act as delegate", description: "Read and answer the chats of players who delegated them to you." },
     { key: "EQUIP_ANY_COSMETIC", label: "Equip any cosmetic", description: "Wear every cosmetic without owning it, unreleased ones included. Not implied by Administrator." },
 ] as const;
@@ -84,6 +84,7 @@ export const NAV = [
                 perm: Perm.MANAGE_COSMETICS | Perm.GRANT_COSMETICS | Perm.VIEW_PLAYERS,
             },
             { to: "/events", label: "Events", icon: "calendar", perm: Perm.MANAGE_EVENTS },
+            { to: "/gift-codes", label: "Gift codes", icon: "gift", perm: Perm.MANAGE_EVENTS },
             { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
             { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
         ],

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { apiFetch, useSession, type Session } from "@/lib/session";
 import {
     ApiError,
@@ -44,10 +44,23 @@ export async function adminRequest(
     return text ? JSON.parse(text) : null;
 }
 
+/** Where an order or a grant came from. */
+export const PROVIDERS = [
+    { value: "paynow", label: "PayNow" },
+    { value: "polyfrost", label: "Free (no checkout)" },
+    { value: "admin_grant", label: "Admin grant" },
+    { value: "event", label: "Event claim" },
+    { value: "gift_code", label: "Gift code" },
+    { value: "stripe", label: "Stripe" },
+    { value: "ingame", label: "In game" },
+] as const;
+
+export const providerLabel = (provider: string) => PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
+
 /** Every store query shares this prefix, so one write refreshes them all. */
 const STORE_KEY = "store";
 
-export function useAdminQuery<T>(path: string, enabled = true) {
+export function useAdminQuery<T>(path: string, enabled = true, keepPrevious = false) {
     const session = useSession();
     return useQuery<T>({
         queryKey: [STORE_KEY, session.env, path],
@@ -55,6 +68,7 @@ export function useAdminQuery<T>(path: string, enabled = true) {
         // The app disables queries by default so the expensive analytics ones
         // wait for a Load press. These are small and load on open.
         enabled,
+        placeholderData: keepPrevious ? keepPreviousData : undefined,
     });
 }
 
@@ -65,28 +79,59 @@ export interface Paged<T> {
     total_pages: number;
 }
 
-/** A paged list plus the page it is on; feed `page`/`setPage` to `<Pager>`. */
+/**
+ * A paged list plus the page it is on; feed `page`/`setPage` to `<Pager>`.
+ * A new `path` (other filters) starts again on page 1.
+ */
 export function usePagedQuery<T>(path: string, size = 50) {
-    const [page, setPage] = useState(1);
+    const [at, setAt] = useState({ path, page: 1 });
+    const page = at.path === path ? at.page : 1;
     const separator = path.includes("?") ? "&" : "?";
-    const query = useAdminQuery<Paged<T>>(`${path}${separator}page=${page}&nb=${size}`);
-    return { ...query, page, setPage };
+    const query = useAdminQuery<Paged<T>>(`${path}${separator}page=${page}&nb=${size}`, true, true);
+    return { ...query, page, setPage: (next: number) => setAt({ path, page: next }) };
 }
 
-/**
- * Runs a write and refreshes every store query: a price change shows in the
- * catalogue, a discount in the product list, a grant in orders. Refreshes on
- * failure too: the backend saves before pushing to PayNow, so a failed request
- * may still have changed the store.
- */
+/** The admin discount list's filters, as kept in the store URL. */
+export interface DiscountFilters {
+    q?: string;
+    status?: string;
+    source?: string;
+    /** A product key: `c12`, `g3` or `b5`. */
+    target?: string;
+    tag?: string;
+    collection?: string;
+    sort?: string;
+}
+
+const TARGET_PARAMS: Record<string, string> = { c: "cosmetic_id", g: "cosmetic_group_id", b: "bundle_id" };
+
+export function discountsPath(kind: "sale" | "coupon", filters: DiscountFilters): string {
+    const params = new URLSearchParams({ kind });
+    if (filters.q?.trim()) params.set("search", filters.q.trim());
+    if (filters.status) params.set("status", filters.status);
+    if (filters.source) params.set("source", filters.source);
+    const target = filters.target && TARGET_PARAMS[filters.target[0]];
+    if (target) params.set(target, filters.target!.slice(1));
+    if (filters.tag) params.set("tag_id", filters.tag);
+    if (filters.collection) params.set("collection_id", filters.collection);
+    if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+    return `/v1/admin/discounts?${params}`;
+}
+
 interface AdminCall {
     method: string;
     path: string;
     body?: unknown;
 }
 
+/**
+ * Runs a write and refreshes `invalidate`, every store query by default.
+ * Refreshes on failure too: the backend saves before pushing to PayNow, so a
+ * failed request may still have changed the store.
+ */
 export function useAdminMutation<TVariables>(
     build: (variables: TVariables) => AdminCall | Promise<AdminCall>,
+    invalidate: QueryKey = [STORE_KEY],
 ) {
     const session = useSession();
     const queryClient = useQueryClient();
@@ -97,7 +142,7 @@ export function useAdminMutation<TVariables>(
             return adminRequest(session, method, path, body);
         },
         onSettled: () =>
-            queryClient.invalidateQueries({ queryKey: [STORE_KEY] }),
+            queryClient.invalidateQueries({ queryKey: invalidate }),
     });
 }
 
@@ -150,6 +195,8 @@ export interface CatalogBundle {
     base_price: number | null;
     cover_url: string | null;
     cosmetic_ids: number[];
+    /** Set on subscription plans. */
+    subscription_months?: number | null;
     created_at: string;
 }
 
@@ -403,4 +450,79 @@ export function formatMinor(
     } catch {
         return `${(minor / 100).toFixed(2)} ${code}`;
     }
+}
+
+/** The backend's `SubscriptionView`, as PayNow last reported it. */
+export interface Subscription {
+    id: number;
+    provider_subscription_id: string;
+    /** The plan; null once the bundle is deleted. */
+    bundle_id: number | null;
+    bundle_name: string | null;
+    product_id: string;
+    /** PayNow's status, verbatim: `created`, `active` or `canceled`. */
+    status: string;
+    billing_cycle_sequence: number;
+    current_period_start: string | null;
+    current_period_end: string | null;
+    renews: boolean;
+    renews_at: string | null;
+    /** When the paid period ends, once it won't renew. */
+    ends_at: string | null;
+    cancel_at_period_end: boolean;
+    canceled_at: string | null;
+    cancel_reason: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AdminSubscription extends Subscription {
+    player: { uuid: string; username: string | null } | null;
+}
+
+export interface SubscriptionsResponse {
+    subscriptions: AdminSubscription[];
+    total_items: number;
+    total_pages: number;
+}
+
+export const SUBSCRIPTION_STATUSES = [
+    { value: "active", label: "Active" },
+    { value: "created", label: "Created" },
+    { value: "canceled", label: "Canceled" },
+] as const;
+
+export function subscriptionState(sub: Pick<Subscription, "status" | "renews" | "cancel_at_period_end">): {
+    label: string;
+    tone: "gray" | "green" | "amber" | "red";
+} {
+    if (sub.status === "canceled") return { label: "Canceled", tone: "red" };
+    if (sub.status === "active") {
+        return sub.renews && !sub.cancel_at_period_end
+            ? { label: "Active", tone: "green" }
+            : { label: "Ending", tone: "amber" };
+    }
+    if (sub.status === "created") return { label: "Created", tone: "gray" };
+    return { label: sub.status, tone: "gray" };
+}
+
+export function subscriptionsPath(
+    filters: { player?: string; status?: string; plan?: string },
+    page: number,
+    size: number,
+): string {
+    const params = new URLSearchParams({ page: String(page), nb: String(size) });
+    if (filters.player?.trim()) params.set("player", filters.player.trim());
+    if (filters.status) params.set("status", filters.status);
+    if (filters.plan) params.set("bundle_id", filters.plan);
+    return `/v1/admin/subscriptions?${params}`;
+}
+
+export function planInterval(months: number): string {
+    return months === 1 ? "Every month" : `Every ${months} months`;
+}
+
+/** Subscription plan bundle ids to their interval in months. */
+export function bundlePlans(bundles: CatalogBundle[]): Map<number, number> {
+    return new Map(bundles.flatMap((bundle) => (bundle.subscription_months ? [[bundle.id, bundle.subscription_months]] : [])));
 }

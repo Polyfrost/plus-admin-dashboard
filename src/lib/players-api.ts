@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiFetch, useSession } from "@/lib/session";
-import type { Catalog, CatalogCosmetic } from "@/lib/store-api";
+import { adminRequest, type Catalog, type CatalogCosmetic } from "@/lib/store-api";
 import type { BonusRef, Send } from "@/lib/sets-api";
 
 export const PLAYER_SLOTS = [
@@ -101,6 +101,9 @@ export function describeFailure(
 ): string {
     const detail = text.trim();
     if (status === 401) return "Your session has expired. Sign in again.";
+    if (status === 403 && request === "lookup") {
+        return "Searching by username needs the Manage cosmetics permission. Enter their UUID instead.";
+    }
     if (status === 403) return "You need the Manage cosmetics permission to view players.";
     if (status >= 500) {
         return detail
@@ -335,4 +338,340 @@ export function bonusName(
         discoveries.find((discovery) => discovery.set_id === id)?.name ??
         `Set #${id}`
     );
+}
+
+/* ------------------------------------------------- admin player profile */
+
+export interface PlayerRef {
+    uuid: string;
+    username: string | null;
+}
+
+export interface PlayerRole {
+    id: number;
+    name: string;
+    color: number | null;
+    position: number;
+    permissions: string;
+}
+
+export interface LinkedAccount {
+    provider: string;
+    provider_user_id: string;
+    username: string | null;
+    linked_at: string;
+}
+
+export interface Spend {
+    currency: string;
+    amount_minor: number;
+}
+
+export interface PlayerSummary {
+    uuid: string;
+    username: string | null;
+    created_at: string;
+    first_login_at: string | null;
+    blacklisted: boolean;
+    status_override: string | null;
+    refund_count: number;
+    chargeback_count: number;
+    invite_code: string | null;
+    roles: PlayerRole[];
+    online: boolean;
+    last_login_day: string | null;
+    last_login_at: string | null;
+    last_seen_at: string | null;
+    geo: { country: string; first_seen_at: string; last_seen_at: string } | null;
+    client: {
+        client_version: string | null;
+        minecraft_version: string | null;
+        loader: string | null;
+        os: string | null;
+        os_version: string | null;
+        java_version: string | null;
+        first_seen_at: string;
+        last_seen_at: string;
+    } | null;
+    linked_accounts: LinkedAccount[];
+    counts: {
+        owned_cosmetics: number;
+        friends: number;
+        blocks: number;
+        blocked_by: number;
+        orders: number;
+        event_claims: number;
+    };
+    playtime_seconds: number;
+    session_count: number;
+    /** Null without VIEW_REVENUE. */
+    lifetime_spend: Spend[] | null;
+}
+
+export interface OwnedVariant {
+    cosmetic_id: number;
+    name: string | null;
+    variant_name: string | null;
+    type: string;
+    acquired_via: string;
+    acquired_at: string;
+    expires_at: string | null;
+    transaction_id: number | null;
+    transaction_line_id: number | null;
+}
+
+export type OwnedItem =
+    | { kind: "group"; group_id: number; name: string; type: string; variants: OwnedVariant[] }
+    | ({ kind: "cosmetic" } & OwnedVariant);
+
+export interface Outfit {
+    id: number;
+    name: string;
+    favorite: boolean;
+    active: boolean;
+    blank: boolean;
+    cosmetics: Record<string, number>;
+    updated_at: string;
+}
+
+export interface PlayerInventory {
+    items: OwnedItem[];
+    equipped: Record<string, number>;
+    outfits: Outfit[];
+}
+
+export interface AppliedCoupon {
+    coupon_id: string;
+    usage_amount: number;
+}
+
+export interface OrderLine {
+    id: number;
+    product_id: string;
+    product_name: string | null;
+    bundle_id: number | null;
+    cosmetic_group_id: number | null;
+    cosmetic_id: number | null;
+    recipient: PlayerRef | null;
+    quantity: number;
+    price_minor: number;
+    discount_minor: number;
+    subtotal_minor: number;
+    tax_minor: number;
+    total_minor: number;
+    currency: string;
+    status: string;
+    sale_id: string | null;
+}
+
+export interface PlayerOrder {
+    id: number;
+    recipient: PlayerRef | null;
+    /** Who paid, when someone gifted it. */
+    buyer: PlayerRef | null;
+    provider: string;
+    provider_transaction_id: string | null;
+    status: string;
+    amount_minor: number | null;
+    currency: string | null;
+    discount_minor: number | null;
+    subtotal_minor: number | null;
+    tax_minor: number | null;
+    tax_inclusive: boolean | null;
+    applied_coupons: unknown;
+    billing_email: string | null;
+    billing_name: string | null;
+    billing_country: string | null;
+    referral_code: string | null;
+    ordered_at: string | null;
+    completed_at: string | null;
+    created_at: string;
+    refunded_minor: number;
+    refunded_at: string | null;
+    charged_back_at: string | null;
+    lines: OrderLine[];
+}
+
+export interface Redemption {
+    id: number;
+    discount_id: number;
+    discount_name: string | null;
+    code: string | null;
+    transaction_id: number | null;
+    redeemed_at: string;
+}
+
+export interface PlayerOrders {
+    orders: { items: PlayerOrder[]; cursor?: string | null };
+    discount_redemptions: Redemption[];
+}
+
+export interface PlayerSocial {
+    friends: { player: PlayerRef; kind: string; since: string }[];
+    incoming_requests: FriendRequest[];
+    outgoing_requests: FriendRequest[];
+    blocking: Block[];
+    blocked_by: Block[];
+    groups: { group_id: number; kind: string; name: string | null; role: string; joined_at: string }[];
+    party: { id: string; leader: PlayerRef | null; members: PlayerRef[]; joined_at: string } | null;
+    referred_by: Referral | null;
+    referred: Referral[];
+    creator_codes: { transaction_id: number; referral_code: string; created_at: string }[];
+}
+
+export interface FriendRequest {
+    id: number;
+    player: PlayerRef;
+    status: string;
+    created_at: string;
+}
+
+export interface Block {
+    player: PlayerRef;
+    created_at: string;
+}
+
+export interface Referral {
+    player: PlayerRef;
+    created_at: string;
+}
+
+export type ClaimGranted =
+    | { type: "cosmetic"; cosmetic_ids: number[]; emote_ids: number[] }
+    | { type: "coupon"; code: string; discount_id: number; expires_at: string | null }
+    | { type: "external"; name: string; message: string; preview_url: string | null };
+
+export interface PerfRun {
+    id: number;
+    reported_at: string;
+    client_version: string;
+    minecraft_version: string;
+    loader: string;
+    os: string;
+    cpu: string | null;
+    gpu: string | null;
+    shaders: boolean | null;
+    mod_count: number;
+    avg_fps: number;
+    median_fps: number;
+    low1_fps: number;
+}
+
+export interface PlayerActivity {
+    start: string;
+    end: string;
+    daily: { day: string; logged_in: boolean; playtime_seconds: number; sessions: number }[];
+    clients: {
+        day: string;
+        client_version: string | null;
+        minecraft_version: string | null;
+        loader: string | null;
+        os: string | null;
+        country: string | null;
+    }[];
+    sessions: {
+        id: number;
+        started_at: string;
+        last_heartbeat_at: string;
+        ended_at: string | null;
+        end_reason: string | null;
+        duration_seconds: number;
+    }[];
+    perf: { total_reports: number; latest: PerfRun[] };
+    event_claims: { event_id: number; event_name: string | null; slot: string; granted: ClaimGranted; claimed_at: string }[];
+    ownership_events: {
+        id: number;
+        cosmetic_id: number;
+        kind: "granted" | "revoked" | "expired" | string;
+        provider: string;
+        transaction_id: number | null;
+        transaction_line_id: number | null;
+        occurred_at: string;
+        expires_at: string | null;
+    }[];
+}
+
+export function adminPlayerPath(uuid: string, part = ""): string {
+    return `/v1/admin/players/${encodeURIComponent(uuid)}${part && `/${part}`}`;
+}
+
+/** Every query for one player shares this prefix, so one refresh reloads the profile. */
+export const playerKey = (env: string, uuid: string) => ["players", env, uuid];
+
+export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "social" | "subscriptions") {
+    const session = useSession();
+    return useQuery({
+        queryKey: [...playerKey(session.env, uuid), part || "summary"],
+        queryFn: () => adminRequest(session, "GET", adminPlayerPath(uuid, part)) as Promise<T>,
+        enabled: true,
+        retry: false,
+    });
+}
+
+export function usePlayerActivity(uuid: string, start: string, end: string) {
+    const session = useSession();
+    return useQuery({
+        queryKey: [...playerKey(session.env, uuid), "activity", start, end],
+        queryFn: () =>
+            adminRequest(session, "GET", `${adminPlayerPath(uuid, "activity")}?start=${start}&end=${end}`) as Promise<PlayerActivity>,
+        enabled: true,
+        retry: false,
+    });
+}
+
+export function usePlayerOrders(uuid: string) {
+    const session = useSession();
+    return useInfiniteQuery({
+        queryKey: [...playerKey(session.env, uuid), "orders"],
+        queryFn: ({ pageParam }) =>
+            adminRequest(
+                session,
+                "GET",
+                `${adminPlayerPath(uuid, "orders")}${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`,
+            ) as Promise<PlayerOrders>,
+        initialPageParam: "",
+        getNextPageParam: (last) => last.orders.cursor || undefined,
+        enabled: true,
+        retry: false,
+    });
+}
+
+type OrderTone = "gray" | "green" | "amber" | "red";
+
+/** Chargebacks and refunds win over the stored status, which can lag them. */
+export function orderState(order: Pick<PlayerOrder, "status" | "refunded_minor" | "charged_back_at">): { label: string; tone: OrderTone } {
+    if (order.charged_back_at || order.status === "chargeback") return { label: "Charged back", tone: "red" };
+    if (order.status === "refunded") return { label: "Refunded", tone: "red" };
+    if (order.refunded_minor > 0 || order.status === "partially_refunded") return { label: "Part refunded", tone: "amber" };
+    if (order.status === "completed") return { label: "Completed", tone: "green" };
+    if (order.status === "failed") return { label: "Failed", tone: "red" };
+    return { label: "Pending", tone: "gray" };
+}
+
+/** `applied_coupons` is stored as PayNow sent it; anything unreadable is dropped. */
+export function appliedCoupons(value: unknown): AppliedCoupon[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((entry) =>
+        isObject(entry) && typeof entry.coupon_id === "string"
+            ? [{ coupon_id: entry.coupon_id, usage_amount: numberOr(entry.usage_amount, 0) }]
+            : [],
+    );
+}
+
+export function playerLabel(player: PlayerRef | null | undefined): string {
+    if (!player) return "Unknown player";
+    return player.username ?? player.uuid;
+}
+
+export const ownedVariantName = (variant: OwnedVariant) =>
+    variant.variant_name ?? variant.name ?? `Cosmetic #${variant.cosmetic_id}`;
+
+/** Cosmetic id to display name, a group's variants prefixed with the group. */
+export function ownedNames(items: OwnedItem[]): Map<number, string> {
+    const names = new Map<number, string>();
+    for (const item of items) {
+        if (item.kind === "cosmetic") names.set(item.cosmetic_id, ownedVariantName(item));
+        else for (const variant of item.variants) names.set(variant.cosmetic_id, `${item.name} · ${ownedVariantName(variant)}`);
+    }
+    return names;
 }

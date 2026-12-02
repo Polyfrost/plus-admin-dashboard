@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
     cosmeticUnits,
+    discountsPath,
     formatMinor,
     useAdminMutation,
     usePagedQuery,
@@ -13,11 +14,13 @@ import {
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
     Badge,
     CheckList,
+    CodeInput,
     ErrorBanner,
     Field,
     Pager,
@@ -25,7 +28,6 @@ import {
     Table,
     Toggle,
     fromLocalInput,
-    inputClass,
     optionalNumber,
     toLocalInput,
     type CheckItem,
@@ -40,6 +42,7 @@ import {
     SearchBox,
     Toolbar,
     errorMessage,
+    formatDate,
     useStoreSearch,
 } from "./kit";
 
@@ -152,32 +155,63 @@ export function useTargetItems() {
     };
 }
 
-type Phase = "active" | "scheduled" | "ended" | "disabled";
+/** Mirrors the backend's `DiscountStatus`. */
+type Phase = "active" | "scheduled" | "expired" | "exhausted" | "disabled";
 
 const PHASES: { value: Phase; label: string }[] = [
     { value: "active", label: "Running" },
     { value: "scheduled", label: "Scheduled" },
-    { value: "ended", label: "Ended" },
+    { value: "expired", label: "Expired" },
+    { value: "exhausted", label: "Used up" },
     { value: "disabled", label: "Disabled" },
 ];
 
 function phaseOf(discount: Discount, now = Date.now()): Phase {
     if (!discount.enabled) return "disabled";
     if (discount.starts_at && new Date(discount.starts_at).getTime() > now) return "scheduled";
-    if (discount.ends_at && new Date(discount.ends_at).getTime() < now) return "ended";
-    if (discount.max_redemptions != null && discount.redemptions >= discount.max_redemptions) return "ended";
+    if (discount.ends_at && new Date(discount.ends_at).getTime() <= now) return "expired";
+    if (discount.max_redemptions != null && discount.redemptions >= discount.max_redemptions) return "exhausted";
     return "active";
 }
 
-const PHASE_TONE = { active: "green", scheduled: "blue", ended: "gray", disabled: "amber" } as const;
+const PHASE_TONE = { active: "green", scheduled: "blue", expired: "gray", exhausted: "gray", disabled: "amber" } as const;
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const SOURCES = [
+    { value: "manual", label: "Made here" },
+    { value: "event", label: "Event and gift code rewards" },
+    { value: "referral", label: "Creator codes" },
+] as const;
+
+const SORTS = [
+    { value: "newest", label: "Newest first" },
+    { value: "oldest", label: "Oldest first" },
+    { value: "most_redeemed", label: "Most used" },
+    { value: "ending_soonest", label: "Ending soonest" },
+] as const;
+
+const FILTER_KEYS = ["q", "status", "source", "target", "tag", "collection"] as const;
+
+function useDebounced<T>(value: T, ms: number): T {
+    const [settled, setSettled] = useState(value);
+    useEffect(() => {
+        const timer = setTimeout(() => setSettled(value), ms);
+        return () => clearTimeout(timer);
+    }, [value, ms]);
+    return settled;
+}
 
 export function DiscountsPanel({ kind }: { kind: Kind }) {
-    // ponytail: the backend has no search, so filters apply to the loaded page of 100.
-    const list = usePagedQuery<Discount>(`/v1/admin/discounts?kind=${kind}`, 100);
-    const items = useTargetItems();
     const [search, set] = useStoreSearch();
+    const q = useDebounced(search.q ?? "", 300);
+    const phase = PHASES.find((p) => p.value === search.status)?.value;
+    const source = kind === "coupon" ? SOURCES.find((s) => s.value === search.source)?.value : undefined;
+    const sort = SORTS.find((s) => s.value === search.sort)?.value ?? "newest";
+    const list = usePagedQuery<Discount>(
+        discountsPath(kind, { ...search, q, status: phase, source, sort }),
+        50,
+    );
+    const items = useTargetItems();
+    const productItems = useCosmeticItems("key", { bundles: true });
     // A discount to edit, or `null` for a new one.
     const [editing, setEditing] = useState<Discount | null | undefined>();
     const noun = kind === "sale" ? "sales" : "coupons";
@@ -192,13 +226,8 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
         path: `/v1/admin/discounts/${id}`,
     }));
 
-    const q = (search.q ?? "").trim().toLowerCase();
-    const phase = PHASES.find((p) => p.value === search.status)?.value;
-    const shown = (list.data?.items ?? []).filter(
-        (discount) =>
-            (!phase || phaseOf(discount) === phase) &&
-            (!q || `${discount.name} ${discount.code ?? ""} ${discount.description ?? ""}`.toLowerCase().includes(q)),
-    );
+    const shown = list.data?.items ?? [];
+    const filtered = FILTER_KEYS.some((key) => search[key]);
 
     return (
         <div className="flex flex-col gap-4">
@@ -209,10 +238,47 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
                     placeholder={kind === "sale" ? "Search sales" : "Search coupons or codes"}
                 />
                 <FilterSelect label="Status" value={phase} onChange={(next) => set({ status: next })} options={PHASES} all="Any status" />
+                {kind === "coupon" && (
+                    <FilterSelect label="Source" value={source} onChange={(next) => set({ source: next })} options={SOURCES} all="Any source" />
+                )}
+                <FilterSelect
+                    label="Sort"
+                    value={sort}
+                    onChange={(next) => set({ sort: next === "newest" ? undefined : next })}
+                    options={SORTS}
+                />
                 <Button className="ml-auto" onClick={() => setEditing(null)}>
                     <Plus />
                     {kind === "sale" ? "New sale" : "New coupon"}
                 </Button>
+            </Toolbar>
+            <Toolbar>
+                <span className="text-sm text-muted-foreground">Applies to</span>
+                <div className="min-w-64 flex-1 sm:max-w-sm">
+                    <CosmeticPicker
+                        items={productItems.items}
+                        value={search.target ? [search.target] : []}
+                        onChange={(keys) => set({ target: keys[0] })}
+                        multiple={false}
+                        title="Discounts on this product"
+                        description="Shows discounts that list it, plus those on the whole store. Tags and collections it is in are not followed."
+                        placeholder="Any product"
+                    />
+                </div>
+                <FilterSelect
+                    label="Tag"
+                    value={search.tag}
+                    onChange={(next) => set({ tag: next })}
+                    options={items.tags.map((tag) => ({ value: String(tag.id), label: tag.label }))}
+                    all="Any tag"
+                />
+                <FilterSelect
+                    label="Collection"
+                    value={search.collection}
+                    onChange={(next) => set({ collection: next })}
+                    options={items.collections.map((c) => ({ value: String(c.id), label: c.label }))}
+                    all="Any collection"
+                />
             </Toolbar>
             <p className="text-sm text-muted-foreground">
                 {kind === "sale"
@@ -226,9 +292,9 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
                 <ListSkeleton />
             ) : !shown.length ? (
                 <EmptyList
-                    filtered={Boolean(q || phase)}
+                    filtered={filtered}
                     noun={noun}
-                    onReset={() => set({ q: undefined, status: undefined })}
+                    onReset={() => set(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])))}
                     action={
                         <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
                             <Plus />
@@ -489,26 +555,26 @@ function DiscountForm({
                 </Field>
                 {kind === "coupon" && (
                     <Field label="Code" help="Matched case-insensitively">
-                        <Input
+                        <CodeInput
                             value={code}
-                            onChange={(event) => setCode(event.target.value.toUpperCase())}
+                            onChange={setCode}
                             required
                             placeholder="SUMMER25"
-                            className="font-mono"
                         />
                     </Field>
                 )}
             </div>
             <div className="flex flex-wrap gap-3">
                 <Field label="Type" className="max-w-48">
-                    <select
-                        value={fixed ? "fixed" : "percent"}
-                        onChange={(event) => setFixed(event.target.value === "fixed")}
-                        className={inputClass}
-                    >
-                        <option value="percent">Percent off</option>
-                        <option value="fixed">Fixed amount off</option>
-                    </select>
+                    <Select value={fixed ? "fixed" : "percent"} onValueChange={(next) => setFixed(next === "fixed")}>
+                        <SelectTrigger className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="percent">Percent off</SelectItem>
+                            <SelectItem value="fixed">Fixed amount off</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </Field>
                 {fixed ? (
                     <>

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Ban, Check, MessagesSquare, Search, UserMinus, UserPlus, UserSearch, X } from "lucide-react";
 import { adminRequest } from "@/lib/store-api";
 import type { Session } from "@/lib/session";
-import { Badge, ErrorBanner } from "@/components/store/shared";
+import { Badge, ErrorBanner, IconAction } from "@/components/store/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
     Confirm,
-    IconAction,
     MoreButton,
     toUuid,
     useChatMutation,

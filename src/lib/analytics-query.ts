@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { analyticsGet, type QueryParams } from "@/lib/analytics";
 
-interface QueryOptions {
+export interface QueryOptions {
     env: string;
     enabled: boolean;
     /** Bumped by the Load button so a refetch happens even on an identical range. */
@@ -10,10 +10,13 @@ interface QueryOptions {
     refetchInterval?: number;
 }
 
+const queryKey = (path: string, env: string, params: QueryParams, nonce: number) =>
+    ["analytics", path, env, params, nonce] as const;
+
 export function useAnalyticsQuery<T>(path: string, options: QueryOptions) {
     const params = options.params ?? {};
     return useQuery<T>({
-        queryKey: ["analytics", path, options.env, params, options.nonce],
+        queryKey: queryKey(path, options.env, params, options.nonce),
         queryFn: () =>
             analyticsGet<T>(options.env, path, params),
         enabled: options.enabled,
@@ -22,3 +25,4 @@ export function useAnalyticsQuery<T>(path: string, options: QueryOptions) {
         placeholderData: keepPreviousData,
     });
 }
+

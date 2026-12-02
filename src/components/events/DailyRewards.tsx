@@ -1,8 +1,10 @@
-import { ChevronDown, Copy, Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { ArrowDownUp, ChevronDown, Copy, Plus, Trash2, X } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { formatMinor } from "@/lib/store-api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CheckList, Field, Toggle, inputClass } from "@/components/store/shared";
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
@@ -53,7 +55,7 @@ const nextDay = (day: string) => {
     return date.toISOString().slice(0, 10);
 };
 
-function newReward(type: Reward["type"]): Reward {
+export function newReward(type: Reward["type"]): Reward {
     if (type === "cosmetic") return { type, cosmetic_id: 0 };
     if (type === "external") return { type, name: "", message: "", preview_url: null };
     return {
@@ -113,6 +115,20 @@ export const dailyRewards: KindDef<DailyRewardsConfig> = {
 
 /* ---------- Editor ---------- */
 
+/** Matches `inputClass` height next to native inputs. */
+const selectClass = "w-full data-[size=default]:h-9";
+
+type DayOrder = "asc" | "desc";
+const DAY_ORDER_KEY = "events.dayOrder";
+
+function readDayOrder(): DayOrder {
+    try {
+        return localStorage.getItem(DAY_ORDER_KEY) === "desc" ? "desc" : "asc";
+    } catch {
+        return "asc";
+    }
+}
+
 function DailyRewardsEditor({
     config,
     onChange,
@@ -124,6 +140,20 @@ function DailyRewardsEditor({
     const setDays = (rewards: DayReward[]) => onChange({ ...config, rewards });
     const cosmetics = useCosmeticItems("first");
     const name = (id: number) => cosmetics.items.find((item) => item.id === id)?.name ?? `#${id}`;
+    // Only the display is sorted; the saved order stays as entered.
+    const [order, setOrder] = useState(readDayOrder);
+    const sorted = days
+        .map((day, index) => ({ day, index }))
+        .sort((a, b) => (order === "asc" ? 1 : -1) * a.day.day.localeCompare(b.day.day) || a.index - b.index);
+    const flipOrder = () => {
+        const next = order === "asc" ? "desc" : "asc";
+        setOrder(next);
+        try {
+            localStorage.setItem(DAY_ORDER_KEY, next);
+        } catch {
+            // Private mode: the choice just isn't remembered.
+        }
+    };
 
     return (
         <div className="flex flex-col gap-4">
@@ -148,8 +178,14 @@ function DailyRewardsEditor({
                     <h3 className="text-sm font-medium">
                         Days <span className="text-muted-foreground">({days.length})</span>
                     </h3>
+                    {days.length > 1 && (
+                        <Button type="button" variant="ghost" size="sm" onClick={flipOrder} aria-label="Sort days" className="text-muted-foreground">
+                            <ArrowDownUp />
+                            {order === "asc" ? "Earliest first" : "Latest first"}
+                        </Button>
+                    )}
                 </div>
-                {days.map((day, index) => (
+                {sorted.map(({ day, index }) => (
                     <DayEditor
                         key={index}
                         day={day}
@@ -212,9 +248,7 @@ function DayEditor({
     onDuplicate: () => void;
     onRemove?: () => void;
 }) {
-    const cosmetics = useCosmeticItems("first");
     const reward = day.reward;
-    const setReward = (next: Partial<Reward>) => onChange({ reward: { ...reward, ...next } as Reward });
     const missing = reward.type === "cosmetic" && !reward.cosmetic_id;
 
     return (
@@ -240,59 +274,71 @@ function DayEditor({
                 )}
             </div>
             <Collapsible.Content className="flex flex-col gap-4 border-t p-3">
-                <div className="flex flex-wrap gap-3">
-                    <Field label="Day (UTC)" className="max-w-48">
-                        <input type="date" value={day.day} onChange={(e) => onChange({ day: e.target.value })} required className={inputClass} />
-                    </Field>
-                    <Field label="Reward" className="max-w-72">
-                        <select
-                            value={reward.type}
-                            onChange={(e) => onChange({ reward: newReward(e.target.value as Reward["type"]) })}
-                            className={inputClass}
-                        >
-                            {Object.entries(REWARD_TYPES).map(([type, label]) => (
-                                <option key={type} value={type}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                </div>
-                {reward.type === "cosmetic" && (
-                    <div className="flex flex-col gap-1.5 text-sm">
-                        <span className="font-medium">Cosmetic</span>
-                        <CosmeticPicker
-                            items={cosmetics.items}
-                            value={reward.cosmetic_id ? [reward.cosmetic_id] : []}
-                            onChange={(ids) => setReward({ cosmetic_id: ids[0] ?? 0 })}
-                            multiple={false}
-                            invalid={missing}
-                        />
-                        <span className="text-xs text-muted-foreground">A grouped cosmetic grants its whole group.</span>
-                    </div>
-                )}
-                {reward.type === "coupon" && <CouponEditor reward={reward} onChange={setReward} />}
-                {reward.type === "external" && (
-                    <div className="flex flex-wrap gap-3">
-                        <Field label="Name">
-                            <input value={reward.name} onChange={(e) => setReward({ name: e.target.value })} required placeholder="Discord Nitro" className={inputClass} />
-                        </Field>
-                        <Field label="Message" help="Shown to the player, e.g. how to collect it.">
-                            <input value={reward.message} onChange={(e) => setReward({ message: e.target.value })} required className={inputClass} />
-                        </Field>
-                        <Field label="Image or video URL" help="Optional.">
-                            <input
-                                type="url"
-                                value={reward.preview_url ?? ""}
-                                onChange={(e) => setReward({ preview_url: e.target.value || null })}
-                                className={inputClass}
-                            />
-                        </Field>
-                    </div>
-                )}
+                <Field label="Day (UTC)" className="max-w-48">
+                    <input type="date" value={day.day} onChange={(e) => onChange({ day: e.target.value })} required className={inputClass} />
+                </Field>
+                <RewardFields reward={reward} onChange={(next) => onChange({ reward: next })} />
                 <RequirementsEditor requirements={day.requirements} onChange={(requirements) => onChange({ requirements })} />
             </Collapsible.Content>
         </Collapsible.Root>
+    );
+}
+
+/** The type and settings of one reward, shared by events and gift codes. */
+export function RewardFields({ reward, onChange }: { reward: Reward; onChange: (next: Reward) => void }) {
+    const cosmetics = useCosmeticItems("first");
+    const setReward = (next: Partial<Reward>) => onChange({ ...reward, ...next } as Reward);
+    const missing = reward.type === "cosmetic" && !reward.cosmetic_id;
+
+    return (
+        <>
+            <Field label="Reward" className="max-w-72">
+                <Select value={reward.type} onValueChange={(next) => onChange(newReward(next as Reward["type"]))}>
+                    <SelectTrigger className={selectClass}>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {Object.entries(REWARD_TYPES).map(([type, label]) => (
+                            <SelectItem key={type} value={type}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </Field>
+            {reward.type === "cosmetic" && (
+                <div className="flex flex-col gap-1.5 text-sm">
+                    <span className="font-medium">Cosmetic</span>
+                    <CosmeticPicker
+                        items={cosmetics.items}
+                        value={reward.cosmetic_id ? [reward.cosmetic_id] : []}
+                        onChange={(ids) => setReward({ cosmetic_id: ids[0] ?? 0 })}
+                        multiple={false}
+                        invalid={missing}
+                    />
+                    <span className="text-xs text-muted-foreground">A grouped cosmetic grants its whole group.</span>
+                </div>
+            )}
+            {reward.type === "coupon" && <CouponEditor reward={reward} onChange={setReward} />}
+            {reward.type === "external" && (
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Name">
+                        <input value={reward.name} onChange={(e) => setReward({ name: e.target.value })} required placeholder="Discord Nitro" className={inputClass} />
+                    </Field>
+                    <Field label="Message" help="Shown to the player, e.g. how to collect it.">
+                        <input value={reward.message} onChange={(e) => setReward({ message: e.target.value })} required className={inputClass} />
+                    </Field>
+                    <Field label="Image or video URL" help="Optional.">
+                        <input
+                            type="url"
+                            value={reward.preview_url ?? ""}
+                            onChange={(e) => setReward({ preview_url: e.target.value || null })}
+                            className={inputClass}
+                        />
+                    </Field>
+                </div>
+            )}
+        </>
     );
 }
 
@@ -324,20 +370,24 @@ function CouponEditor({ reward, onChange }: { reward: CouponReward; onChange: (n
                     />
                 </Field>
                 <Field label="Discount">
-                    <select
+                    <Select
                         value={fixed ? "fixed" : "percent"}
-                        onChange={(e) =>
+                        onValueChange={(next) =>
                             onChange(
-                                e.target.value === "fixed"
+                                next === "fixed"
                                     ? { percent_off: null, amount_off_minor: 100, currency: "usd" }
                                     : { percent_off: 10, amount_off_minor: null, currency: null },
                             )
                         }
-                        className={inputClass}
                     >
-                        <option value="percent">Percent off</option>
-                        <option value="fixed">Fixed amount off</option>
-                    </select>
+                        <SelectTrigger className={selectClass}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="percent">Percent off</SelectItem>
+                            <SelectItem value="fixed">Fixed amount off</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </Field>
                 {fixed ? (
                     <>
@@ -470,11 +520,10 @@ function RequirementsEditor({
                 const measure = MEASURES[requirement.type];
                 return (
                     <div key={index} className="flex flex-wrap items-center gap-2">
-                        <select
-                            aria-label={`Requirement ${index + 1}`}
+                        <Select
                             value={requirement.type}
-                            onChange={(e) => {
-                                const type = e.target.value as Measure;
+                            onValueChange={(next) => {
+                                const type = next as Measure;
                                 patch(
                                     index,
                                     type === "linked_account"
@@ -482,14 +531,18 @@ function RequirementsEditor({
                                         : { type, target: MEASURES[type].scale, provider: undefined },
                                 );
                             }}
-                            className={cn(inputClass, "w-56")}
                         >
-                            {Object.entries(MEASURES).map(([key, m]) => (
-                                <option key={key} value={key}>
-                                    {m.label}
-                                </option>
-                            ))}
-                        </select>
+                            <SelectTrigger aria-label={`Requirement ${index + 1}`} className={cn(selectClass, "w-56")}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {Object.entries(MEASURES).map(([key, m]) => (
+                                    <SelectItem key={key} value={key}>
+                                        {m.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         {requirement.type === "linked_account" ? (
                             <span className="text-muted-foreground">on Discord</span>
                         ) : (

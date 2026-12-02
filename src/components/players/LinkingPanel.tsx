@@ -4,6 +4,7 @@ import { CircleCheck, ExternalLink, Search } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { adminRequest } from "@/lib/store-api";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorBanner, Field, inputClass } from "@/components/store/shared";
@@ -48,13 +49,18 @@ function Lookup() {
                     className="flex flex-wrap items-end gap-3"
                 >
                     <Field label="Provider" className="max-w-40">
-                        <select value={provider} onChange={(event) => setProvider(event.target.value)} className={inputClass}>
-                            {PROVIDERS.map((p) => (
-                                <option key={p} value={p}>
-                                    {PROVIDER_LABELS[p]}
-                                </option>
-                            ))}
-                        </select>
+                        <Select value={provider} onValueChange={setProvider}>
+                            <SelectTrigger aria-label="Provider" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {PROVIDERS.map((p) => (
+                                    <SelectItem key={p} value={p}>
+                                        {PROVIDER_LABELS[p]}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </Field>
                     <Field label="Provider user id">
                         <input

@@ -3,6 +3,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Component, type ReactNode } from "react";
 import { formatNumber } from "@/lib/analytics";
+import { rangeLabel } from "@/lib/analytics-range";
 import type { ChartSeries, TableData } from "@/components/viz";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,6 +15,25 @@ export function optional(
     format: (value: number) => string = formatNumber,
 ): string {
     return value === null || value === undefined ? "—" : format(value);
+}
+
+/**
+ * The comparison period's data, once it and the current period have both
+ * settled on fresh ranges rather than holding a previous answer on screen.
+ */
+export function previousData<T>(
+    current: UseQueryResult<unknown>,
+    previous?: UseQueryResult<T>,
+): T | undefined {
+    if (!previous || current.isPlaceholderData || previous.isPlaceholderData) {
+        return undefined;
+    }
+    return previous.data;
+}
+
+/** Hover text for a percent change. */
+export function versusLabel(start?: string | null, end?: string | null): string {
+    return `Change vs ${rangeLabel(start, end)}`;
 }
 
 /**

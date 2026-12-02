@@ -5,7 +5,8 @@ import { cosmeticUnits, useAdminMutation, useCatalog, useTags, type CosmeticUnit
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge, ErrorBanner, Field, PayloadPreview, Table, inputClass } from "./shared";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge, ErrorBanner, Field, PayloadPreview, Table } from "./shared";
 import { EmptyList, FilterSelect, FormDialog, ListSkeleton, SearchBox, Toolbar, useStoreSearch } from "./kit";
 
 const TAG_TYPES = [
@@ -178,13 +179,18 @@ function CreateTag({ onClose }: { onClose: () => void }) {
                 </Field>
             </div>
             <Field label="Type">
-                <select value={type} onChange={(event) => setType(event.target.value as Tag["tag_type"])} className={inputClass}>
-                    {TAG_TYPES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </select>
+                <Select value={type} onValueChange={(next) => setType(next as Tag["tag_type"])}>
+                    <SelectTrigger className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {TAG_TYPES.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </Field>
             <Field label="Description">
                 <Input value={description} onChange={(event) => setDescription(event.target.value)} />
