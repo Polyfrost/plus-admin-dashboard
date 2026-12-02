@@ -3,11 +3,13 @@ import {
     UNCHECKED_SALE_HINT,
     catalogCheckedSince,
     cosmeticUnits,
+    discountsPath,
     findUploadGroup,
     groupAfterPublish,
     groupOfCosmetic,
     groupState,
     publishProblem,
+    subscriptionState,
     uploadSaleHint,
     type CatalogCosmetic,
 } from "./store-api";
@@ -174,4 +176,20 @@ test("a failed store update leaves the sale hint uncertain instead of claiming t
     expect(hint).not.toMatch(/store product/);
     expect(uploadSaleHint(priced, true, false, true)).toMatch(/hidden, so nobody can buy/);
     expect(uploadSaleHint({ store_product_id: null, base_price: null }, true, true, true)).toMatch(/no store product of its own/);
+});
+
+test("discount filters map to the list's query parameters", () => {
+    expect(discountsPath("coupon", {})).toBe("/v1/admin/discounts?kind=coupon");
+    expect(
+        discountsPath("coupon", { q: " xmas ", status: "active", source: "manual", target: "g3", tag: "4", sort: "ending_soonest" }),
+    ).toBe("/v1/admin/discounts?kind=coupon&search=xmas&status=active&source=manual&cosmetic_group_id=3&tag_id=4&sort=ending_soonest");
+    expect(discountsPath("sale", { target: "c12", collection: "2", sort: "newest" })).toBe(
+        "/v1/admin/discounts?kind=sale&cosmetic_id=12&collection_id=2",
+    );
+    expect(discountsPath("sale", { target: "b5" })).toBe("/v1/admin/discounts?kind=sale&bundle_id=5");
+});
+
+test("an active subscription that won't renew reads as ending", () => {
+    expect(subscriptionState({ status: "active", renews: true, cancel_at_period_end: false }).label).toBe("Active");
+    expect(subscriptionState({ status: "active", renews: false, cancel_at_period_end: true }).label).toBe("Ending");
 });

@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
+    countryName,
     formatNumber,
     type ClientBreakdown,
     type ClientsResponse,
@@ -7,16 +8,6 @@ import {
 import { rangeLabel } from "@/lib/analytics-range";
 import { ChartCard, HBarList, Section } from "@/components/viz";
 import { SectionBody } from "@/components/analytics/shared";
-
-const countryNames = new Intl.DisplayNames(undefined, { type: "region" });
-
-const countryName = (code: string) => {
-    try {
-        return countryNames.of(code) ?? code;
-    } catch {
-        return code;
-    }
-};
 
 const toItems = (rows: ClientBreakdown[], label = (value: string) => value) =>
     rows.map((row, index) => ({

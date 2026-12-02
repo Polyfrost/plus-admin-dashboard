@@ -16,7 +16,8 @@ import { issueText } from "@/lib/cosmetics-api";
 import { hiddenSkin } from "./autoCover";
 import { captureSquare } from "./capture";
 import { CustomColorControls, PulseButtons, control } from "./PreviewControls";
-import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass } from "./ViewControls";
+import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass, inlineSelect } from "./ViewControls";
+import { OptionSelect } from "@/components/store/shared";
 import { cn } from "@/lib/utils";
 import { HOST_SIGNALS, isToggleSignal, manifestInfo, neutralSignal, paintOf, petOptions, slotBaseColors, type ManifestInfo } from "./manifest";
 
@@ -300,8 +301,6 @@ export function SessionPreview({
     const pets = session && isPets(session) ? session : null;
     const timed = session && (Number.isFinite(session.length) || ("known" in session && Number.isFinite(session.known)));
 
-    const select = "rounded-md border border-input bg-transparent px-1 py-0.5 text-foreground dark:bg-input/30 [&>option]:bg-popover";
-
     return (
         <div className="flex flex-col gap-2">
             <canvas ref={canvas} tabIndex={0} role="img" aria-label={ORBIT_HELP} className={cn(className, canvasClass)} />
@@ -333,29 +332,30 @@ export function SessionPreview({
                 {pets && (
                     <label className="flex items-center gap-1">
                         Interaction
-                        <select value={pick} onChange={(e) => choose(e.target.value as Pick)} className={select}>
-                            <option value="">Idle</option>
-                            <option value="auto">Auto</option>
-                            {pets.interactions.map((name) => (
-                                <option key={name} value={name}>
-                                    {name}
-                                </option>
-                            ))}
-                        </select>
+                        <OptionSelect<Pick>
+                            value={pick}
+                            onChange={choose}
+                            options={[
+                                { value: "", label: "Idle" },
+                                { value: "auto", label: "Auto" },
+                                ...pets.interactions.map((name) => ({ value: name, label: name })),
+                            ]}
+                            size="sm"
+                            className={inlineSelect}
+                        />
                         {pick === "auto" && <span>{pets.interaction ? `picked ${pets.interaction}` : "nothing fits"}</span>}
                     </label>
                 )}
                 {(worn || pets) && info && info.colorways.length > 0 && colorway === undefined && (
                     <label className="flex items-center gap-1">
                         Colorway
-                        <select value={pickedColorway ?? ""} onChange={(e) => setPickedColorway(e.target.value || null)} className={select}>
-                            <option value="">Default</option>
-                            {info.colorways.map((name) => (
-                                <option key={name} value={name}>
-                                    {name}
-                                </option>
-                            ))}
-                        </select>
+                        <OptionSelect
+                            value={pickedColorway ?? ""}
+                            onChange={(name) => setPickedColorway(name || null)}
+                            options={[{ value: "", label: "Default" }, ...info.colorways.map((name) => ({ value: name, label: name }))]}
+                            size="sm"
+                            className={inlineSelect}
+                        />
                     </label>
                 )}
                 {(worn || pets) && info && customColors === undefined && (

@@ -20,7 +20,7 @@ import {
 import { adminRequest } from "@/lib/store-api";
 import type { Session } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { Badge, ErrorBanner, Field } from "@/components/store/shared";
+import { Badge, ErrorBanner, Field, IconAction } from "@/components/store/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +58,6 @@ import {
 } from "@/components/ui/sheet";
 import {
     Confirm,
-    IconAction,
     MoreButton,
     formatTime,
     toUuid,
@@ -490,7 +489,7 @@ function Conversation({
                                         maxLength={4000}
                                         autoFocus
                                     />
-                                    <IconAction label="Save" onClick={() => edit.mutate(editing)} disabled={edit.isPending}>
+                                    <IconAction label="Save" type="submit" disabled={edit.isPending}>
                                         <Check />
                                     </IconAction>
                                     <IconAction label="Cancel editing" onClick={() => setEditing(null)}>

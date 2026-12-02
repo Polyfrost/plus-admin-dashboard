@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge, Table, Thumb } from "@/components/store/shared";
+import { Badge, Fact, Muted, Table, Thumb } from "@/components/store/shared";
 import {
     bonusName,
     cosmeticName,
@@ -25,17 +24,6 @@ function Swatch({ color }: { color: number }) {
         </span>
     );
 }
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="flex flex-col gap-1 rounded-lg border bg-muted/30 px-4 py-3">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-sm">{children}</dd>
-        </div>
-    );
-}
-
-const Muted = ({ children }: { children: ReactNode }) => <span className="text-muted-foreground">{children}</span>;
 
 function Count({ n }: { n: number }) {
     return <span className="text-xs text-muted-foreground tabular-nums">{n}</span>;

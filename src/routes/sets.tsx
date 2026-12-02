@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useCatalog } from "@/lib/store-api";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/page";
-import { Badge, ErrorBanner, Table, inputClass } from "@/components/store/shared";
+import { Badge, ErrorBanner, IconAction, Table, inputClass } from "@/components/store/shared";
 import { Chip, Count } from "@/components/cosmetics/CosmeticPicker";
 import { SetForm } from "@/components/sets/SetForm";
 import { EffectUpload } from "@/components/sets/EffectUpload";
@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -93,7 +92,7 @@ function useWindowClock(sets: SetInfo[] | undefined): number {
 function Sets() {
     const filters = Route.useSearch();
     const navigate = Route.useNavigate();
-    const set = (patch: Partial<Filters>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true });
+    const set = (patch: Partial<Filters>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true, resetScroll: false });
     const sets = useSets();
     const catalog = useCatalog();
     const data = catalog.data as CatalogWithKeys | undefined;
@@ -310,18 +309,5 @@ function DeleteSetDialog({ target, onClose, onDeleted }: { target: SetInfo; onCl
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
-    );
-}
-
-function IconAction({ label, children, className, ...props }: { label: string } & React.ComponentProps<typeof Button>) {
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={label} className={cn("text-muted-foreground", className)} {...props}>
-                    {children}
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
     );
 }

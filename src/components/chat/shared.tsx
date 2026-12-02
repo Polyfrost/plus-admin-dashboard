@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     useInfiniteQuery,
     useMutation,
@@ -9,7 +9,6 @@ import {
 import { adminRequest } from "@/lib/store-api";
 import type { Session } from "@/lib/session";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 /* ---------- Shapes, mirroring the backend's groups and social routes ---------- */
@@ -191,42 +190,6 @@ export function MoreButton({
         >
             {list.isFetchingNextPage ? "Loading…" : "Load more"}
         </Button>
-    );
-}
-
-/** An icon-only button: the label is both its accessible name and its tooltip. */
-export function IconAction({
-    label,
-    onClick,
-    children,
-    danger,
-    disabled,
-    className,
-}: {
-    label: string;
-    onClick: () => void;
-    children: ReactNode;
-    danger?: boolean;
-    disabled?: boolean;
-    className?: string;
-}) {
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={label}
-                    onClick={onClick}
-                    disabled={disabled}
-                    className={cn("text-muted-foreground", danger && "hover:text-destructive", className)}
-                >
-                    {children}
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
     );
 }
 

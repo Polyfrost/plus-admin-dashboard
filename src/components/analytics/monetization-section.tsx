@@ -47,6 +47,7 @@ export function MonetizationSection({
             <SectionBody query={query} what="monetization">
                 {(data, dimmed) => {
                     const days = data.days;
+                    const keys = days.map((day) => day.day);
                     const labels = days.map((day) => formatDayLabel(day.day));
 
                     const revenue: ChartSeries[] = [
@@ -216,7 +217,8 @@ export function MonetizationSection({
                                     )}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={revenue}
                                         formatValue={amount}
                                         formatTick={formatCompact}
@@ -232,7 +234,8 @@ export function MonetizationSection({
                                     )}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={transactions}
                                     />
                                 </ChartCard>
@@ -243,7 +246,8 @@ export function MonetizationSection({
                                     table={seriesTable("Day", labels, payers)}
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={payers}
                                     />
                                 </ChartCard>

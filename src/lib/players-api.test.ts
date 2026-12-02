@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
+    appliedCoupons,
+    orderState,
+    ownedNames,
     bonusName,
     cosmeticName,
     describeFailure,
@@ -261,5 +264,47 @@ describe("display helpers", () => {
         expect(bonusName(3, [{ id: 3, name: "Winter Set" }], discoveries)).toBe("Winter Set");
         expect(bonusName(3, undefined, discoveries)).toBe("Winter");
         expect(bonusName(9, [], discoveries)).toBe("Set #9");
+    });
+});
+
+describe("admin player profile", () => {
+    test("chargebacks and refunds win over the stored status", () => {
+        const order = { status: "completed", refunded_minor: 0, charged_back_at: null };
+        expect(orderState(order)).toEqual({ label: "Completed", tone: "green" });
+        expect(orderState({ ...order, refunded_minor: 100 }).label).toBe("Part refunded");
+        expect(orderState({ ...order, charged_back_at: "2026-01-01T00:00:00Z" }).label).toBe("Charged back");
+        expect(orderState({ ...order, status: "refunded", refunded_minor: 100 }).label).toBe("Refunded");
+        expect(orderState({ ...order, status: "pending" }).label).toBe("Pending");
+    });
+
+    test("applied coupons drop what they can't read", () => {
+        expect(appliedCoupons(null)).toEqual([]);
+        expect(appliedCoupons([{ coupon_id: "c1", usage_amount: 100 }, { coupon_id: 2 }, { coupon_id: "c3" }])).toEqual([
+            { coupon_id: "c1", usage_amount: 100 },
+            { coupon_id: "c3", usage_amount: 0 },
+        ]);
+    });
+
+    test("owned names prefix a group's variants", () => {
+        const variant = {
+            name: null,
+            variant_name: null,
+            type: "hat",
+            acquired_via: "paynow",
+            acquired_at: "",
+            expires_at: null,
+            transaction_id: null,
+            transaction_line_id: null,
+        };
+        const names = ownedNames([
+            { kind: "group", group_id: 7, name: "Crown", type: "hat", variants: [{ ...variant, cosmetic_id: 1, variant_name: "Gold" }] },
+            { kind: "cosmetic", ...variant, cosmetic_id: 2, name: "Scarf" },
+            { kind: "cosmetic", ...variant, cosmetic_id: 3 },
+        ]);
+        expect([...names]).toEqual([
+            [1, "Crown · Gold"],
+            [2, "Scarf"],
+            [3, "Cosmetic #3"],
+        ]);
     });
 });

@@ -1,26 +1,33 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { CalendarDays, Pencil, Plus, Search, Users } from "lucide-react";
+import { CalendarDays, ChartColumn, Pencil, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation, useAdminQuery } from "@/lib/store-api";
+import { useRequiredMe } from "@/lib/session";
+import { Perm, has } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Badge, DeleteButton, ErrorBanner, Table, inputClass } from "@/components/store/shared";
+import { Badge, DeleteButton, ErrorBanner, IconAction, Table, inputClass } from "@/components/store/shared";
 import { Chip, Count, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EVENT_KINDS } from "@/components/events/kinds";
 import { EventDialog } from "@/components/events/EventDialog";
 import { ClaimsSheet } from "@/components/events/ClaimsSheet";
+import { EventAnalyticsSheet } from "@/components/events/EventAnalytics";
+import { FilterSelect } from "@/components/store/kit";
 import { kindFields, type EventView } from "@/components/events/types";
 
 const STATUSES = ["running", "upcoming", "ended"] as const;
 type Status = (typeof STATUSES)[number];
-const SORTS = { start: "Latest start first", end: "Ending soonest", name: "Name" } as const;
-type Sort = keyof typeof SORTS;
+const SORTS = [
+    { value: "start", label: "Latest start first" },
+    { value: "end", label: "Ending soonest" },
+    { value: "name", label: "Name" },
+] as const;
+type Sort = (typeof SORTS)[number]["value"];
 
 interface EventsSearch {
     q?: string;
@@ -56,13 +63,15 @@ const dateRange = (event: EventView) =>
 function Events() {
     const search = Route.useSearch();
     const navigate = Route.useNavigate();
-    const setSearch = (next: Partial<EventsSearch>) => navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
+    const setSearch = (next: Partial<EventsSearch>) => navigate({ search: (prev) => ({ ...prev, ...next }), replace: true, resetScroll: false });
 
     const events = useAdminQuery<EventView[]>("/v1/admin/events");
     const cosmetics = useCosmeticItems("first");
     const name = (id: number) => cosmetics.items.find((item) => item.id === id)?.name ?? `#${id}`;
     const [editing, setEditing] = useState<EventView | "new" | null>(null);
     const [claimsOf, setClaimsOf] = useState<EventView | null>(null);
+    const [analyticsOf, setAnalyticsOf] = useState<EventView | null>(null);
+    const canViewAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
     const [deleting, setDeleting] = useState<EventView | null>(null);
     const remove = useAdminMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/events/${id}` }));
 
@@ -116,20 +125,14 @@ function Events() {
                         </Chip>
                     ))}
                 </div>
-                <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-                    Sort
-                    <select
+                <div className="ml-auto">
+                    <FilterSelect
+                        label="Sort"
                         value={search.sort ?? "start"}
-                        onChange={(e) => setSearch({ sort: e.target.value === "start" ? undefined : (e.target.value as Sort) })}
-                        className={cn(inputClass, "w-auto")}
-                    >
-                        {Object.entries(SORTS).map(([id, label]) => (
-                            <option key={id} value={id}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                        onChange={(next) => setSearch({ sort: next === "start" ? undefined : next })}
+                        options={SORTS}
+                    />
+                </div>
             </div>
 
             <ErrorBanner error={events.error ?? remove.error} />
@@ -180,12 +183,17 @@ function Events() {
                                 <td>{STATUS_BADGE[statusOf(event, now)]}</td>
                                 <td>
                                     <div className="flex items-center justify-end gap-1">
-                                        <RowAction label="Claims" onClick={() => setClaimsOf(event)}>
+                                        {canViewAnalytics && (
+                                            <IconAction label="Analytics" onClick={() => setAnalyticsOf(event)}>
+                                                <ChartColumn />
+                                            </IconAction>
+                                        )}
+                                        <IconAction label="Claims" onClick={() => setClaimsOf(event)}>
                                             <Users />
-                                        </RowAction>
-                                        <RowAction label="Edit" onClick={() => setEditing(event)}>
+                                        </IconAction>
+                                        <IconAction label="Edit" onClick={() => setEditing(event)}>
                                             <Pencil />
-                                        </RowAction>
+                                        </IconAction>
                                         <DeleteButton pending={remove.isPending} onDelete={() => setDeleting(event)} />
                                     </div>
                                 </td>
@@ -196,6 +204,7 @@ function Events() {
             )}
 
             {editing && <EventDialog initial={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+            {analyticsOf && <EventAnalyticsSheet event={analyticsOf} onClose={() => setAnalyticsOf(null)} />}
             {claimsOf && <ClaimsSheet event={claimsOf} name={name} onClose={() => setClaimsOf(null)} />}
             <ConfirmDialog
                 open={deleting !== null}
@@ -210,18 +219,5 @@ function Events() {
                 }}
             />
         </Page>
-    );
-}
-
-function RowAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} className="text-muted-foreground">
-                    {children}
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
     );
 }

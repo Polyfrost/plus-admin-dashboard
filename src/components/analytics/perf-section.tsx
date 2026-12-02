@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import type { ChartMarker } from "@/lib/chart-markers";
 import { Download } from "lucide-react";
 import { apiFetch } from "@/lib/session";
 import { Button } from "@/components/ui/button";
@@ -140,18 +141,10 @@ function DailyCharts({
         },
     ];
 
-    const releaseNames = new Map<string, string[]>();
-    for (const release of data.releases) {
-        if (!index.has(release.day)) continue;
-        const label = formatDayLabel(release.day);
-        releaseNames.set(label, [
-            ...(releaseNames.get(label) ?? []),
-            release.client_version,
-        ]);
-    }
-    const markers = [...releaseNames].map(([label, names]) => ({
-        label,
-        name: names.join(", "),
+    const markers: ChartMarker[] = data.releases.map((release) => ({
+        kind: "release",
+        name: release.client_version,
+        start: release.day,
     }));
 
     return (
@@ -164,6 +157,7 @@ function DailyCharts({
                 <LineChart
                     labels={labels}
                     series={charted}
+                    x={dayKeys}
                     markers={markers}
                     height={300}
                     formatValue={formatFps}
@@ -178,7 +172,8 @@ function DailyCharts({
                     <LineChart
                         labels={labels}
                         series={lows}
-                        markers={markers}
+                        x={dayKeys}
+                    markers={markers}
                         formatValue={formatFps}
                     />
                 </ChartCard>
@@ -187,7 +182,7 @@ function DailyCharts({
                     subtitle="All versions"
                     table={seriesTable("Day", labels, reporting)}
                 >
-                    <LineChart labels={labels} series={reporting} area />
+                    <LineChart labels={labels} x={dayKeys} series={reporting} area />
                 </ChartCard>
             </div>
         </div>

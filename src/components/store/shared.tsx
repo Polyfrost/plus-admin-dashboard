@@ -1,9 +1,11 @@
-import { useId, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Search, Trash2 } from "lucide-react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Dices, Search, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { PERMISSIONS, Perm } from "@/lib/permissions";
+import { playerLabel, type PlayerRef } from "@/lib/players-api";
 import { toggleRange } from "@/lib/selection";
 import { cn } from "@/lib/utils";
-import { buttonVariants, Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,41 +19,12 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 /**
  * The building blocks the store, events, access and player pages share,
  * styled with shadcn/ui.
  */
-
-export function Panel({
-    title,
-    description,
-    actions,
-    children,
-}: {
-    title: string;
-    description?: ReactNode;
-    actions?: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-                    {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
-                </div>
-                {actions}
-            </div>
-            {children}
-        </section>
-    );
-}
-
-/** A bordered surface for a form or group of controls. */
-export function Surface({ className, children }: { className?: string; children: ReactNode }) {
-    return <div className={cn("flex flex-col gap-4 rounded-xl border bg-card p-4", className)}>{children}</div>;
-}
 
 export function Field({
     label,
@@ -73,25 +46,83 @@ export function Field({
     );
 }
 
-/** For native `<input>`, `<select>` and `<textarea>`; matches shadcn's Input. */
+/** For native `<input>` and `<textarea>`; matches shadcn's Input. Use `OptionSelect` over `<select>`. */
 export const inputClass =
     "min-h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30 [&>option]:bg-popover";
+
+// Radix reserves "" for "nothing picked", so an option worth "" goes by this instead.
+const EMPTY_OPTION = "__empty";
+
+export interface Option<T extends string = string> {
+    value: T;
+    label: ReactNode;
+    disabled?: boolean;
+}
+
+/**
+ * A drop-in for a native `<select>` over a list of options. An option may be
+ * worth "", like "None"; `placeholder` shows while `value` matches none.
+ */
+export function OptionSelect<T extends string>({
+    value,
+    onChange,
+    options,
+    placeholder,
+    size,
+    className,
+    disabled,
+    id,
+    "aria-label": ariaLabel,
+}: {
+    value: T;
+    onChange: (next: T) => void;
+    options: readonly Option<T>[];
+    placeholder?: string;
+    size?: "sm" | "default";
+    className?: string;
+    disabled?: boolean;
+    id?: string;
+    "aria-label"?: string;
+}) {
+    const encode = (option: string) => option || EMPTY_OPTION;
+    const known = options.some((option) => option.value === value);
+    return (
+        <Select
+            value={known ? encode(value) : ""}
+            onValueChange={(next) => onChange((next === EMPTY_OPTION ? "" : next) as T)}
+            disabled={disabled}
+        >
+            <SelectTrigger id={id} size={size} aria-label={ariaLabel} className={cn("w-full", className)}>
+                <SelectValue placeholder={placeholder} />
+            </SelectTrigger>
+            <SelectContent>
+                {options.map((option) => (
+                    <SelectItem key={option.value} value={encode(option.value)} disabled={option.disabled}>
+                        {option.label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
 
 export function Toggle({
     label,
     checked,
     onChange,
     description,
+    disabled,
 }: {
     label: ReactNode;
     checked: boolean;
     onChange: (next: boolean) => void;
     description?: ReactNode;
+    disabled?: boolean;
 }) {
     const id = useId();
     return (
         <div className="flex items-start gap-3">
-            <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+            <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} className="mt-0.5" />
             <label htmlFor={id} className="text-sm">
                 {label}
                 {description && <span className="block text-xs text-muted-foreground">{description}</span>}
@@ -361,8 +392,116 @@ export function Pager({
     );
 }
 
-export const primaryButton = cn(buttonVariants(), "w-fit");
-export const secondaryButton = cn(buttonVariants({ variant: "outline" }), "w-fit");
+/** An icon-only button: the label is both its accessible name and its tooltip. */
+export function IconAction({
+    label,
+    onClick,
+    children,
+    danger,
+    disabled,
+    className,
+    type = "button",
+}: {
+    label: string;
+    onClick?: () => void;
+    children: ReactNode;
+    danger?: boolean;
+    disabled?: boolean;
+    className?: string;
+    type?: "button" | "submit";
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button
+                    type={type}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={label}
+                    onClick={onClick}
+                    disabled={disabled}
+                    className={cn("text-muted-foreground", danger && "hover:text-destructive", className)}
+                >
+                    {children}
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="flex flex-col gap-1 rounded-lg border bg-muted/30 px-4 py-3">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="text-sm break-words">{children}</dd>
+        </div>
+    );
+}
+
+export const Muted = ({ children }: { children: ReactNode }) => <span className="text-muted-foreground">{children}</span>;
+
+export function PlayerLink({ player }: { player: PlayerRef | null | undefined }) {
+    if (!player) return <Muted>Unknown player</Muted>;
+    return (
+        <Link to="/players" search={{ tab: "lookup", uuid: player.uuid }} className="text-primary hover:underline">
+            {playerLabel(player)}
+        </Link>
+    );
+}
+
+/** A titled block of a page, with an optional count or note under the title. */
+export function Block({ title, count, note, children }: { title: string; count?: number; note?: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-3">
+            <div>
+                <h3 className="text-sm font-medium">
+                    {title} {count !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
+                </h3>
+                {note && <p className="text-xs text-muted-foreground">{note}</p>}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+/** The backend's code alphabet, without lookalikes such as 0 and O. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Twelve random characters; 32 divides 256, so every one is equally likely. */
+function randomCode(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    return Array.from(bytes, (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
+}
+
+/** A code input with a button that fills it with a random code. */
+export function CodeInput({
+    value,
+    onChange,
+    ...props
+}: Omit<ComponentProps<"input">, "onChange" | "value" | "className"> & {
+    value: string;
+    onChange: (code: string) => void;
+}) {
+    return (
+        <div className="flex gap-2">
+            <input
+                value={value}
+                onChange={(event) => onChange(event.target.value.toUpperCase())}
+                className={cn(inputClass, "font-mono")}
+                {...props}
+            />
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <Button type="button" variant="outline" size="icon" aria-label="Generate code" onClick={() => onChange(randomCode())}>
+                        <Dices />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Generate code</TooltipContent>
+            </Tooltip>
+        </div>
+    );
+}
 
 /** `<input type="datetime-local">` speaks local time without a zone. */
 export function toLocalInput(iso: string | null | undefined): string {

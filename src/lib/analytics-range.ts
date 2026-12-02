@@ -1,8 +1,16 @@
 /** The date range every analytics query is scoped by. */
 
-import { formatDayLabel, shiftDay, utcMonthStart, utcToday } from "@/lib/analytics";
+import {
+    daySpan,
+    formatDayLabel,
+    shiftDay,
+    utcMonthStart,
+    utcToday,
+} from "@/lib/analytics";
 
 export const RANGE_PRESETS = [
+    { id: "today", label: "Today" },
+    { id: "yesterday", label: "Yesterday" },
     { id: "7d", label: "Last 7 days" },
     { id: "30d", label: "Last 30 days" },
     { id: "90d", label: "Last 90 days" },
@@ -17,6 +25,14 @@ export interface Range {
     start: string | null;
     end: string | null;
 }
+
+/** Trailing windows for views without the page-wide range. */
+export const DAY_PERIODS = [
+    { value: "7", label: "Last 7 days" },
+    { value: "30", label: "Last 30 days" },
+    { value: "90", label: "Last 90 days" },
+    { value: "365", label: "Last year" },
+] as const;
 
 /** The hourly shape is capped at 1000 points server-side. */
 export const MAX_HOURLY_SPAN_DAYS = 41;
@@ -35,6 +51,10 @@ export function resolveRange(
 ): Range {
     const today = utcToday();
     switch (id) {
+        case "today":
+            return { start: today, end: today };
+        case "yesterday":
+            return { start: shiftDay(today, -1), end: shiftDay(today, -1) };
         case "7d":
             return { start: shiftDay(today, -6), end: today };
         case "30d":
@@ -52,6 +72,22 @@ export function resolveRange(
     }
 }
 
+/**
+ * The period of the same length just before `range`, or null when there is
+ * nothing comparable: an open range, or one reaching back past `earliest`.
+ */
+export function previousRange(
+    range: Range,
+    earliest?: string | null,
+): Range | null {
+    if (!range.start || !range.end) return null;
+    const span = daySpan(range.start, range.end);
+    if (span <= 0) return null;
+    const start = shiftDay(range.start, -span);
+    if (earliest && start < earliest) return null;
+    return { start, end: shiftDay(range.start, -1) };
+}
+
 /** For figures that are a snapshot at the end of the range, not a flow inside it. */
 export function asOfLabel(end?: string | null): string {
     return end ? `As of ${formatDayLabel(end)} (UTC)` : "All time";
@@ -59,6 +95,7 @@ export function asOfLabel(end?: string | null): string {
 
 export function rangeLabel(start?: string | null, end?: string | null): string {
     if (!start && !end) return "All time";
+    if (start && start === end) return `${formatDayLabel(start)} (UTC)`;
     if (start && end) {
         return `${formatDayLabel(start)} – ${formatDayLabel(end)} (UTC)`;
     }

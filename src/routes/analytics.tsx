@@ -10,15 +10,20 @@ import {
     type CatalogResponse,
     type CatalogSort,
     type ClientsResponse,
+    type CountriesResponse,
     type DailyResponse,
+    type EngagementResponse,
+    type EventSummary,
     type HealthResponse,
     type LinkedAccountsResponse,
+    type LinksResponse,
     type ModsResponse,
     type PerfDailyResponse,
     type PerfAfkResponse,
     type PerfProfile,
     type PerfResponse,
     type MonetizationResponse,
+    type OrdersResponse,
     type OverviewResponse,
     type QueryParams,
     type RealtimeResponse,
@@ -28,10 +33,14 @@ import {
 import { useAnalyticsQuery } from "@/lib/analytics-query";
 import {
     MAX_HOURLY_SPAN_DAYS,
+    previousRange,
+    rangeLabel,
     resolveRange,
     type RangeId,
 } from "@/lib/analytics-range";
-import { ExportScopeProvider } from "@/components/viz";
+import { ChartMarkersProvider, ExportScopeProvider } from "@/components/viz";
+import { NotesSheet } from "@/components/analytics/notes";
+import { chartMarkers, type MarkersResponse } from "@/lib/chart-markers";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { ChartLine } from "lucide-react";
 import {
@@ -54,13 +63,21 @@ import { ClientsSection } from "@/components/analytics/clients-section";
 import { ModsSection } from "@/components/analytics/mods-section";
 import { PerfSection } from "@/components/analytics/perf-section";
 import { LinkedAccountsSection } from "@/components/analytics/linked-accounts-section";
+import { OrdersSection } from "@/components/analytics/orders-section";
+import { CountriesSection } from "@/components/analytics/countries-section";
+import { EngagementRetentionSection } from "@/components/analytics/engagement-retention-section";
+import { EventsSection } from "@/components/analytics/events-section";
+import { LinksSection } from "@/components/analytics/links-section";
 
 /** Groups of sections, one per tab, so the page is not one endless scroll. */
 const TABS = [
     { id: "overview", label: "Overview" },
     { id: "engagement", label: "Engagement" },
+    { id: "countries", label: "Countries" },
     { id: "catalog", label: "Catalog" },
-    { id: "revenue", label: "Revenue" },
+    { id: "revenue", label: "Revenue & orders" },
+    { id: "events", label: "Events" },
+    { id: "links", label: "Tracked links" },
     { id: "platform", label: "Clients & performance" },
     { id: "linked", label: "Linked accounts" },
 ] as const;
@@ -117,65 +134,124 @@ function Analytics() {
     const hourlyAvailable =
         spanDays !== null && spanDays > 0 && spanDays <= MAX_HOURLY_SPAN_DAYS;
 
+    const canSeeRevenue = has(useRequiredMe().permissions, Perm.VIEW_REVENUE);
+    const tabs = TABS.filter((one) => one.id !== "revenue" || canSeeRevenue);
+    const { tab: wanted } = Route.useSearch();
+    const tab = tabs.find((one) => one.id === wanted)?.id ?? "overview";
+
+    // Only the open tab's queries run; the others load when it is opened.
+    const on = (id: TabId) => enabled && tab === id;
+    const previous = useMemo(
+        () => previousRange(range, health.data?.earliest_day),
+        [range, health.data?.earliest_day],
+    );
+    const previousParams: QueryParams = {
+        start: previous?.start,
+        end: previous?.end,
+    };
+    const singleDay = spanDays === 1;
+
     const overview = useAnalyticsQuery<OverviewResponse>("/overview", {
         ...base,
-        enabled,
+        enabled: on("overview"),
         params,
+    });
+    const overviewBefore = useAnalyticsQuery<OverviewResponse>("/overview", {
+        ...base,
+        enabled: on("overview") && previous !== null,
+        params: previousParams,
     });
     const daily = useAnalyticsQuery<DailyResponse>("/daily", {
         ...base,
-        enabled,
+        enabled: on("overview"),
         params,
+    });
+    const dailyBefore = useAnalyticsQuery<DailyResponse>("/daily", {
+        ...base,
+        enabled: on("overview") && previous !== null,
+        params: previousParams,
     });
     const retention = useAnalyticsQuery<RetentionResponse>("/retention", {
         ...base,
-        enabled,
+        enabled: on("engagement"),
         params,
     });
+    const engagementRetention = useAnalyticsQuery<EngagementResponse>(
+        "/retention/engagement",
+        { ...base, enabled: on("engagement"), params },
+    );
     const activity = useAnalyticsQuery<ActivityResponse>("/activity", {
         ...base,
-        enabled,
+        enabled: on("engagement"),
         params: { ...params, shape: "heatmap" },
     });
     const hourly = useAnalyticsQuery<ActivityResponse>("/activity", {
         ...base,
-        enabled: enabled && hourlyAvailable,
+        enabled:
+            hourlyAvailable &&
+            (on("engagement") || (on("overview") && singleDay)),
         params: { ...params, shape: "series" },
     });
     const sessions = useAnalyticsQuery<SessionsResponse>("/sessions", {
         ...base,
-        enabled,
+        enabled: on("engagement"),
+        params,
+    });
+    const countries = useAnalyticsQuery<CountriesResponse>("/countries", {
+        ...base,
+        enabled: on("countries"),
         params,
     });
     const catalog = useAnalyticsQuery<CatalogResponse>("/catalog", {
         ...base,
-        enabled,
+        enabled: on("catalog"),
         params: { ...params, sort: catalogSort, limit: catalogLimit },
     });
-    const canSeeRevenue = has(useRequiredMe().permissions, Perm.VIEW_REVENUE);
     const monetization = useAnalyticsQuery<MonetizationResponse>(
         "/monetization",
-        { ...base, enabled: enabled && canSeeRevenue, params },
+        { ...base, enabled: on("revenue") && canSeeRevenue, params },
     );
+    const orders = useAnalyticsQuery<OrdersResponse>("/orders", {
+        ...base,
+        enabled: on("revenue") && canSeeRevenue,
+        params,
+    });
+    const ordersBefore = useAnalyticsQuery<OrdersResponse>("/orders", {
+        ...base,
+        enabled: on("revenue") && canSeeRevenue && previous !== null,
+        params: previousParams,
+    });
+    const events = useAnalyticsQuery<EventSummary[]>("/events", {
+        ...base,
+        enabled: on("events"),
+    });
+    const links = useAnalyticsQuery<LinksResponse>("/links", {
+        ...base,
+        enabled: on("links"),
+        params,
+    });
     const clients = useAnalyticsQuery<ClientsResponse>("/clients", {
         ...base,
-        enabled,
+        enabled: on("platform"),
         params,
     });
     const mods = useAnalyticsQuery<ModsResponse>("/mods", {
         ...base,
-        enabled,
+        enabled: on("platform"),
         params,
     });
     const perfDaily = useAnalyticsQuery<PerfDailyResponse>("/perf/daily", {
         ...base,
-        enabled,
+        enabled: on("platform"),
         params,
     });
-    const perf = useAnalyticsQuery<PerfResponse>("/perf", { ...base, enabled });
+    const perf = useAnalyticsQuery<PerfResponse>("/perf", {
+        ...base,
+        enabled: on("platform"),
+    });
     const perfProfiles = useAnalyticsQuery<PerfProfile[]>("/perf/profiles", {
         ...base,
-        enabled,
+        enabled: on("platform"),
         params: { limit: 50 },
     });
     const perfAfk = useAnalyticsQuery<PerfAfkResponse>("/perf/afk", {
@@ -184,17 +260,31 @@ function Analytics() {
     });
     const linkedAccounts = useAnalyticsQuery<LinkedAccountsResponse>(
         "/linked-accounts",
-        { ...base, enabled, params },
+        { ...base, enabled: on("linked"), params },
     );
+    const markers = useAnalyticsQuery<MarkersResponse>("/markers", {
+        ...base,
+        enabled,
+        params,
+    });
+    const chartMarkerList = useMemo(() => chartMarkers(markers.data), [markers.data]);
     const anyFetching = [
         overview,
+        overviewBefore,
         daily,
+        dailyBefore,
         retention,
+        engagementRetention,
         activity,
         hourly,
         sessions,
+        countries,
         catalog,
         monetization,
+        orders,
+        ordersBefore,
+        events,
+        links,
         clients,
         mods,
         perfDaily,
@@ -205,15 +295,11 @@ function Analytics() {
         health,
     ].some((query) => query.isFetching);
 
-    const tabs = TABS.filter((one) => one.id !== "revenue" || canSeeRevenue);
-    const { tab: wanted } = Route.useSearch();
-    const tab = tabs.find((one) => one.id === wanted)?.id ?? "overview";
-
     return (
         <Page>
             <PageHeader
                 title="Analytics"
-                description="Daily rollups of players, cosmetics, revenue and client health."
+                description="Daily rollups of players, cosmetics, orders, events and client health."
             />
             {/* Sits under the 3rem top bar, so range and tabs stay in reach. */}
             <div className="sticky top-12 z-[5] -mx-4 flex flex-col gap-2 border-b bg-background/90 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
@@ -232,7 +318,14 @@ function Analytics() {
                         setArmed(true);
                         setNonce((value) => value + 1);
                     }}
-                />
+                >
+                    {armed && (
+                        <NotesSheet
+                            notes={markers.data?.notes ?? []}
+                            rangeText={rangeLabel(range.start, range.end)}
+                        />
+                    )}
+                </FilterBar>
                 <div className="-mb-px [&>nav]:mt-0 [&>nav]:border-b-0">
                     <LinkTabs to="/analytics" tabs={tabs} active={tab} />
                 </div>
@@ -253,16 +346,25 @@ function Analytics() {
                 </Empty>
             ) : (
             <ExportScopeProvider scope={exportScope}>
+            <ChartMarkersProvider markers={chartMarkerList}>
                 {tab === "overview" && (
                     <>
                         <HealthStrip query={health} realtime={realtime} />
-                        <OverviewSection query={overview} />
-                        <DailySection query={daily} />
+                        <OverviewSection
+                            query={overview}
+                            previous={previous ? overviewBefore : undefined}
+                        />
+                        <DailySection
+                            query={daily}
+                            previous={previous ? dailyBefore : undefined}
+                            hourly={singleDay && hourlyAvailable ? hourly : undefined}
+                        />
                     </>
                 )}
                 {tab === "engagement" && (
                     <>
                         <RetentionSection query={retention} />
+                        <EngagementRetentionSection query={engagementRetention} />
                         <ActivitySection
                             heatmap={activity}
                             hourly={hourly}
@@ -271,6 +373,12 @@ function Analytics() {
                         <SessionsSection query={sessions} />
                     </>
                 )}
+                {tab === "countries" && (
+                    <CountriesSection
+                        query={countries}
+                        fetch={{ ...base, enabled: on("countries"), params }}
+                    />
+                )}
                 {tab === "catalog" && (
                     <CatalogSection
                         query={catalog}
@@ -278,11 +386,25 @@ function Analytics() {
                         setSort={setCatalogSort}
                         limit={catalogLimit}
                         setLimit={setCatalogLimit}
+                        canSeeRevenue={canSeeRevenue}
                     />
                 )}
                 {tab === "revenue" && canSeeRevenue && (
-                    <MonetizationSection query={monetization} />
+                    <>
+                        <OrdersSection
+                            query={orders}
+                            previous={previous ? ordersBefore : undefined}
+                        />
+                        <MonetizationSection query={monetization} />
+                    </>
                 )}
+                {tab === "events" && (
+                    <EventsSection
+                        query={events}
+                        fetch={{ ...base, enabled: on("events") }}
+                    />
+                )}
+                {tab === "links" && <LinksSection query={links} />}
                 {tab === "platform" && (
                     <>
                         <ClientsSection query={clients} />
@@ -299,6 +421,7 @@ function Analytics() {
                 {tab === "linked" && (
                     <LinkedAccountsSection query={linkedAccounts} />
                 )}
+            </ChartMarkersProvider>
             </ExportScopeProvider>
             )}
         </Page>

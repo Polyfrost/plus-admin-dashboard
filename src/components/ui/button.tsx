@@ -54,6 +54,8 @@ function Button({
 
   return (
     <Comp
+      // Not submit by default, so a stray button can't take a form's Enter.
+      {...(asChild ? {} : { type: "button" as const })}
       data-slot="button"
       data-variant={variant}
       data-size={size}

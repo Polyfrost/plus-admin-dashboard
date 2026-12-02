@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ApiError } from "@/lib/cosmetics-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +42,7 @@ export function useStoreSearch() {
         void navigate({
             search: (prev) => ({ ...prev, ...patch }) as never,
             replace: true,
+            resetScroll: false,
         });
     return [search, set] as const;
 }
@@ -254,3 +256,17 @@ export function EmptyList({
 }
 
 export const errorMessage = (error: unknown) => (error as Error).message;
+
+export const formatDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** A 403, or a bodiless 404 from a backend without the route, as a sentence. */
+export function friendlyError(error: unknown, feature: string): Error | null {
+    if (!error) return null;
+    if (error instanceof ApiError && error.status === 403) {
+        return new Error(`You don't have permission to see ${feature}.`);
+    }
+    if (error instanceof ApiError && error.status === 404 && error.message === "Request failed (404)") {
+        return new Error(`This backend doesn't support ${feature} yet.`);
+    }
+    return error as Error;
+}

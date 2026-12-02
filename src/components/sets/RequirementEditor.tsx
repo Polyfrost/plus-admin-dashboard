@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { X } from "lucide-react";
-import { inputClass } from "@/components/store/shared";
+import { OptionSelect, inputClass } from "@/components/store/shared";
 import { CosmeticPicker, type PickerItem } from "@/components/cosmetics/CosmeticPicker";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -84,18 +84,13 @@ export function RequirementEditor({
         <div role="group" aria-label={label} className="flex flex-col gap-2 rounded-xl border p-3">
             <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">{label}</span>
-                <select
+                <OptionSelect
                     value={value.kind}
-                    onChange={(event) => onChange(switchKind(value, event.target.value as RequirementDraft["kind"]))}
-                    className={cn(inputClass, "w-auto")}
+                    onChange={(kind) => onChange(switchKind(value, kind))}
+                    options={KINDS}
+                    className="w-auto"
                     aria-label={`${label} kind`}
-                >
-                    {KINDS.map((kind) => (
-                        <option key={kind.value} value={kind.value}>
-                            {kind.label}
-                        </option>
-                    ))}
-                </select>
+                />
                 {onRemove && (
                     <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()}`} className="ml-auto">
                         <X />

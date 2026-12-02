@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Save } from "lucide-react";
+import { useId, useState } from "react";
+import { RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation, useAdminQuery } from "@/lib/store-api";
 import { cn } from "@/lib/utils";
@@ -8,17 +8,23 @@ import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge, ErrorBanner, Field, PayloadPreview, inputClass } from "@/components/store/shared";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BYTE_UNITS, COUNT_UNITS, UNIT_SUFFIX, UnitInput, formatWithUnit, unitsForKey } from "@/components/unit-input";
+import { Badge, ErrorBanner, PayloadPreview, Toggle } from "@/components/store/shared";
 
 export const Route = createFileRoute("/settings")({
     component: SettingsPage,
 });
 
-/** Sections of numbers; rendered from whatever the backend sends, so new fields just appear. */
-type Settings = Record<string, Record<string, number>>;
+/** Sections of numbers and switches; rendered from whatever the backend sends, so new fields just appear. */
+type Settings = Record<string, Record<string, number | boolean>>;
+/** A field's new value; null while what's typed can't be saved. */
+type Draft = Record<string, number | boolean | null>;
 
 /** The backend's doc comments, for the fields that need one. */
 const HELP: Record<string, string> = {
+    "cluster_sharing.enabled": "Off turns every sync and share request away",
+    "perf.profiles_enabled": "Off drops uploaded performance profiles unread",
     "cluster_sharing.max_payload_bytes": "The largest a single instance may be",
     "cluster_sharing.max_account_bytes": "Everything a player syncs and shares, together",
     "cluster_sharing.public_share_ttl_secs": "How long a public share lasts after it was last downloaded or updated",
@@ -34,36 +40,22 @@ const SECTIONS: Record<string, string> = {
     chat: "Social chat limits.",
     outfits: "Wardrobe limits per player.",
     referrals: "Friend referral codes.",
+    perf: "Performance reports sent by the mod.",
 };
 
 const label = (key: string) => {
-    const words = key.replace(/_(secs|bytes)$/, "").replaceAll("_", " ");
+    const words = key.replace(UNIT_SUFFIX, "").replaceAll("_", " ");
     return words[0].toUpperCase() + words.slice(1);
 };
 
-/** A readable gloss under the raw number, for seconds and bytes. */
-function gloss(key: string, value: number): string | undefined {
-    if (key.endsWith("_secs")) {
-        const units: [number, string][] = [
-            [86_400, "day"],
-            [3_600, "hour"],
-            [60, "minute"],
-            [1, "second"],
-        ];
-        const [size, unit] = units.find(([size]) => value >= size && value % size === 0) ?? [1, "second"];
-        const n = value / size;
-        return `seconds · ${n} ${unit}${n === 1 ? "" : "s"}`;
-    }
-    if (key.endsWith("_bytes")) {
-        const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-        let n = value;
-        let i = 0;
-        while (n >= 1024 && i < units.length - 1) {
-            n /= 1024;
-            i++;
-        }
-        return `bytes · ${Number(n.toFixed(2))} ${units[i]}`;
-    }
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** Numbers are grouped by what they measure, in this order. */
+const KINDS = ["Sizes", "Durations", "Limits"];
+
+function kindOf(key: string) {
+    const units = unitsForKey(key);
+    return units === BYTE_UNITS ? "Sizes" : units === COUNT_UNITS ? "Limits" : "Durations";
 }
 
 function SettingsPage() {
@@ -89,15 +81,27 @@ function SettingsPage() {
 }
 
 function SettingsForm({ current }: { current: Settings }) {
-    const [draft, setDraft] = useState<Record<string, string>>({});
+    const [draft, setDraft] = useState<Draft>({});
+    const original = (path: string) => {
+        const [section, key] = path.split(".");
+        return current[section][key];
+    };
+    const set = (path: string, next: number | boolean | null) => {
+        const { [path]: _, ...rest } = draft;
+        setDraft(next === original(path) ? rest : { ...rest, [path]: next });
+    };
 
     // Only what changed goes out: the backend applies a JSON merge patch.
     const patch: Settings = {};
     let count = 0;
-    for (const [path, raw] of Object.entries(draft)) {
+    let invalid = 0;
+    for (const [path, value] of Object.entries(draft)) {
+        if (value === null) {
+            invalid++;
+            continue;
+        }
         const [section, key] = path.split(".");
-        if (raw.trim() === "" || Number(raw) === current[section][key]) continue;
-        (patch[section] ??= {})[key] = Number(raw);
+        (patch[section] ??= {})[key] = value;
         count++;
     }
 
@@ -111,69 +115,158 @@ function SettingsForm({ current }: { current: Settings }) {
         <form
             onSubmit={(event) => {
                 event.preventDefault();
+                if (!count || invalid) return;
                 save.mutate(undefined, {
-                    onSuccess: () => toast.success(`Saved ${count} setting${count === 1 ? "" : "s"}`),
+                    onSuccess: () => toast.success(`Saved ${plural(count, "setting")}`),
                 });
             }}
             className="flex flex-col gap-6"
         >
-            {Object.entries(current).map(([section, fields]) => (
-                <Card key={section}>
-                    <CardHeader>
-                        <CardTitle>{label(section)}</CardTitle>
-                        {SECTIONS[section] && <CardDescription>{SECTIONS[section]}</CardDescription>}
-                    </CardHeader>
-                    <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {Object.entries(fields).map(([key, value]) => {
-                            const path = `${section}.${key}`;
-                            const shown = draft[path] ?? String(value);
-                            const dirty = shown.trim() !== "" && Number(shown) !== value;
-                            return (
-                                <Field
-                                    key={key}
-                                    label={
-                                        <span className="flex items-center gap-2">
-                                            {label(key)}
-                                            {dirty && <Badge tone="blue">Changed</Badge>}
-                                        </span>
-                                    }
-                                    help={[gloss(key, Number(shown)), HELP[path]].filter(Boolean).join(" · ")}
-                                >
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        step={1}
-                                        value={shown}
-                                        onChange={(event) => setDraft({ ...draft, [path]: event.target.value })}
-                                        className={cn(inputClass, dirty && "border-primary")}
-                                    />
-                                </Field>
-                            );
-                        })}
-                    </CardContent>
-                </Card>
-            ))}
+            {Object.entries(current).map(([section, fields]) => {
+                const entries = Object.entries(fields);
+                const switches = entries.filter(([, value]) => typeof value === "boolean");
+                const numbers = entries.filter(([, value]) => typeof value === "number");
+                const groups = KINDS.map((title) => ({
+                    title,
+                    keys: numbers.map(([key]) => key).filter((key) => kindOf(key) === title),
+                })).filter((group) => group.keys.length);
+                const changed = Object.keys(draft).filter((path) => path.startsWith(`${section}.`)).length;
+                return (
+                    <Card key={section} id={section} className="scroll-mt-6">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                {label(section)}
+                                {changed > 0 && <Badge tone="blue">{plural(changed, "change")}</Badge>}
+                            </CardTitle>
+                            {SECTIONS[section] && <CardDescription>{SECTIONS[section]}</CardDescription>}
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-6">
+                            {switches.length > 0 && (
+                                <div className="flex flex-wrap gap-x-8 gap-y-4">
+                                    {switches.map(([key, value]) => {
+                                        const path = `${section}.${key}`;
+                                        const checked = (draft[path] as boolean | undefined) ?? (value as boolean);
+                                        return (
+                                            <Toggle
+                                                key={key}
+                                                label={
+                                                    <span className="flex items-center gap-2 font-medium">
+                                                        {label(key)}
+                                                        {checked !== value && <Badge tone="blue">Changed</Badge>}
+                                                    </span>
+                                                }
+                                                description={HELP[path]}
+                                                checked={checked}
+                                                onChange={(next) => set(path, next)}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            {groups.map((group) => (
+                                <fieldset key={group.title} className="flex flex-col gap-3">
+                                    {groups.length > 1 && (
+                                        <legend className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            {group.title}
+                                        </legend>
+                                    )}
+                                    <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+                                        {group.keys.map((key) => {
+                                            const path = `${section}.${key}`;
+                                            return (
+                                                <NumberSetting
+                                                    key={key}
+                                                    name={key}
+                                                    help={HELP[path]}
+                                                    original={fields[key] as number}
+                                                    value={path in draft ? (draft[path] as number | null) : (fields[key] as number)}
+                                                    onChange={(next) => set(path, next)}
+                                                />
+                                            );
+                                        })}
+                                    </div>
+                                </fieldset>
+                            ))}
+                        </CardContent>
+                    </Card>
+                );
+            })}
             <PayloadPreview body={patch} />
 
-            {(count > 0 || save.error) && (
+            {(count > 0 || invalid > 0 || save.error) && (
                 <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-xl border bg-popover p-3 shadow-lg">
                     <ErrorBanner error={save.error} />
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="text-sm" aria-live="polite">
-                            {count} unsaved change{count === 1 ? "" : "s"}
+                            {plural(count, "unsaved change")}
+                            {invalid > 0 && <span className="text-destructive"> · {plural(invalid, "field")} to fix first</span>}
                         </span>
                         <div className="flex gap-2">
-                            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setDraft({})}>
-                                Discard
+                            <Button variant="outline" disabled={save.isPending} onClick={() => setDraft({})}>
+                                Discard all
                             </Button>
-                            <Button type="submit" disabled={!count || save.isPending}>
+                            <Button type="submit" disabled={!count || invalid > 0 || save.isPending}>
                                 <Save />
-                                {save.isPending ? "Saving…" : "Save changes"}
+                                {save.isPending ? "Saving…" : `Save ${plural(count, "change")}`}
                             </Button>
                         </div>
                     </div>
                 </div>
             )}
         </form>
+    );
+}
+
+function NumberSetting({
+    name,
+    help,
+    original,
+    value,
+    onChange,
+}: {
+    name: string;
+    help?: string;
+    original: number;
+    value: number | null;
+    onChange: (next: number | null) => void;
+}) {
+    const id = useId();
+    const units = unitsForKey(name);
+    const was = formatWithUnit(original, units);
+    return (
+        <div className="flex flex-col gap-1.5">
+            <div className="flex min-h-6 items-center gap-2">
+                <label htmlFor={id} className="text-sm font-medium">
+                    {label(name)}
+                </label>
+                {value !== original && (
+                    <>
+                        <Badge tone="blue">Changed</Badge>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => onChange(original)}
+                                    aria-label={`Reset ${label(name).toLowerCase()} to ${was}`}
+                                    className="ml-auto text-muted-foreground"
+                                >
+                                    <RotateCcw />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reset to {was}</TooltipContent>
+                        </Tooltip>
+                    </>
+                )}
+            </div>
+            <UnitInput
+                id={id}
+                value={value}
+                onChange={onChange}
+                units={units}
+                className={cn(value !== original && "[&_input]:border-primary")}
+            />
+            {help && <p className="text-xs text-muted-foreground">{help}</p>}
+        </div>
     );
 }

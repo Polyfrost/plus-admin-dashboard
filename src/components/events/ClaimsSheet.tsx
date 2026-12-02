@@ -2,17 +2,17 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { useAdminQuery } from "@/lib/store-api";
 import { csvFilename, downloadCsv } from "@/lib/csv";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge, ErrorBanner, Pager, Table, inputClass } from "@/components/store/shared";
+import { Badge, ErrorBanner, Pager, Table } from "@/components/store/shared";
+import { FilterSelect } from "@/components/store/kit";
 import { EVENT_KINDS } from "./kinds";
 import { kindFields, type Claim, type EventView, type Granted } from "./types";
 
 const PAGE = 50;
 
-function describeGranted(granted: Granted, name: (id: number) => string): string {
+export function describeGranted(granted: Granted, name: (id: number) => string): string {
     switch (granted.type) {
         case "cosmetic":
             return [...granted.cosmetic_ids, ...granted.emote_ids].map(name).join(", ");
@@ -58,24 +58,16 @@ export function ClaimsSheet({
                     </SheetDescription>
                 </SheetHeader>
                 <div className="flex flex-wrap items-end gap-2 border-b p-4">
-                    <label className="flex flex-col gap-1.5 text-sm">
-                        <span className="font-medium">Slot</span>
-                        <select
-                            value={slot}
-                            onChange={(e) => {
-                                setSlot(e.target.value);
-                                setPage(1);
-                            }}
-                            className={cn(inputClass, "w-48")}
-                        >
-                            <option value="">Every slot</option>
-                            {slots.map((key) => (
-                                <option key={key} value={key}>
-                                    {key}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <FilterSelect
+                        label="Slot"
+                        value={slot || undefined}
+                        onChange={(next) => {
+                            setSlot(next ?? "");
+                            setPage(1);
+                        }}
+                        options={slots.map((key) => ({ value: key, label: key }))}
+                        all="Every slot"
+                    />
                     <Button
                         variant="outline"
                         className="ml-auto"

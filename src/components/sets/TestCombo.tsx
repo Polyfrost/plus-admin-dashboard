@@ -2,11 +2,10 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { FlaskConical } from "lucide-react";
 import { apiFetch, useSession } from "@/lib/session";
-import { Badge, ErrorBanner, inputClass } from "@/components/store/shared";
+import { Badge, ErrorBanner, OptionSelect } from "@/components/store/shared";
 import { CosmeticPicker } from "@/components/cosmetics/CosmeticPicker";
 import { useVariantItems } from "@/components/sets/RequirementEditor";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import {
     MAX_ACTIVE_BONUSES,
     MAX_PREVIEW_ITEMS,
@@ -35,10 +34,12 @@ export function TestCombo({ sets, catalog }: { sets: SetInfo[]; catalog: Catalog
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">
-                <select
+                <OptionSelect
                     value=""
-                    onChange={(event) => {
-                        const set = sets.find((item) => item.id === Number(event.target.value));
+                    placeholder="Fill from a set…"
+                    options={sets.map((set) => ({ value: String(set.id), label: set.name }))}
+                    onChange={(value) => {
+                        const set = sets.find((item) => item.id === Number(value));
                         if (!set) return;
                         const combo = comboForSet(set, catalog);
                         if (combo.ok) {
@@ -48,16 +49,9 @@ export function TestCombo({ sets, catalog }: { sets: SetInfo[]; catalog: Catalog
                             setFillError(`Couldn't fill from ${set.name}. ${combo.error}`);
                         }
                     }}
-                    className={cn(inputClass, "w-auto")}
+                    className="w-auto min-w-48"
                     aria-label="Fill from a set"
-                >
-                    <option value="">Fill from a set…</option>
-                    {sets.map((set) => (
-                        <option key={set.id} value={set.id}>
-                            {set.name}
-                        </option>
-                    ))}
-                </select>
+                />
                 <Button
                     type="button"
                     variant="ghost"

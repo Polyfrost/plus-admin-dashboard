@@ -19,15 +19,19 @@ import { TagsPanel } from "@/components/store/TagsPanel";
 import { CollectionsPanel } from "@/components/store/CollectionsPanel";
 import { OrdersPanel } from "@/components/store/OrdersPanel";
 import { ReferralsPanel } from "@/components/store/ReferralsPanel";
+import { RegionsPanel } from "@/components/store/RegionsPanel";
+import { SubscriptionsPanel } from "@/components/store/SubscriptionsPanel";
 
 const TABS = [
     { id: "products", label: "Products", perm: Perm.MANAGE_STORE, render: () => <ProductsPanel /> },
+    { id: "regions", label: "Regions", perm: Perm.MANAGE_STORE, render: () => <RegionsPanel /> },
     { id: "sales", label: "Sales", perm: Perm.MANAGE_DISCOUNTS, render: () => <DiscountsPanel key="sale" kind="sale" /> },
     { id: "coupons", label: "Coupons", perm: Perm.MANAGE_DISCOUNTS, render: () => <DiscountsPanel key="coupon" kind="coupon" /> },
     { id: "tags", label: "Tags", perm: Perm.MANAGE_COSMETICS, render: () => <TagsPanel /> },
     { id: "collections", label: "Collections", perm: Perm.MANAGE_COSMETICS, render: () => <CollectionsPanel /> },
     { id: "referrals", label: "Referrals", perm: Perm.MANAGE_REFERRALS, render: () => <ReferralsPanel /> },
     { id: "orders", label: "Orders", perm: Perm.VIEW_ORDERS, render: () => <OrdersPanel /> },
+    { id: "subscriptions", label: "Subscriptions", perm: Perm.VIEW_ORDERS, render: () => <SubscriptionsPanel /> },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -58,7 +62,7 @@ function StoreRoute() {
         <Page>
             <PageHeader
                 title="Store"
-                description="Products, prices, sales, coupons and tags, mirrored to PayNow. Uploading cosmetics lives on the Cosmetics page."
+                description="Products, regional prices, sales, coupons, tags and subscriptions, mirrored to PayNow. Uploading cosmetics lives on the Cosmetics page."
                 actions={<StoreMenu />}
             />
             <LinkTabs to="/store" tabs={tabs} active={tab?.id} />

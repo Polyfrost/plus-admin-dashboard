@@ -1,42 +1,119 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
+    Activity,
+    Clock,
+    Link2,
+    MessageSquare,
+    ShoppingCart,
+    UserCheck,
+    UserPlus,
+    Users,
+} from "lucide-react";
+import {
     formatDayLabel,
     formatDuration,
     formatHours,
     formatNumber,
+    percentChange,
     toHours,
+    utcToday,
+    type ActivityResponse,
     type DailyPoint,
     type DailyResponse,
 } from "@/lib/analytics";
 import { rangeLabel } from "@/lib/analytics-range";
+import { PROVIDERS } from "@/lib/store-api";
 import {
     ChartCard,
     ColumnChart,
     LineChart,
     SERIES_COLORS,
     Section,
+    StatTile,
     type ChartSeries,
     type TableData,
 } from "@/components/viz";
-import { SectionBody, seriesTable } from "@/components/analytics/shared";
+import {
+    SectionBody,
+    TileGrid,
+    optional,
+    previousData,
+    seriesTable,
+    versusLabel,
+} from "@/components/analytics/shared";
 
-type DailyMetric = Exclude<keyof DailyPoint, "day">;
+type DailyMetric = Exclude<keyof DailyPoint, "day" | "cosmetics_acquired_by_provider">;
 
 export function DailySection({
     query,
+    previous,
+    hourly,
 }: {
     query: UseQueryResult<DailyResponse>;
+    /** The period of the same length before, for percent changes. */
+    previous?: UseQueryResult<DailyResponse>;
+    /** Shown in place of the daily charts when the range is a single day. */
+    hourly?: UseQueryResult<ActivityResponse>;
 }) {
     return (
         <Section
             id="daily"
             title="Daily series"
-            description="One precomputed row per UTC day. The most recent days can still move — anything after computed_through is provisional."
+            description="One precomputed row per UTC day. The rollup includes today and refreshes it every 15 minutes, so the most recent days can still move — anything after computed_through is provisional. Percent changes compare against the period of the same length just before."
         >
             <SectionBody query={query} what="the daily series">
                 {(data, dimmed) => {
                     const days = data.days;
+                    const keys = days.map((day) => day.day);
                     const labels = days.map((day) => formatDayLabel(day.day));
+                    const before = previousData(query, previous);
+                    const header = (
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                            <span>{rangeLabel(data.start, data.end)}</span>
+                            <span>
+                                Final through{" "}
+                                <span className="text-foreground">
+                                    {data.computed_through
+                                        ? formatDayLabel(data.computed_through)
+                                        : "—"}
+                                </span>
+                            </span>
+                            <span>
+                                {days.length} {days.length === 1 ? "row" : "rows"}
+                            </span>
+                            {data.end === utcToday() && (
+                                <span>Today is still running</span>
+                            )}
+                        </div>
+                    );
+                    const totals = (
+                        <DailyTotals
+                            days={days}
+                            before={before?.days}
+                            changeLabel={
+                                before
+                                    ? versusLabel(before.start, before.end)
+                                    : undefined
+                            }
+                        />
+                    );
+
+                    if (days.length <= 1) {
+                        return (
+                            <div
+                                className={`flex flex-col gap-4 ${dimmed ? "opacity-50" : ""}`}
+                            >
+                                {header}
+                                {totals}
+                                {hourly && <HourlyCard query={hourly} />}
+                                <ChartCard
+                                    title="Every daily field"
+                                    subtitle="Every measure the daily rollup reports"
+                                    table={dailyTable(days)}
+                                />
+                            </div>
+                        );
+                    }
 
                     const metric = (
                         key: DailyMetric,
@@ -82,37 +159,13 @@ export function DailySection({
                     const sessionCounts = [
                         metric("sessions", "Sessions", SERIES_COLORS[0]),
                     ];
-                    const cosmetics = [
-                        metric(
-                            "cosmetics_acquired_paid",
-                            "Paid",
-                            SERIES_COLORS[0],
-                        ),
-                        metric(
-                            "cosmetics_acquired_free",
-                            "Free",
-                            SERIES_COLORS[1],
-                        ),
-                        metric(
-                            "cosmetics_acquired_granted",
-                            "Granted",
-                            SERIES_COLORS[2],
-                        ),
-                        // In-game and anything else outside the three bands,
-                        // so the stack adds up to every acquisition.
-                        {
-                            key: "cosmetics_acquired_other",
-                            name: "Other",
-                            color: SERIES_COLORS[3],
-                            values: days.map(
-                                (day) =>
-                                    day.cosmetics_acquired -
-                                    day.cosmetics_acquired_paid -
-                                    day.cosmetics_acquired_free -
-                                    day.cosmetics_acquired_granted,
-                            ),
-                        },
-                    ];
+                    // Coloured by place in `PROVIDERS`, so a provider keeps its colour across ranges.
+                    const cosmetics: ChartSeries[] = PROVIDERS.map((provider, index) => ({
+                        key: provider.value,
+                        name: provider.label,
+                        color: SERIES_COLORS[index],
+                        values: days.map((day) => day.cosmetics_acquired_by_provider?.[provider.value] ?? 0),
+                    })).filter((series) => series.values.some(Boolean));
                     const social = [
                         metric(
                             "friend_requests_sent",
@@ -167,20 +220,8 @@ export function DailySection({
                         <div
                             className={`flex flex-col gap-4 ${dimmed ? "opacity-50" : ""}`}
                         >
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
-                                <span>{rangeLabel(data.start, data.end)}</span>
-                                <span>
-                                    Final through{" "}
-                                    <span className="text-foreground">
-                                        {data.computed_through
-                                            ? formatDayLabel(
-                                                  data.computed_through,
-                                              )
-                                            : "—"}
-                                    </span>
-                                </span>
-                                <span>{days.length} rows</span>
-                            </div>
+                            {header}
+                            {totals}
 
                             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                                 <ChartCard
@@ -189,7 +230,8 @@ export function DailySection({
                                     table={seriesTable("Day", labels, activeUsers)}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={activeUsers}
                                     />
                                 </ChartCard>
@@ -199,7 +241,7 @@ export function DailySection({
                                     subtitle="Players who logged in vs players who played"
                                     table={seriesTable("Day", labels, logins)}
                                 >
-                                    <LineChart labels={labels} series={logins} />
+                                    <LineChart labels={labels} x={keys} series={logins} zoom />
                                 </ChartCard>
 
                                 <ChartCard
@@ -212,7 +254,8 @@ export function DailySection({
                                     )}
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={composition}
                                         stacked
                                     />
@@ -224,7 +267,8 @@ export function DailySection({
                                     table={seriesTable("Day", labels, registered)}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={registered}
                                         area
                                     />
@@ -241,7 +285,8 @@ export function DailySection({
                                     )}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={playtime}
                                         area
                                         formatValue={formatHours}
@@ -258,18 +303,20 @@ export function DailySection({
                                     )}
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={sessionCounts}
                                     />
                                 </ChartCard>
 
                                 <ChartCard
                                     title="Cosmetics acquired"
-                                    subtitle="Charged checkouts, zero-total checkouts, admin grants and the rest"
+                                    subtitle="By where each cosmetic came from"
                                     table={seriesTable("Day", labels, cosmetics)}
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={cosmetics}
                                         stacked
                                     />
@@ -280,7 +327,7 @@ export function DailySection({
                                     subtitle="Friend requests, friendships and blocks"
                                     table={seriesTable("Day", labels, social)}
                                 >
-                                    <LineChart labels={labels} series={social} />
+                                    <LineChart labels={labels} x={keys} series={social} zoom />
                                 </ChartCard>
 
                                 <ChartCard
@@ -289,7 +336,8 @@ export function DailySection({
                                     table={seriesTable("Day", labels, groups)}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={groups}
                                         area
                                     />
@@ -305,7 +353,8 @@ export function DailySection({
                                     )}
                                 >
                                     <LineChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={playSessions}
                                     />
                                 </ChartCard>
@@ -317,7 +366,8 @@ export function DailySection({
                                     className="xl:col-span-2"
                                 >
                                     <ColumnChart
-                                        labels={labels}
+                                        labels={labels} x={keys}
+                                        zoom
                                         series={linkHits}
                                     />
                                 </ChartCard>
@@ -348,8 +398,8 @@ function dailyTable(days: DailyPoint[]): TableData {
         ["Playtime", (day) => formatDuration(day.playtime_seconds)],
         ["Sessions", (day) => formatNumber(day.sessions)],
         ["Cosmetics", (day) => formatNumber(day.cosmetics_acquired)],
-        ["… paid", (day) => formatNumber(day.cosmetics_acquired_paid)],
-        ["… free", (day) => formatNumber(day.cosmetics_acquired_free)],
+        ["… paid", (day) => optional(day.cosmetics_acquired_paid)],
+        ["… free", (day) => optional(day.cosmetics_acquired_free)],
         ["… granted", (day) => formatNumber(day.cosmetics_acquired_granted)],
         // Sales counts come back null without View revenue; dropped below.
         ["Transactions", (day) => formatNumber(day.transactions_completed ?? 0)],
@@ -380,7 +430,7 @@ function dailyTable(days: DailyPoint[]): TableData {
         ["Link hits", (day) => formatNumber(day.tracked_link_hits)],
     ];
 
-    const sales = new Set(["Transactions", "… refunded", "… part refunded", "… charged back", "Gifts"]);
+    const sales = new Set(["… paid", "… free", "Transactions", "… refunded", "… part refunded", "… charged back", "Gifts"]);
     const shown = days.some((day) => day.transactions_completed !== null)
         ? columns
         : columns.filter(([label]) => !sales.has(label));
@@ -392,4 +442,140 @@ function dailyTable(days: DailyPoint[]): TableData {
             ...shown.map(([, read]) => read(day)),
         ]),
     };
+}
+
+const sum = (days: DailyPoint[], read: (day: DailyPoint) => number) =>
+    days.reduce((total, day) => total + read(day), 0);
+
+/** The range's totals, each against the same span just before it. */
+function DailyTotals({
+    days,
+    before,
+    changeLabel,
+}: {
+    days: DailyPoint[];
+    before?: DailyPoint[];
+    changeLabel?: string;
+}) {
+    if (days.length === 0) {
+        return (
+            <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                The rollup has no rows for this range yet.
+            </p>
+        );
+    }
+
+    const single = days.length === 1;
+    const mean = (rows: DailyPoint[], read: (day: DailyPoint) => number) =>
+        rows.length > 0 ? sum(rows, read) / rows.length : null;
+    const vs = (read: (rows: DailyPoint[]) => number | null) => ({
+        change:
+            before && before.length > 0
+                ? percentChange(read(days), read(before))
+                : null,
+        changeLabel,
+    });
+    const last = days[days.length - 1];
+
+    return (
+        <TileGrid>
+            <StatTile
+                icon={<Users size={16} />}
+                label={single ? "Daily active users" : "Average DAU"}
+                value={formatNumber(
+                    Math.round(mean(days, (day) => day.dau) ?? 0),
+                )}
+                sub={single ? "Played that day" : "Mean of the daily figures"}
+                {...vs((rows) => mean(rows, (day) => day.dau))}
+            />
+            <StatTile
+                icon={<UserCheck size={16} />}
+                label="Monthly active users"
+                value={formatNumber(last.mau)}
+                sub={`30 days to ${formatDayLabel(last.day)}`}
+                {...vs((rows) => rows[rows.length - 1]?.mau ?? null)}
+            />
+            <StatTile
+                icon={<UserPlus size={16} />}
+                label="New users"
+                value={formatNumber(sum(days, (day) => day.new_users))}
+                {...vs((rows) => sum(rows, (day) => day.new_users))}
+            />
+            <StatTile
+                icon={<Clock size={16} />}
+                label="Playtime"
+                value={formatDuration(sum(days, (day) => day.playtime_seconds))}
+                {...vs((rows) => sum(rows, (day) => day.playtime_seconds))}
+            />
+            <StatTile
+                icon={<Activity size={16} />}
+                label="Sessions"
+                value={formatNumber(sum(days, (day) => day.sessions))}
+                {...vs((rows) => sum(rows, (day) => day.sessions))}
+            />
+            <StatTile
+                icon={<ShoppingCart size={16} />}
+                label="Cosmetics acquired"
+                value={formatNumber(sum(days, (day) => day.cosmetics_acquired))}
+                sub="Distinct players per item per day"
+                {...vs((rows) => sum(rows, (day) => day.cosmetics_acquired))}
+            />
+            <StatTile
+                icon={<MessageSquare size={16} />}
+                label="Messages sent"
+                value={formatNumber(sum(days, (day) => day.messages_sent))}
+                {...vs((rows) => sum(rows, (day) => day.messages_sent))}
+            />
+            <StatTile
+                icon={<Link2 size={16} />}
+                label="Tracked link hits"
+                value={formatNumber(sum(days, (day) => day.tracked_link_hits))}
+                {...vs((rows) => sum(rows, (day) => day.tracked_link_hits))}
+            />
+        </TileGrid>
+    );
+}
+
+/** The single day's hours, from the hourly activity series. */
+function HourlyCard({ query }: { query: UseQueryResult<ActivityResponse> }) {
+    return (
+        <SectionBody query={query} what="the hourly series">
+            {(data) => {
+                const points = data.series ?? [];
+                const keys = points.map((point) => point.hour_start);
+                const labels = points.map(
+                    (point) => `${point.hour_start.slice(11, 13)}:00`,
+                );
+                const series: ChartSeries[] = [
+                    {
+                        key: "active",
+                        name: "Active players",
+                        color: SERIES_COLORS[0],
+                        values: points.map((point) => point.active_players),
+                    },
+                    {
+                        key: "sessions",
+                        name: "Sessions started",
+                        color: SERIES_COLORS[1],
+                        values: points.map((point) => point.sessions_started),
+                    },
+                    {
+                        key: "peak",
+                        name: "Peak concurrent",
+                        color: SERIES_COLORS[2],
+                        values: points.map((point) => point.peak_concurrent),
+                    },
+                ];
+                return (
+                    <ChartCard
+                        title="By hour"
+                        subtitle="One point per UTC hour of the day"
+                        table={seriesTable("Hour (UTC)", labels, series)}
+                    >
+                        <LineChart labels={labels} x={keys} series={series} />
+                    </ChartCard>
+                );
+            }}
+        </SectionBody>
+    );
 }

@@ -14,6 +14,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetsRouteImport } from './routes/sets'
 import { Route as PlayersRouteImport } from './routes/players'
 import { Route as LinksRouteImport } from './routes/links'
+import { Route as GiftCodesRouteImport } from './routes/gift-codes'
 import { Route as EventsRouteImport } from './routes/events'
 import { Route as CosmeticsRouteImport } from './routes/cosmetics'
 import { Route as ChatRouteImport } from './routes/chat'
@@ -44,6 +45,11 @@ const PlayersRoute = PlayersRouteImport.update({
 const LinksRoute = LinksRouteImport.update({
   id: '/links',
   path: '/links',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GiftCodesRoute = GiftCodesRouteImport.update({
+  id: '/gift-codes',
+  path: '/gift-codes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EventsRoute = EventsRouteImport.update({
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
+  '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
   '/sets': typeof SetsRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
+  '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
   '/sets': typeof SetsRoute
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/chat': typeof ChatRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
+  '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
   '/sets': typeof SetsRoute
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/cosmetics'
     | '/events'
+    | '/gift-codes'
     | '/links'
     | '/players'
     | '/sets'
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/cosmetics'
     | '/events'
+    | '/gift-codes'
     | '/links'
     | '/players'
     | '/sets'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/cosmetics'
     | '/events'
+    | '/gift-codes'
     | '/links'
     | '/players'
     | '/sets'
@@ -166,6 +178,7 @@ export interface RootRouteChildren {
   ChatRoute: typeof ChatRoute
   CosmeticsRoute: typeof CosmeticsRoute
   EventsRoute: typeof EventsRoute
+  GiftCodesRoute: typeof GiftCodesRoute
   LinksRoute: typeof LinksRoute
   PlayersRoute: typeof PlayersRoute
   SetsRoute: typeof SetsRoute
@@ -208,6 +221,13 @@ declare module '@tanstack/react-router' {
       path: '/links'
       fullPath: '/links'
       preLoaderRoute: typeof LinksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gift-codes': {
+      id: '/gift-codes'
+      path: '/gift-codes'
+      fullPath: '/gift-codes'
+      preLoaderRoute: typeof GiftCodesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/events': {
@@ -262,6 +282,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRoute,
   CosmeticsRoute: CosmeticsRoute,
   EventsRoute: EventsRoute,
+  GiftCodesRoute: GiftCodesRoute,
   LinksRoute: LinksRoute,
   PlayersRoute: PlayersRoute,
   SetsRoute: SetsRoute,

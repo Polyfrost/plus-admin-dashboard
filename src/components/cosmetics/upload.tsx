@@ -64,6 +64,12 @@ export const relativePath = (file: File) =>
 export const slotItems = (type: string) =>
     slotOptions(type).map((slot) => ({ id: slot as string, label: slot, hint: SLOT_HINTS[slot] }));
 
+export const SKIN_MODELS = [
+    { value: "", label: "Any" },
+    { value: "slim", label: "Slim only" },
+    { value: "wide", label: "Wide only" },
+];
+
 export const variantLabel = (variant: CatalogCosmetic) =>
     `${variant.variant_name ?? variant.name ?? "Variant"} (#${variant.id})`;
 

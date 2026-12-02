@@ -23,6 +23,7 @@ export function ConfirmDialog({
     description,
     action,
     destructive = true,
+    children,
 }: {
     open: boolean;
     onCancel: () => void;
@@ -31,6 +32,8 @@ export function ConfirmDialog({
     description?: ReactNode;
     action: string;
     destructive?: boolean;
+    /** Extra controls between the text and the buttons. */
+    children?: ReactNode;
 }) {
     return (
         <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
@@ -39,6 +42,7 @@ export function ConfirmDialog({
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
                 </AlertDialogHeader>
+                {children}
                 <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm}>

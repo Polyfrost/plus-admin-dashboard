@@ -68,9 +68,12 @@ export interface DailyPoint {
     playtime_seconds: number;
     sessions: number;
     cosmetics_acquired: number;
-    cosmetics_acquired_paid: number;
-    cosmetics_acquired_free: number;
+    /** Null without View revenue. */
+    cosmetics_acquired_paid: number | null;
+    cosmetics_acquired_free: number | null;
     cosmetics_acquired_granted: number;
+    /** Keyed by order `provider`. */
+    cosmetics_acquired_by_provider: Record<string, number>;
     /** Sales counts: null without View revenue. */
     transactions_completed: number | null;
     /** Sales made that day that were later refunded in full. */
@@ -174,37 +177,51 @@ export interface SessionsResponse {
     peak_concurrent?: PeakConcurrent | null;
 }
 
-export type CatalogSort = "views" | "acquisitions" | "conversion";
+/** `revenue` falls back to `acquisitions` without View revenue. */
+export type CatalogSort = "views" | "acquisitions" | "conversion" | "revenue";
 
-export interface CatalogEntry {
+export interface CatalogVariant {
     cosmetic_id: number;
-    name?: string | null;
+    variant_name?: string | null;
     views: number;
-    acquisitions: number;
-    /** Purchases that charged money, priced from the line that delivered it. */
-    acquisitions_paid: number;
-    /** Purchases whose line came to zero. */
-    acquisitions_free: number;
-    acquisitions_granted: number;
-    /** A line's total shared evenly between the cosmetics it delivered. */
-    revenue_minor?: number | null;
-    /** Acquisitions taken back because the buyer asked for their money. */
-    refunded?: number | null;
-    /** Acquisitions taken back because the buyer disputed the payment. */
-    charged_back?: number | null;
-    /** `acquisitions / views`, absent when the cosmetic was never viewed. */
-    conversion?: number | null;
-    /** From the most recent weekly snapshot at or before `end`. */
     owners?: number | null;
     equipped?: number | null;
-    /** `equipped / owners`: how many owners actually wear it. */
+}
+
+/** A variant group, or a cosmetic that has no variants. */
+export interface CatalogItem {
+    group_id?: number | null;
+    cosmetic_id?: number | null;
+    name?: string | null;
+    type: string;
+    /** Summed over a group's variants. */
+    views: number;
+    /** Distinct players who got the item each day, summed over the period. */
+    acquisitions: number;
+    acquisitions_granted: number;
+    acquisitions_event: number;
+    /** Sales figures: null without View revenue. */
+    acquisitions_paid?: number | null;
+    acquisitions_free?: number | null;
+    /** A line's total split evenly over the distinct items it delivered. */
+    revenue_minor?: number | null;
+    /** Returned order lines, counted on the day they were returned. */
+    refunded?: number | null;
+    charged_back?: number | null;
+    refunded_minor?: number | null;
+    charged_back_minor?: number | null;
+    conversion?: number | null;
+    /** From the latest weekly snapshot on or before `end`. */
+    owners?: number | null;
+    equipped?: number | null;
     shelf_rate?: number | null;
+    variants: CatalogVariant[];
 }
 
 export interface CatalogResponse {
     start: string;
     end: string;
-    cosmetics: CatalogEntry[];
+    items: CatalogItem[];
 }
 
 export interface MonetizationDay {
@@ -380,6 +397,271 @@ export interface RealtimeResponse {
     other: number;
 }
 
+export interface OrderTotals {
+    orders: number;
+    paid_orders: number;
+    free_orders: number;
+    /** Orders with no recorded amount; in `orders` but in neither split. */
+    unpriced_orders: number;
+    gift_orders: number;
+    buyers: number;
+    paying_buyers: number;
+    /** Buyers whose first order ever is booked in the period. */
+    new_buyers: number;
+    /** Buyers in the period with two or more orders ever, up to its end. */
+    repeat_buyers: number;
+    /** Tax included. */
+    gross_minor: number;
+    tax_minor: number;
+    net_of_tax_minor: number;
+    discount_minor: number;
+    /** Orders with money refunded, booked on the day of the refund. */
+    refunds: number;
+    refund_minor: number;
+    /** Orders disputed, booked on the day the chargeback landed. */
+    chargebacks: number;
+    chargeback_minor: number;
+    /** Gross minus refunds and chargebacks, tax included. */
+    net_revenue_minor: number;
+    average_paid_order_minor?: number | null;
+}
+
+export interface OrderDay {
+    day: string;
+    orders: number;
+    paid_orders: number;
+    free_orders: number;
+    buyers: number;
+    gross_minor: number;
+    tax_minor: number;
+    discount_minor: number;
+    refund_minor: number;
+    chargeback_minor: number;
+    net_revenue_minor: number;
+}
+
+export interface CountryOrders {
+    country?: string | null;
+    orders: number;
+    buyers: number;
+    gross_minor: number;
+    tax_minor: number;
+}
+
+export interface CouponOrders {
+    coupon_id: string;
+    discount_id?: number | null;
+    name?: string | null;
+    code?: string | null;
+    uses: number;
+    discount_minor: number;
+}
+
+export interface SaleOrders {
+    sale_id: string;
+    discount_id?: number | null;
+    name?: string | null;
+    orders: number;
+    units: number;
+    gross_minor: number;
+    discount_minor: number;
+}
+
+export interface CreatorCodeOrders {
+    code: string;
+    orders: number;
+    gross_minor: number;
+}
+
+export interface ProductOrders {
+    bundle_id?: number | null;
+    cosmetic_group_id?: number | null;
+    cosmetic_id?: number | null;
+    product_id: string;
+    name?: string | null;
+    orders: number;
+    units: number;
+    gross_minor: number;
+    /** Returned in the period, whenever the lines were sold. */
+    refunded_minor: number;
+}
+
+export interface OrdersResponse {
+    start: string;
+    end: string;
+    totals: OrderTotals;
+    days: OrderDay[];
+    countries: CountryOrders[];
+    coupons: CouponOrders[];
+    sales: SaleOrders[];
+    creator_codes: CreatorCodeOrders[];
+    products: ProductOrders[];
+}
+
+export interface CountrySummary {
+    /** ISO 3166-1 alpha-2; empty when unknown. */
+    country: string;
+    /** Active players summed over the days. */
+    active_player_days: number;
+    average_daily_active: number;
+    share_of_activity: number;
+    new_users: number;
+    playtime_seconds: number;
+    sessions: number;
+    average_session_seconds?: number | null;
+    playtime_per_active_day_seconds?: number | null;
+    peak_concurrent: number;
+    /** The UTC hour the country's daily peak fell in most often. */
+    usual_peak_hour?: number | null;
+    /** Days the country's peak fell in each UTC hour, 0 to 23. */
+    peak_hours: number[];
+}
+
+export interface CountryDay {
+    day: string;
+    active_players: number;
+    new_users: number;
+    playtime_seconds: number;
+    sessions: number;
+    peak_concurrent: number;
+    peak_hour?: number | null;
+}
+
+export interface CountriesResponse {
+    start: string;
+    end: string;
+    countries: CountrySummary[];
+    /** Only filled when a `country` is asked for. */
+    series: CountryDay[];
+}
+
+export interface EngagementRetention {
+    /** Days after the first login; 0 for `week_2`. */
+    day_offset: number;
+    /** Players for whom that day is over. */
+    eligible: number;
+    retained: number;
+    rate?: number | null;
+}
+
+export interface EngagementBucket {
+    /** Seconds for the numeric breakdowns, a country code for `by_country`. */
+    from: string;
+    /** Exclusive upper bound in seconds; null on the last bucket and for countries. */
+    to?: string | null;
+    players: number;
+    /** Days 1, 7, 14 and 30. */
+    retention: EngagementRetention[];
+    /** Played again on any of days 7 to 13. */
+    week_2: EngagementRetention;
+}
+
+export interface EngagementResponse {
+    start: string;
+    end: string;
+    /** First login in the period, first week over. */
+    players: number;
+    by_first_week_playtime: EngagementBucket[];
+    by_first_week_session_length: EngagementBucket[];
+    by_country: EngagementBucket[];
+}
+
+export interface EventSummary {
+    id: number;
+    name: string;
+    slug?: string | null;
+    starts_at: string;
+    ends_at: string;
+    first_day: string;
+    last_day: string;
+    /** Distinct players with at least one claim. */
+    participants: number;
+    claims: number;
+    /** Distinct players with playtime on a day the event touches. */
+    active_players: number;
+    active_participants: number;
+    participation_rate?: number | null;
+    /** First login between `starts_at` and `ends_at`. */
+    new_players: number;
+    new_players_claimed: number;
+}
+
+export interface EventSlotClaims {
+    slot: string;
+    /** Null for a slot claimed before it was removed from the event. */
+    opens_at?: string | null;
+    closes_at?: string | null;
+    claims: number;
+    first_claim_at?: string | null;
+    last_claim_at?: string | null;
+}
+
+export interface EventDayClaims {
+    day: string;
+    claims: number;
+    players: number;
+}
+
+export interface EventGrantedCosmetic {
+    cosmetic_group_id?: number | null;
+    cosmetic_id?: number | null;
+    name?: string | null;
+    players: number;
+}
+
+export interface EventRetention {
+    from: string;
+    to: string;
+    participants: number;
+    participants_retained: number;
+    participant_rate?: number | null;
+    non_participants: number;
+    non_participants_retained: number;
+    non_participant_rate?: number | null;
+}
+
+export interface EventDetail extends EventSummary {
+    slots: EventSlotClaims[];
+    claims_per_day: EventDayClaims[];
+    cosmetics_granted: number;
+    cosmetics: EventGrantedCosmetic[];
+    /** Null until the days after the event have all passed. */
+    retention?: EventRetention | null;
+}
+
+export interface LinkPerformanceDay {
+    day: string;
+    clicks: number;
+    new_visitors: number;
+    /** Null for a link without a creator code. */
+    code_orders?: number | null;
+    /** Null without a creator code or View revenue. */
+    code_revenue_minor?: number | null;
+}
+
+export interface LinkPerformance {
+    slug: string;
+    target_url: string;
+    referral_code?: string | null;
+    created_at: string;
+    /** Distinct visitors ever, the link's own counter. */
+    unique_visitors: number;
+    clicks: number;
+    new_visitors: number;
+    code_orders?: number | null;
+    code_revenue_minor?: number | null;
+    days: LinkPerformanceDay[];
+}
+
+export interface LinksResponse {
+    start: string;
+    end: string;
+    links: LinkPerformance[];
+}
+
+/** Clicks were only counted per day from this day; earlier ones read 0. */
+export const LINK_CLICKS_SINCE = "2026-12-02";
+
 /* ------------------------------------------------------------------ fetch */
 
 export type QueryParams = Record<string, string | number | null | undefined>;
@@ -428,6 +710,54 @@ export function daySpan(start: string, end: string): number {
     return Math.floor((to - from) / 86_400_000) + 1;
 }
 
+/** Relative change, or null when there is nothing to compare with. */
+export function percentChange(
+    current: number | null | undefined,
+    previous: number | null | undefined,
+): number | null {
+    if (current == null || previous == null || previous === 0) return null;
+    return (current - previous) / Math.abs(previous);
+}
+
+/** Pearson's r, or null under three points or without spread. */
+export function correlation(xs: number[], ys: number[]): number | null {
+    const n = Math.min(xs.length, ys.length);
+    if (n < 3) return null;
+    const mean = (values: number[]) =>
+        values.slice(0, n).reduce((sum, value) => sum + value, 0) / n;
+    const mx = mean(xs);
+    const my = mean(ys);
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (let i = 0; i < n; i++) {
+        sxy += (xs[i] - mx) * (ys[i] - my);
+        sxx += (xs[i] - mx) ** 2;
+        syy += (ys[i] - my) ** 2;
+    }
+    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+}
+
+/** Least-squares `y = intercept + slope * x`, or null without spread in x. */
+export function linearFit(
+    xs: number[],
+    ys: number[],
+): { slope: number; intercept: number } | null {
+    const n = Math.min(xs.length, ys.length);
+    if (n < 2) return null;
+    const mx = xs.slice(0, n).reduce((sum, value) => sum + value, 0) / n;
+    const my = ys.slice(0, n).reduce((sum, value) => sum + value, 0) / n;
+    let sxy = 0;
+    let sxx = 0;
+    for (let i = 0; i < n; i++) {
+        sxy += (xs[i] - mx) * (ys[i] - my);
+        sxx += (xs[i] - mx) ** 2;
+    }
+    if (sxx === 0) return null;
+    const slope = sxy / sxx;
+    return { slope, intercept: my - slope * mx };
+}
+
 /* -------------------------------------------------------------- formatting */
 
 export function formatNumber(value: number): string {
@@ -442,6 +772,18 @@ export function formatCompact(value: number): string {
         notation: "compact",
         maximumFractionDigits: 1,
     });
+}
+
+const countryNames = new Intl.DisplayNames(undefined, { type: "region" });
+
+/** An ISO country code as a name; empty means the country is unknown. */
+export function countryName(code: string | null | undefined): string {
+    if (!code?.trim()) return "Unknown";
+    try {
+        return countryNames.of(code.toUpperCase()) ?? code;
+    } catch {
+        return code;
+    }
 }
 
 export function formatDuration(totalSeconds: number): string {
