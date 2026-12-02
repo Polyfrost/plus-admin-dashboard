@@ -58,6 +58,7 @@ const PROVIDERS = [
     { value: "paynow", label: "PayNow" },
     { value: "polyfrost", label: "Free (no checkout)" },
     { value: "admin_grant", label: "Admin grant" },
+    { value: "event", label: "Event claim" },
     { value: "stripe", label: "Stripe" },
     { value: "ingame", label: "In game" },
 ] as const;
