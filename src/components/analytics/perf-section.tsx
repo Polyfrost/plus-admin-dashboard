@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
 import type { ChartMarker } from "@/lib/chart-markers";
-import { useState } from "react";
 import { Download } from "lucide-react";
 import { apiFetch } from "@/lib/session";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import {
     formatDateTime,
     formatDayLabel,
     formatNumber,
+    type PerfAfkResponse,
     type PerfDailyResponse,
     type PerfProfile,
     type PerfResponse,
@@ -32,11 +33,13 @@ export function PerfSection({
     daily,
     regressions,
     profiles,
+    afk,
 }: {
     env: string;
     daily: UseQueryResult<PerfDailyResponse>;
     regressions: UseQueryResult<PerfResponse>;
     profiles: UseQueryResult<PerfProfile[]>;
+    afk: UseQueryResult<PerfAfkResponse>;
 }) {
     return (
         <Section
@@ -57,6 +60,9 @@ export function PerfSection({
                     {(data, dimmed) => (
                         <ProfileTable env={env} data={data} dimmed={dimmed} />
                     )}
+                </SectionBody>
+                <SectionBody query={afk} what="AFK profiler diagnostics">
+                    {(data, dimmed) => <AfkTable data={data} dimmed={dimmed} />}
                 </SectionBody>
             </div>
         </Section>
@@ -195,31 +201,92 @@ function RegressionTable({
             <ChartCard
                 className={dimmed ? "opacity-50" : ""}
                 title="Detected regressions"
-                subtitle="Mod updates after which the same players on the same setup lost FPS. Solo counts transitions where that mod was the only change. Based on the 30 days of reports before Updated; rows drop off 30 days after their last update, independent of the range."
+                subtitle="Mod changes after which the same players on the same setup did worse than players who changed nothing. Changes that ship together are grouped into one row (listed after +). Adjusted is the ratio after removing the change seen in those unchanged players. Solo counts players whose only changes were in that group. Based on the 30 days of reports before Updated and rechecked hourly; a row drops off within two hours once the regression no longer shows, independent of the range."
                 tableMaxHeight="28rem"
                 table={{
                     columns: [
                         "Mod",
+                        "Kind",
                         "Change",
                         "Minecraft",
                         "Metric",
                         "Pairs",
                         "FPS change",
+                        "Adjusted",
                         "Solo pairs",
                         "Solo change",
                         "Updated",
                     ],
-                    rows: data.regressions.map((row) => [
-                        row.mod_id,
-                        `${row.from_version} → ${row.to_version}`,
-                        `${row.minecraft_version} ${row.loader}`,
-                        row.metric,
-                        formatNumber(row.pairs),
-                        formatRatio(row.ratio),
-                        formatNumber(row.solo_pairs),
-                        row.solo_ratio === null ? "—" : formatRatio(row.solo_ratio),
-                        formatDateTime(row.updated_at),
-                    ]),
+                    rows: [...data.regressions]
+                        .sort((a, b) => +(a.kind !== "update") - +(b.kind !== "update"))
+                        .map((row) => {
+                            const dim = (cell: ReactNode) =>
+                                row.kind === "update" ? (
+                                    cell
+                                ) : (
+                                    <span className="opacity-60">{cell}</span>
+                                );
+                            return [
+                                <span>
+                                    {dim(row.mod_id)}
+                                    {row.bundle.length > 0 && (
+                                        <span className="text-xs opacity-60">
+                                            {" + "}
+                                            {row.bundle.join(", ")}
+                                        </span>
+                                    )}
+                                </span>,
+                                dim(row.kind),
+                                dim(`${row.from_version} → ${row.to_version}`),
+                                dim(`${row.minecraft_version} ${row.loader}`),
+                                dim(row.metric),
+                                dim(formatNumber(row.pairs)),
+                                dim(formatRatio(row.ratio)),
+                                dim(
+                                    row.adjusted_ratio === null
+                                        ? "—"
+                                        : formatRatio(row.adjusted_ratio),
+                                ),
+                                dim(formatNumber(row.solo_pairs)),
+                                dim(
+                                    row.solo_ratio === null
+                                        ? "—"
+                                        : formatRatio(row.solo_ratio),
+                                ),
+                                dim(formatDateTime(row.updated_at)),
+                            ];
+                        }),
+                }}
+            />
+        </ExportScopeProvider>
+    );
+}
+
+function AfkTable({
+    data,
+    dimmed,
+}: {
+    data: PerfAfkResponse;
+    dimmed: boolean;
+}) {
+    const rows = Object.entries(data.totals)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, total]) => [
+            key,
+            key === "max_idle_seconds"
+                ? `${formatNumber(Math.round(total / data.reports))} s avg`
+                : formatNumber(total),
+        ]);
+    return (
+        <ExportScopeProvider scope="last-14-days">
+            <ChartCard
+                className={dimmed ? "opacity-50" : ""}
+                title="AFK profiler"
+                subtitle={`Counters summed over the ${formatNumber(data.reports)} reports from the last 14 days that carried AFK data. Max idle is the average per report.`}
+                tableMaxHeight="28rem"
+                table={{
+                    columns: ["Counter", "Total"],
+                    rows: data.reports === 0 ? [["No AFK data reported", "—"]] : rows,
                 }}
             />
         </ExportScopeProvider>
