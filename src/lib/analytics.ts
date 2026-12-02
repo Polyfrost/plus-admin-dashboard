@@ -300,6 +300,9 @@ export interface PerfRegression {
     minecraft_version: string;
     loader: string;
     mod_id: string;
+    kind: "update" | "added" | "removed";
+    bundle: string[];
+    adjusted_ratio: number | null;
     from_version: string;
     to_version: string;
     metric: string;
@@ -313,6 +316,11 @@ export interface PerfRegression {
 
 export interface PerfResponse {
     regressions: PerfRegression[];
+}
+
+export interface PerfAfkResponse {
+    reports: number;
+    totals: Record<string, number>;
 }
 
 export interface PerfProfile {

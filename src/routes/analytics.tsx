@@ -15,6 +15,7 @@ import {
     type LinkedAccountsResponse,
     type ModsResponse,
     type PerfDailyResponse,
+    type PerfAfkResponse,
     type PerfProfile,
     type PerfResponse,
     type MonetizationResponse,
@@ -177,6 +178,10 @@ function Analytics() {
         enabled,
         params: { limit: 50 },
     });
+    const perfAfk = useAnalyticsQuery<PerfAfkResponse>("/perf/afk", {
+        ...base,
+        enabled,
+    });
     const linkedAccounts = useAnalyticsQuery<LinkedAccountsResponse>(
         "/linked-accounts",
         { ...base, enabled, params },
@@ -195,6 +200,7 @@ function Analytics() {
         perfDaily,
         perf,
         perfProfiles,
+        perfAfk,
         linkedAccounts,
         health,
     ].some((query) => query.isFetching);
@@ -286,6 +292,7 @@ function Analytics() {
                             daily={perfDaily}
                             regressions={perf}
                             profiles={perfProfiles}
+                            afk={perfAfk}
                         />
                     </>
                 )}
