@@ -3,7 +3,7 @@ import { Ellipsis, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation } from "@/lib/store-api";
 import { useRequiredMe } from "@/lib/session";
-import { Perm, has } from "@/lib/permissions";
+import { Perm, hasAny } from "@/lib/permissions";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +23,8 @@ import { RegionsPanel } from "@/components/store/RegionsPanel";
 import { SubscriptionsPanel } from "@/components/store/SubscriptionsPanel";
 
 const TABS = [
-    { id: "products", label: "Products", perm: Perm.MANAGE_STORE, render: () => <ProductsPanel /> },
+    // Bundles are managed with MANAGE_COSMETICS; listing rules and prices need MANAGE_STORE.
+    { id: "products", label: "Products", perm: Perm.MANAGE_STORE | Perm.MANAGE_COSMETICS, render: () => <ProductsPanel /> },
     { id: "regions", label: "Regions", perm: Perm.MANAGE_STORE, render: () => <RegionsPanel /> },
     { id: "sales", label: "Sales", perm: Perm.MANAGE_DISCOUNTS, render: () => <DiscountsPanel key="sale" kind="sale" /> },
     { id: "coupons", label: "Coupons", perm: Perm.MANAGE_DISCOUNTS, render: () => <DiscountsPanel key="coupon" kind="coupon" /> },
@@ -54,7 +55,7 @@ export const Route = createFileRoute("/store")({
 
 function StoreRoute() {
     const { permissions } = useRequiredMe();
-    const tabs = TABS.filter((candidate) => has(permissions, candidate.perm));
+    const tabs = TABS.filter((candidate) => hasAny(permissions, candidate.perm));
     const { tab: wanted } = Route.useSearch();
     const tab = tabs.find((candidate) => candidate.id === wanted) ?? tabs[0];
 

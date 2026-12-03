@@ -210,13 +210,16 @@ export function ProductsPanel() {
     // A link to an unsold unit (from the cosmetic drawer) opens the sell dialog instead.
     const unsold = rows.find((row) => row.key === search.product && !row.product);
     useEffect(() => {
-        if (!unsold) return;
+        if (!unsold || !canManage) return;
         setCreating([unsold.key]);
         set({ product: undefined, section: undefined });
     }, [unsold?.key]);
 
-    const open = (row: Row) => (row.product ? set({ product: row.key }) : setCreating([row.key]));
-    const canUnlist = has(useRequiredMe().permissions, Perm.MANAGE_STORE);
+    const { permissions } = useRequiredMe();
+    // Bundles and prices are MANAGE_COSMETICS; listing rules, regions and unlisting are MANAGE_STORE.
+    const canManage = has(permissions, Perm.MANAGE_COSMETICS);
+    const canUnlist = has(permissions, Perm.MANAGE_STORE);
+    const open = (row: Row) => (row.product ? set({ product: row.key }) : canManage && setCreating([row.key]));
     const [unlisting, setUnlisting] = useState<Product | null>(null);
 
     return (
@@ -237,10 +240,12 @@ export function ProductsPanel() {
                     onChange={(next) => set({ sort: next === "name" ? undefined : next })}
                     options={SORTS}
                 />
-                <Button className="ml-auto" onClick={() => setCreating([])}>
-                    <Plus />
-                    New product
-                </Button>
+                {canManage && (
+                    <Button className="ml-auto" onClick={() => setCreating([])}>
+                        <Plus />
+                        New product
+                    </Button>
+                )}
             </Toolbar>
             <p className="text-sm text-muted-foreground">
                 A product is one cosmetic (a variant group sells as one) or a bundle. Uploading never puts a cosmetic on sale:
@@ -269,6 +274,7 @@ export function ProductsPanel() {
                                     <ProductRow
                                         row={row}
                                         plan={row.product?.kind === "bundles" ? plans.get(row.product.id) : undefined}
+                                        canSell={canManage}
                                         onOpen={() => open(row)}
                                     />
                                     {canUnlist && row.product && row.status !== "unsold" && (
@@ -290,7 +296,13 @@ export function ProductsPanel() {
                             product={editing.product}
                             units={units}
                             collections={collections.data?.collections ?? []}
-                            section={search.section === "listing" || search.section === "regions" ? search.section : "details"}
+                            canManage={canManage}
+                            canStore={canUnlist}
+                            section={
+                                canUnlist && (search.section === "listing" || search.section === "regions")
+                                    ? search.section
+                                    : "details"
+                            }
                             onDeleted={() => set({ product: undefined, section: undefined })}
                         />
                     )}
@@ -313,7 +325,17 @@ export function ProductsPanel() {
     );
 }
 
-function ProductRow({ row, plan, onOpen }: { row: Row; plan: number | undefined; onOpen: () => void }) {
+function ProductRow({
+    row,
+    plan,
+    canSell,
+    onOpen,
+}: {
+    row: Row;
+    plan: number | undefined;
+    canSell: boolean;
+    onOpen: () => void;
+}) {
     return (
         <button
             type="button"
@@ -335,7 +357,7 @@ function ProductRow({ row, plan, onOpen }: { row: Row; plan: number | undefined;
             {row.product ? (
                 <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
             ) : (
-                <span className="text-xs font-medium text-primary">Sell…</span>
+                canSell && <span className="text-xs font-medium text-primary">Sell…</span>
             )}
         </button>
     );
@@ -455,7 +477,7 @@ function CreateProduct({
                 <span className="font-medium">Cosmetics</span>
                 <CosmeticPicker items={items.items} value={selected} onChange={setSelected} title="Choose what to sell" />
             </div>
-            {picked.length === 1 && (
+            {picked.length < 2 && (
                 <Toggle
                     label="Sell it as a bundle instead"
                     description="Its own name, cover and price, separate from the cosmetic"
@@ -518,6 +540,8 @@ function ProductEditor({
     product,
     units,
     collections,
+    canManage,
+    canStore,
     section,
     onDeleted,
 }: {
@@ -525,6 +549,8 @@ function ProductEditor({
     product: Product;
     units: CosmeticUnit[];
     collections: Collection[];
+    canManage: boolean;
+    canStore: boolean;
     /** The tab it opens on: `?section=listing` deep-links to the listing rules. */
     section: "details" | "listing" | "regions";
     onDeleted: () => void;
@@ -544,19 +570,23 @@ function ProductEditor({
             <Tabs defaultValue={section} className="p-4">
                 <TabsList>
                     <TabsTrigger value="details">Details</TabsTrigger>
-                    <TabsTrigger value="listing">Listing rules</TabsTrigger>
-                    <TabsTrigger value="regions">Regional prices</TabsTrigger>
+                    {canStore && <TabsTrigger value="listing">Listing rules</TabsTrigger>}
+                    {canStore && <TabsTrigger value="regions">Regional prices</TabsTrigger>}
                 </TabsList>
                 <TabsContent value="details" className="pt-2">
-                    <ProductDetails product={product} units={units} collections={collections} />
-                    <ProductTools product={product} onDeleted={onDeleted} />
+                    <ProductDetails product={product} units={units} collections={collections} canManage={canManage} />
+                    <ProductTools product={product} canManage={canManage} onDeleted={onDeleted} />
                 </TabsContent>
-                <TabsContent value="listing" className="pt-2">
-                    <ListingEditor product={product} units={units} />
-                </TabsContent>
-                <TabsContent value="regions" className="pt-2">
-                    <RegionalPrices product={product} />
-                </TabsContent>
+                {canStore && (
+                    <>
+                        <TabsContent value="listing" className="pt-2">
+                            <ListingEditor product={product} units={units} />
+                        </TabsContent>
+                        <TabsContent value="regions" className="pt-2">
+                            <RegionalPrices product={product} />
+                        </TabsContent>
+                    </>
+                )}
             </Tabs>
         </>
     );
@@ -628,7 +658,15 @@ function UnlistDialog({ product, onClose, onDone }: { product: Product; onClose:
     );
 }
 
-function ProductTools({ product, onDeleted }: { product: Product; onDeleted: () => void }) {
+function ProductTools({
+    product,
+    canManage,
+    onDeleted,
+}: {
+    product: Product;
+    canManage: boolean;
+    onDeleted: () => void;
+}) {
     const canUnlist = has(useRequiredMe().permissions, Perm.MANAGE_STORE) && isSold(product);
     const [unlisting, setUnlisting] = useState(false);
     const remove = useAdminMutation<number>((id) => ({
@@ -681,7 +719,7 @@ function ProductTools({ product, onDeleted }: { product: Product; onDeleted: () 
                     )}
                 </>
             )}
-            {product.kind === "cosmetics" ? (
+            {!canManage ? null : product.kind === "cosmetics" ? (
                 <>
                     <Button
                         variant="outline"
@@ -700,7 +738,7 @@ function ProductTools({ product, onDeleted }: { product: Product; onDeleted: () 
                     <ConfirmDelete
                         label="Delete bundle"
                         title={`Delete the bundle "${product.bundle.name}"?`}
-                        description="Players who bought it keep its cosmetics. This can't be undone."
+                        description="Turns the bundle off so nobody can buy it. Players who bought it keep its cosmetics. Its PayNow product stays until you unlist it."
                         pending={remove.isPending}
                         onConfirm={() =>
                             remove.mutate(product.id, {
@@ -749,10 +787,12 @@ function ProductDetails({
     product,
     units,
     collections,
+    canManage,
 }: {
     product: Product;
     units: CosmeticUnit[];
     collections: Collection[];
+    canManage: boolean;
 }) {
     const items = useCosmeticItems("key");
     const source =
@@ -812,55 +852,60 @@ function ProductDetails({
             }}
             className="flex flex-col gap-4"
         >
-            {product.kind === "cosmetics" && product.unit.group_id !== null && (
-                <p className="text-xs text-muted-foreground">
-                    A variant group: the name and visibility apply to the group, the price and description to every variant.
-                </p>
-            )}
-            <Toggle
-                label="Listed in store"
-                description="Off hides it from the store; owners keep it"
-                checked={enabled}
-                onChange={setEnabled}
-            />
-            <div className="flex flex-wrap gap-3">
-                <Field label="Name">
-                    <Input value={name} onChange={(event) => setName(event.target.value)} required />
-                </Field>
-                <Field label="Price (USD)" className="max-w-40">
-                    <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={price}
-                        onChange={(event) => setPrice(event.target.value)}
-                        required
-                    />
-                </Field>
-            </div>
-            {product.kind === "bundles" && (
-                <div className="flex flex-col gap-1.5 text-sm">
-                    <span className="font-medium">Contents</span>
-                    <CosmeticPicker
-                        items={items.items}
-                        value={contents}
-                        onChange={setContents}
-                        title="Bundle contents"
-                        invalid={!contents.length}
-                    />
+            {/* Every field saves through a MANAGE_COSMETICS endpoint. */}
+            <fieldset disabled={!canManage} className="contents">
+                {product.kind === "cosmetics" && product.unit.group_id !== null && (
+                    <p className="text-xs text-muted-foreground">
+                        A variant group: the name and visibility apply to the group, the price and description to every variant.
+                    </p>
+                )}
+                <Toggle
+                    label="Listed in store"
+                    description="Off hides it from the store; owners keep it"
+                    checked={enabled}
+                    onChange={setEnabled}
+                />
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Name">
+                        <Input value={name} onChange={(event) => setName(event.target.value)} required />
+                    </Field>
+                    <Field label="Price (USD)" className="max-w-40">
+                        <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={price}
+                            onChange={(event) => setPrice(event.target.value)}
+                            required
+                        />
+                    </Field>
                 </div>
-            )}
-            <Field label="Collection">
-                <CollectionSelect collections={collections} value={collection} onChange={setCollection} />
-            </Field>
-            <Field label="Description">
-                <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />
-            </Field>
-            <PayloadPreview body={body} />
-            <ErrorBanner error={save.error} />
-            <Button type="submit" className="w-fit" disabled={Object.keys(body).length === 1 || save.isPending}>
-                {save.isPending ? "Saving…" : "Save details"}
-            </Button>
+                {product.kind === "bundles" && (
+                    <div className="flex flex-col gap-1.5 text-sm">
+                        <span className="font-medium">Contents</span>
+                        <CosmeticPicker
+                            items={items.items}
+                            value={contents}
+                            onChange={setContents}
+                            title="Bundle contents"
+                            invalid={!contents.length}
+                        />
+                    </div>
+                )}
+                <Field label="Collection">
+                    <CollectionSelect collections={collections} value={collection} onChange={setCollection} />
+                </Field>
+                <Field label="Description">
+                    <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />
+                </Field>
+                <PayloadPreview body={body} />
+                <ErrorBanner error={save.error} />
+                {canManage && (
+                    <Button type="submit" className="w-fit" disabled={Object.keys(body).length === 1 || save.isPending}>
+                        {save.isPending ? "Saving…" : "Save details"}
+                    </Button>
+                )}
+            </fieldset>
         </form>
     );
 }
