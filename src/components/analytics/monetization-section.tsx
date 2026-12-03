@@ -218,7 +218,7 @@ export function MonetizationSection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={revenue}
                                         formatValue={amount}
                                         formatTick={formatCompact}
@@ -235,7 +235,7 @@ export function MonetizationSection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={transactions}
                                     />
                                 </ChartCard>
@@ -247,7 +247,7 @@ export function MonetizationSection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={payers}
                                     />
                                 </ChartCard>

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiFetch, useSession } from "@/lib/session";
-import { adminRequest, type Catalog, type CatalogCosmetic } from "@/lib/store-api";
+import { adminRequest, usePagedQuery, type Catalog, type CatalogCosmetic, type Paged } from "@/lib/store-api";
 import type { BonusRef, Send } from "@/lib/sets-api";
 
 export const PLAYER_SLOTS = [
@@ -400,6 +400,8 @@ export interface PlayerSummary {
         blocks: number;
         blocked_by: number;
         orders: number;
+        /** Players who used their invite code, plus any staff adjustment. */
+        invites: number;
         event_claims: number;
     };
     playtime_seconds: number;
@@ -418,6 +420,8 @@ export interface OwnedVariant {
     expires_at: string | null;
     transaction_id: number | null;
     transaction_line_id: number | null;
+    cover_url: string | null;
+    preview_url: string | null;
 }
 
 export type OwnedItem =
@@ -434,8 +438,8 @@ export interface Outfit {
     updated_at: string;
 }
 
-export interface PlayerInventory {
-    items: OwnedItem[];
+/** A page of owned items, plus the whole of what is equipped and the outfits. */
+export interface PlayerInventory extends Paged<OwnedItem> {
     equipped: Record<string, number>;
     outfits: Outfit[];
 }
@@ -512,11 +516,20 @@ export interface PlayerSocial {
     outgoing_requests: FriendRequest[];
     blocking: Block[];
     blocked_by: Block[];
-    groups: { group_id: number; kind: string; name: string | null; role: string; joined_at: string }[];
     party: { id: string; leader: PlayerRef | null; members: PlayerRef[]; joined_at: string } | null;
     referred_by: Referral | null;
     referred: Referral[];
     creator_codes: { transaction_id: number; referral_code: string; created_at: string }[];
+}
+
+export interface GroupMembership {
+    group_id: number;
+    kind: string;
+    /** A Special Chat group. */
+    special: boolean;
+    name: string | null;
+    role: string;
+    joined_at: string;
 }
 
 export interface FriendRequest {
@@ -606,6 +619,12 @@ export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "soc
         enabled: true,
         retry: false,
     });
+}
+
+/** A paged part of the profile, refreshed with the rest of it. */
+export function usePlayerPage<T, R extends Paged<T> = Paged<T>>(uuid: string, part: string, size?: number) {
+    const session = useSession();
+    return usePagedQuery<T, R>(adminPlayerPath(uuid, part), size, playerKey(session.env, uuid));
 }
 
 export function usePlayerActivity(uuid: string, start: string, end: string) {

@@ -1,3 +1,4 @@
+import { ChartMarkersFor } from "@/components/analytics/notes";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -338,7 +339,7 @@ function LinkPerformanceSheet({ env, slug, onClose }: { env: string; slug: strin
                         <Skeleton className="h-64" />
                     ) : (
                         link && (
-                            <>
+                            <ChartMarkersFor start={days[0]?.day} end={days.at(-1)?.day}>
                                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                                     <StatTile label="Clicks" value={formatNumber(link.clicks)} />
                                     <StatTile label="New visitors" value={formatNumber(link.new_visitors)} sub={`${formatNumber(link.unique_visitors)} ever`} />
@@ -365,6 +366,7 @@ function LinkPerformanceSheet({ env, slug, onClose }: { env: string; slug: strin
                                 >
                                     <LineChart
                                         labels={labels}
+                                        x={days.map((day) => day.day)}
                                         series={[
                                             {
                                                 key: "clicks",
@@ -388,6 +390,7 @@ function LinkPerformanceSheet({ env, slug, onClose }: { env: string; slug: strin
                                     >
                                         <ColumnChart
                                             labels={labels}
+                                            x={days.map((day) => day.day)}
                                             series={[
                                                 {
                                                     key: "orders",
@@ -399,7 +402,7 @@ function LinkPerformanceSheet({ env, slug, onClose }: { env: string; slug: strin
                                         />
                                     </ChartCard>
                                 )}
-                            </>
+                            </ChartMarkersFor>
                         )
                     )}
                 </div>

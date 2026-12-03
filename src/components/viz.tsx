@@ -10,7 +10,6 @@ import {
     AreaChart,
     Bar,
     BarChart,
-    Brush,
     CartesianGrid,
     Cell,
     Legend,
@@ -30,10 +29,8 @@ import {
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
 import {
-    MARKER_KINDS,
     placeMarkers,
     type ChartMarker,
-    type MarkerKind,
     type PlacedMarker,
 } from "@/lib/chart-markers";
 
@@ -183,52 +180,63 @@ interface PlotProps {
     formatValue?: (value: number) => string;
     /** Terse, used by the y-axis ticks. */
     formatTick?: (value: number) => string;
-    zoom?: boolean;
     /** Days or ISO hours behind `labels`; given, the chart shows markers. */
     x?: string[];
     markers?: ChartMarker[];
 }
 
-/** Bumping `generation` remounts the brush at full range, clearing the zoom. */
-function useZoom(length: number) {
-    const [state, setState] = useState({ length, generation: 0, zoomed: false });
-    if (state.length !== length) {
-        setState({ length, generation: state.generation + 1, zoomed: false });
-    }
+type ChartPointer = { activeLabel?: string | number };
 
-    const brush = (
-        <Brush
-            key={state.generation}
-            dataKey="label"
-            height={22}
-            travellerWidth={8}
-            stroke={INK.muted}
-            fill="var(--muted)"
-            onChange={({ startIndex, endIndex }) => {
-                const zoomed = startIndex > 0 || endIndex < length - 1;
-                setState((current) =>
-                    current.zoomed === zoomed ? current : { ...current, zoomed },
+/** Drag across the plot to compare two points, like a stock chart. */
+function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value: number) => string) {
+    const key = `${labels.length}:${labels[0]}`;
+    const [span, setSpan] = useState<{ key: string; from: number; to: number; dragging: boolean } | null>(null);
+    const current = span?.key === key ? span : null;
+    const at = (state: ChartPointer) => labels.indexOf(String(state.activeLabel));
+    const finish = () =>
+        setSpan((last) => (last && last.from !== last.to ? { ...last, dragging: false } : null));
+
+    const handlers = {
+        onMouseDown: (state: ChartPointer) => {
+            const index = at(state);
+            setSpan(index < 0 ? null : { key, from: index, to: index, dragging: true });
+        },
+        onMouseMove: (state: ChartPointer) => {
+            const index = at(state);
+            if (current?.dragging && index >= 0 && index !== current.to) setSpan({ ...current, to: index });
+        },
+        onMouseUp: finish,
+        onMouseLeave: finish,
+    };
+    if (!current || current.from === current.to) return { handlers, layer: null, readout: null };
+
+    const from = Math.min(current.from, current.to);
+    const to = Math.max(current.from, current.to);
+    const layer = (
+        <ReferenceArea x1={labels[from]} x2={labels[to]} fill="var(--foreground)" fillOpacity={0.08} />
+    );
+    const readout = (
+        <div className="pointer-events-none absolute top-0 left-14 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 px-2.5 py-1.5 text-xs shadow-sm">
+            <span className="text-muted-foreground">
+                {labels[from]} → {labels[to]}
+            </span>
+            {series.map((one) => {
+                const start = one.values[from];
+                const end = one.values[to];
+                if (start == null || end == null) return null;
+                return (
+                    <span key={one.key} className="flex items-center gap-1.5 tabular-nums">
+                        <span className="size-2 rounded-full" style={{ background: one.color }} />
+                        {series.length > 1 && <span className="text-muted-foreground">{one.name}</span>}
+                        {end - start >= 0 ? "+" : "−"}
+                        {formatValue(Math.abs(end - start))}
+                        {start !== 0 && <Delta change={(end - start) / Math.abs(start)} />}
+                    </span>
                 );
-            }}
-        />
+            })}
+        </div>
     );
-    const reset = state.zoomed && (
-        <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() =>
-                setState((current) => ({
-                    ...current,
-                    generation: current.generation + 1,
-                    zoomed: false,
-                }))
-            }
-        >
-            Reset zoom
-        </Button>
-    );
-    return { brush, reset };
+    return { handlers, layer, readout };
 }
 
 const MarkersContext = createContext<ChartMarker[]>([]);
@@ -244,14 +252,8 @@ export function ChartMarkersProvider({
     return <MarkersContext value={markers}>{children}</MarkersContext>;
 }
 
-const MARKER_COLORS: Record<MarkerKind, string> = {
-    event: SERIES_COLORS[0],
-    note: SERIES_COLORS[3],
-    release: INK.muted,
-};
-
 function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
-    const color = MARKER_COLORS[marker.kind];
+    const color = marker.color ?? marker.group.color;
     const hover = marker.detail ? `${marker.name}\n${marker.detail}` : marker.name;
     // Staggered so neighbouring markers' names do not print over each other.
     const label = ({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
@@ -265,7 +267,7 @@ function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index
             {marker.name}
         </text>
     );
-    const key = `${marker.kind}:${marker.start}:${marker.name}`;
+    const key = `${marker.group.key}:${marker.start}:${marker.name}`;
     if (from === to) {
         return (
             <ReferenceLine
@@ -291,20 +293,18 @@ function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index
 
 function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
     const shared = useContext(MarkersContext);
-    const [hidden, setHidden] = useState<MarkerKind[]>([]);
+    const [hidden, setHidden] = useState<string[]>([]);
     const [off, setOff] = useState(false);
     if (!x) return { layers: null, control: null };
 
     const placed = placeMarkers([...shared, ...own], x);
-    const kinds = MARKER_KINDS.filter(({ kind }) =>
-        placed.some((one) => one.marker.kind === kind),
-    );
-    if (kinds.length === 0) return { layers: null, control: null };
+    const groups = [...new Map(placed.map(({ marker }) => [marker.group.key, marker.group])).values()];
+    if (groups.length === 0) return { layers: null, control: null };
 
     const layers = off
         ? null
         : placed
-              .filter((one) => !hidden.includes(one.marker.kind))
+              .filter((one) => !hidden.includes(one.marker.group.key))
               .map((one, index) => markerLayer(one, labels, index));
     const control = (
         <Popover>
@@ -321,26 +321,26 @@ function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="flex w-48 flex-col gap-2 p-3 text-sm">
-                {kinds.map(({ kind, label }) => (
-                    <label key={kind} className="flex items-center gap-2">
+                {groups.map((group) => (
+                    <label key={group.key} className="flex items-center gap-2">
                         <Checkbox
-                            checked={!off && !hidden.includes(kind)}
+                            checked={!off && !hidden.includes(group.key)}
                             disabled={off}
                             onCheckedChange={(checked) =>
                                 setHidden((current) =>
                                     checked
-                                        ? current.filter((one) => one !== kind)
-                                        : [...current, kind],
+                                        ? current.filter((one) => one !== group.key)
+                                        : [...current, group.key],
                                 )
                             }
                         />
                         <span
-                            className="size-2 rounded-full"
-                            style={{ background: MARKER_COLORS[kind] }}
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ background: group.color }}
                         />
-                        {label}
+                        <span className="truncate">{group.label}</span>
                         <span className="ml-auto text-muted-foreground">
-                            {placed.filter((one) => one.marker.kind === kind).length}
+                            {placed.filter((one) => one.marker.group.key === group.key).length}
                         </span>
                     </label>
                 ))}
@@ -366,19 +366,17 @@ export function LineChart({
     formatTick = formatCompact,
     /** Wash the area under a single series. Ignored for multi-series charts. */
     area = false,
-    zoom = false,
     x,
     markers,
 }: PlotProps & {
     area?: boolean;
 }) {
-    const zoomer = useZoom(labels.length);
     const marked = useMarkers(labels, x, markers);
+    const measure = useMeasure(labels, series, formatValue);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     // A line needs two points; anything shorter is drawn as dots.
     const dot = labels.length <= 2 ? { r: 3 } : false;
-    const brush = zoom && labels.length > 2 && zoomer.brush;
 
     const rows = toRows(labels, series);
     const parts = chrome({
@@ -386,20 +384,22 @@ export function LineChart({
         formatTick,
         seriesCount: series.length,
     });
-    const rules = marked.layers;
+    const rules = (
+        <>
+            {marked.layers}
+            {measure.layer}
+        </>
+    );
 
     return (
-        <div className="relative">
-            <PlotTools>
-                {zoom && zoomer.reset}
-                {marked.control}
-            </PlotTools>
+        <div className="relative select-none">
+            {measure.readout}
+            <PlotTools>{marked.control}</PlotTools>
             <ResponsiveContainer width="100%" height={height}>
                 {area && series.length === 1 ? (
-                    <AreaChart data={rows}>
+                    <AreaChart data={rows} {...measure.handlers}>
                         {parts}
                         {rules}
-                        {brush}
                         <Area
                             dataKey={series[0].key}
                             name={series[0].name}
@@ -413,10 +413,9 @@ export function LineChart({
                         />
                     </AreaChart>
                 ) : (
-                    <RechartsLineChart data={rows}>
+                    <RechartsLineChart data={rows} {...measure.handlers}>
                         {parts}
                         {rules}
-                        {brush}
                         {series.map((one) => (
                             <Line
                                 key={one.key}
@@ -443,22 +442,19 @@ export function ColumnChart({
     height = 240,
     formatValue = (value) => value.toLocaleString(),
     formatTick = formatCompact,
-    zoom = false,
     x,
     markers,
 }: PlotProps & { stacked?: boolean }) {
-    const zoomer = useZoom(labels.length);
     const marked = useMarkers(labels, x, markers);
+    const measure = useMeasure(labels, series, formatValue);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     return (
-        <div className="relative">
-            <PlotTools>
-                {zoom && zoomer.reset}
-                {marked.control}
-            </PlotTools>
+        <div className="relative select-none">
+            {measure.readout}
+            <PlotTools>{marked.control}</PlotTools>
             <ResponsiveContainer width="100%" height={height}>
-                <BarChart data={toRows(labels, series)}>
+                <BarChart data={toRows(labels, series)} {...measure.handlers}>
                     {chrome({
                         formatValue,
                         formatTick,
@@ -466,7 +462,7 @@ export function ColumnChart({
                         cursor: { fill: "var(--foreground)", fillOpacity: 0.05 },
                     })}
                     {marked.layers}
-                    {zoom && labels.length > 2 && zoomer.brush}
+                    {measure.layer}
                     {series.map((one) => (
                         <Bar
                             key={one.key}

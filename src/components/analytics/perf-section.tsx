@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import type { ChartMarker } from "@/lib/chart-markers";
+import { RELEASE_MARKERS, type ChartMarker } from "@/lib/chart-markers";
 import { Download } from "lucide-react";
 import { apiFetch } from "@/lib/session";
 import { Button } from "@/components/ui/button";
@@ -142,7 +142,7 @@ function DailyCharts({
     ];
 
     const markers: ChartMarker[] = data.releases.map((release) => ({
-        kind: "release",
+        group: RELEASE_MARKERS,
         name: release.client_version,
         start: release.day,
     }));

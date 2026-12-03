@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation } from "@/lib/store-api";
-import { formatDateTime } from "@/lib/analytics";
-import type { AnalyticsNote } from "@/lib/chart-markers";
+import { analyticsGet, formatDateTime } from "@/lib/analytics";
+import { NOTE_MARKERS, chartMarkers, type AnalyticsNote, type MarkersResponse, type NoteTag } from "@/lib/chart-markers";
+import { useRequiredMe, useSession } from "@/lib/session";
+import { Perm, has } from "@/lib/permissions";
+import { ChartMarkersProvider } from "@/components/viz";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,11 +19,36 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 const MARKERS_KEY = ["analytics", "/markers"];
 const notePath = (path: string) => `/v1/analytics${path}`;
 
+/** Notes, events and tags overlapping `start`..`end`; skipped without View analytics. */
+export function useMarkersQuery(start: string | null | undefined, end: string | null | undefined, enabled = true) {
+    const { env } = useSession();
+    const allowed = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
+    return useQuery({
+        queryKey: [...MARKERS_KEY, env, start, end],
+        queryFn: () => analyticsGet<MarkersResponse>(env, "/markers", { start, end }),
+        enabled: enabled && allowed,
+        placeholderData: keepPreviousData,
+    });
+}
+
+/** Marks notes and events on the charts below, for pages outside Analytics. */
+export function ChartMarkersFor({ start, end, children }: { start?: string; end?: string; children: ReactNode }) {
+    const markers = useMarkersQuery(start, end, !!start && !!end);
+    const list = useMemo(() => chartMarkers(markers.data), [markers.data]);
+    return <ChartMarkersProvider markers={list}>{children}</ChartMarkersProvider>;
+}
+
 /** The notes in the loaded range, with add, edit and delete. */
-export function NotesSheet({ notes, rangeText }: { notes: AnalyticsNote[]; rangeText: string }) {
+export function NotesSheet({ data, rangeText }: { data?: MarkersResponse; rangeText: string }) {
+    const notes = data?.notes ?? [];
+    const tags = data?.tags ?? [];
     const [editing, setEditing] = useState<AnalyticsNote | "new" | null>(null);
+    const [editingTag, setEditingTag] = useState<NoteTag | "new" | null>(null);
+    const [deletingTag, setDeletingTag] = useState<NoteTag | null>(null);
     const [deleting, setDeleting] = useState<AnalyticsNote | null>(null);
     const remove = useAdminMutation<number>((id) => ({ method: "DELETE", path: notePath(`/notes/${id}`) }), MARKERS_KEY);
+    const removeTag = useAdminMutation<number>((id) => ({ method: "DELETE", path: notePath(`/note-tags/${id}`) }), MARKERS_KEY);
+    const tagOf = (note: AnalyticsNote) => tags.find((tag) => tag.id === note.tag_id);
 
     return (
         <Sheet>
@@ -42,14 +71,21 @@ export function NotesSheet({ notes, rangeText }: { notes: AnalyticsNote[]; range
                         <Plus />
                         Add note
                     </Button>
-                    <ErrorBanner error={remove.error} />
+                    <ErrorBanner error={remove.error ?? removeTag.error} />
                     {notes.length === 0 && (
                         <p className="text-sm text-muted-foreground">No notes in this range.</p>
                     )}
                     {notes.map((note) => (
                         <div key={note.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                            <span
+                                className="mt-1.5 size-2.5 shrink-0 rounded-full"
+                                style={{ background: note.color ?? tagOf(note)?.color ?? NOTE_MARKERS.color }}
+                            />
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                <span className="font-medium">{note.title}</span>
+                                <span className="font-medium">
+                                    {note.title}
+                                    {tagOf(note) && <span className="ml-2 text-xs font-normal text-muted-foreground">{tagOf(note)!.name}</span>}
+                                </span>
                                 <span className="text-xs text-muted-foreground">
                                     {formatDateTime(note.starts_at)}
                                     {note.ends_at && ` – ${formatDateTime(note.ends_at)}`} UTC
@@ -65,10 +101,44 @@ export function NotesSheet({ notes, rangeText }: { notes: AnalyticsNote[]; range
                             </IconAction>
                         </div>
                     ))}
+
+                    <div className="mt-2 flex items-center justify-between border-t pt-3">
+                        <h3 className="text-sm font-medium">Tags</h3>
+                        <Button variant="outline" size="sm" onClick={() => setEditingTag("new")}>
+                            <Plus />
+                            Add tag
+                        </Button>
+                    </div>
+                    {tags.length === 0 && <p className="text-sm text-muted-foreground">No tags yet. A tag groups notes under one colour and one switch in each chart's marker filter.</p>}
+                    {tags.map((tag) => (
+                        <div key={tag.id} className="flex items-center gap-2 text-sm">
+                            <span className="size-2.5 shrink-0 rounded-full" style={{ background: tag.color }} />
+                            <span className="flex-1 truncate">{tag.name}</span>
+                            <IconAction label="Edit tag" onClick={() => setEditingTag(tag)}>
+                                <Pencil />
+                            </IconAction>
+                            <IconAction label="Delete tag" danger onClick={() => setDeletingTag(tag)}>
+                                <Trash2 />
+                            </IconAction>
+                        </div>
+                    ))}
                 </div>
             </SheetContent>
             {editing && (
-                <NoteDialog initial={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />
+                <NoteDialog initial={editing === "new" ? undefined : editing} tags={tags} onClose={() => setEditing(null)} />
+            )}
+            {editingTag && (
+                <TagDialog initial={editingTag === "new" ? undefined : editingTag} onClose={() => setEditingTag(null)} />
+            )}
+            {deletingTag && (
+                <ConfirmDialog
+                    open
+                    onCancel={() => setDeletingTag(null)}
+                    title={`Delete the ${deletingTag.name} tag?`}
+                    description="Its notes are kept, untagged."
+                    action="Delete"
+                    onConfirm={() => removeTag.mutate(deletingTag.id, { onSuccess: () => setDeletingTag(null) })}
+                />
             )}
             {deleting && (
                 <ConfirmDialog
@@ -84,7 +154,10 @@ export function NotesSheet({ notes, rangeText }: { notes: AnalyticsNote[]; range
     );
 }
 
-function NoteDialog({ initial, onClose }: { initial?: AnalyticsNote; onClose: () => void }) {
+function NoteDialog({ initial, tags, onClose }: { initial?: AnalyticsNote; tags: NoteTag[]; onClose: () => void }) {
+    const [tagId, setTagId] = useState(initial?.tag_id != null ? String(initial.tag_id) : "");
+    const [color, setColor] = useState(initial?.color ?? "");
+    const tagColor = tags.find((tag) => String(tag.id) === tagId)?.color ?? NOTE_MARKERS.color;
     const [title, setTitle] = useState(initial?.title ?? "");
     const [body, setBody] = useState(initial?.body ?? "");
     const [startsAt, setStartsAt] = useState(() => toLocalInput(initial?.starts_at ?? new Date().toISOString()));
@@ -98,6 +171,8 @@ function NoteDialog({ initial, onClose }: { initial?: AnalyticsNote; onClose: ()
                 body: body.trim() || null,
                 starts_at: scheduledAt(startsAt, initial?.starts_at),
                 ends_at: scheduledAt(endsAt, initial?.ends_at),
+                tag_id: tagId ? Number(tagId) : null,
+                color: color || null,
             },
         }),
         MARKERS_KEY,
@@ -141,8 +216,75 @@ function NoteDialog({ initial, onClose }: { initial?: AnalyticsNote; onClose: ()
                         <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className={inputClass} />
                     </Field>
                 </div>
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Tag">
+                        <select value={tagId} onChange={(e) => setTagId(e.target.value)} className={inputClass}>
+                            <option value="">No tag</option>
+                            {tags.map((tag) => (
+                                <option key={tag.id} value={tag.id}>
+                                    {tag.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field label="Colour" help={color ? undefined : "The tag's, unless you pick one."}>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="color"
+                                value={color || tagColor}
+                                onChange={(e) => setColor(e.target.value)}
+                                className="h-9 w-12 cursor-pointer rounded-md border bg-transparent"
+                            />
+                            {color && (
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setColor("")}>
+                                    Use the tag's
+                                </Button>
+                            )}
+                        </div>
+                    </Field>
+                </div>
                 <Field label="Details" help="Shown when hovering the marker.">
                     <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={4} />
+                </Field>
+            </div>
+        </FormDialog>
+    );
+}
+
+function TagDialog({ initial, onClose }: { initial?: NoteTag; onClose: () => void }) {
+    const [name, setName] = useState(initial?.name ?? "");
+    const [color, setColor] = useState(initial?.color ?? NOTE_MARKERS.color);
+    const save = useAdminMutation<void>(
+        () => ({
+            method: "POST",
+            path: notePath(initial ? `/note-tags/${initial.id}` : "/note-tags"),
+            body: { name: name.trim(), color },
+        }),
+        MARKERS_KEY,
+    );
+
+    return (
+        <FormDialog
+            open
+            onOpenChange={(open) => !open && onClose()}
+            title={initial ? `Edit ${initial.name}` : "New tag"}
+            onSubmit={() => save.mutate(undefined, { onSuccess: onClose })}
+            submitLabel={initial ? "Save" : "Add"}
+            pending={save.isPending}
+            disabled={!name.trim()}
+            error={save.error}
+        >
+            <div className="flex flex-wrap gap-3 pt-4">
+                <Field label="Name">
+                    <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} placeholder="Marketing" className={inputClass} />
+                </Field>
+                <Field label="Colour">
+                    <input
+                        type="color"
+                        value={color}
+                        onChange={(e) => setColor(e.target.value)}
+                        className="h-9 w-12 cursor-pointer rounded-md border bg-transparent"
+                    />
                 </Field>
             </div>
         </FormDialog>

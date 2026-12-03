@@ -20,7 +20,7 @@ test("permission checks mirror the backend", () => {
     expect(Perm.EQUIP_ANY_COSMETIC).toBe(65536n);
     expect(has(Perm.USE_SPECIAL_CHAT, Perm.VIEW_ANALYTICS)).toBe(false);
     expect(has(Perm.ADMINISTRATOR, Perm.VIEW_ANALYTICS | (1n << 63n))).toBe(true);
-    expect(hasAny(Perm.GRANT_COSMETICS, Perm.MANAGE_STORE | Perm.GRANT_COSMETICS)).toBe(true);
+    expect(hasAny(Perm.MANAGE_PLAYERS, Perm.MANAGE_STORE | Perm.MANAGE_PLAYERS)).toBe(true);
     expect(hasAny(Perm.USE_SPECIAL_CHAT, Perm.MANAGE_STORE)).toBe(false);
 });
 

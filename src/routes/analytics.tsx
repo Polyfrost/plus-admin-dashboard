@@ -39,8 +39,8 @@ import {
     type RangeId,
 } from "@/lib/analytics-range";
 import { ChartMarkersProvider, ExportScopeProvider } from "@/components/viz";
-import { NotesSheet } from "@/components/analytics/notes";
-import { chartMarkers, type MarkersResponse } from "@/lib/chart-markers";
+import { NotesSheet, useMarkersQuery } from "@/components/analytics/notes";
+import { chartMarkers } from "@/lib/chart-markers";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { ChartLine } from "lucide-react";
 import {
@@ -221,7 +221,7 @@ function Analytics() {
         enabled: on("revenue") && canSeeRevenue && previous !== null,
         params: previousParams,
     });
-    const events = useAnalyticsQuery<EventSummary[]>("/events", {
+    const events = useAnalyticsQuery<EventSummary[]>("/reward-events", {
         ...base,
         enabled: on("events"),
     });
@@ -262,11 +262,7 @@ function Analytics() {
         "/linked-accounts",
         { ...base, enabled: on("linked"), params },
     );
-    const markers = useAnalyticsQuery<MarkersResponse>("/markers", {
-        ...base,
-        enabled,
-        params,
-    });
+    const markers = useMarkersQuery(range.start, range.end, enabled);
     const chartMarkerList = useMemo(() => chartMarkers(markers.data), [markers.data]);
     const anyFetching = [
         overview,
@@ -321,7 +317,7 @@ function Analytics() {
                 >
                     {armed && (
                         <NotesSheet
-                            notes={markers.data?.notes ?? []}
+                            data={markers.data}
                             rangeText={rangeLabel(range.start, range.end)}
                         />
                     )}

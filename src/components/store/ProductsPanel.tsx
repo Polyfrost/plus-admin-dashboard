@@ -87,7 +87,7 @@ type Product =
 type Status = "on_sale" | "hidden" | "unsold";
 
 const STATUSES: { value: Status; label: string }[] = [
-    { value: "on_sale", label: "On sale" },
+    { value: "on_sale", label: "Listed" },
     { value: "hidden", label: "Hidden" },
     { value: "unsold", label: "Not for sale" },
 ];
@@ -118,7 +118,7 @@ interface Row {
 }
 
 function StatusBadge({ status }: { status: Status }) {
-    if (status === "on_sale") return <Badge tone="green">On sale</Badge>;
+    if (status === "on_sale") return <Badge tone="green">Listed</Badge>;
     if (status === "hidden") return <Badge tone="amber">Hidden</Badge>;
     return <Badge>Not for sale</Badge>;
 }
@@ -818,7 +818,7 @@ function ProductDetails({
                 </p>
             )}
             <Toggle
-                label="On sale"
+                label="Listed in store"
                 description="Off hides it from the store; owners keep it"
                 checked={enabled}
                 onChange={setEnabled}
@@ -1029,7 +1029,7 @@ function ListingForm({
                 </div>
             )}
             <Toggle
-                label="For sale"
+                label="Listed in store"
                 description="Off hides it from the store and disables it on PayNow"
                 checked={forSale}
                 onChange={setForSale}

@@ -18,7 +18,7 @@ import { PROFILE_VIEWS, PlayerProfile, type ProfileView } from "@/components/pla
 
 const TABS = [
     { id: "lookup", label: "Look up", perm: Perm.MANAGE_COSMETICS | Perm.VIEW_PLAYERS },
-    { id: "grants", label: "Grant & revoke", perm: Perm.GRANT_COSMETICS },
+    { id: "grants", label: "Grant & revoke", perm: Perm.MANAGE_PLAYERS },
     { id: "linking", label: "Linked accounts", perm: Perm.VIEW_PLAYERS },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -85,7 +85,7 @@ function Lookup() {
             <div className="flex flex-col gap-1.5">
                 <PlayerSearch onFound={(found) => navigate({ search: { tab: "lookup", uuid: found } })} />
                 <p className="text-xs text-muted-foreground">
-                    Read only. The address includes the player, so you can share it.
+                    The address includes the player, so you can share it.
                     {!canCosmetics && " Searching by username needs Manage cosmetics; a UUID always works."}
                 </p>
             </div>

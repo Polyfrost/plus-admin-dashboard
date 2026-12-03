@@ -23,6 +23,7 @@ import { PlayerOrdersTab } from "./PlayerOrders";
 import { PlayerInventoryTab } from "./PlayerInventory";
 import { PlayerSocialTab } from "./PlayerSocial";
 import { PlayerActivityTab } from "./PlayerActivity";
+import { ImpersonateButton } from "./ImpersonateButton";
 
 export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity"] as const;
 export type ProfileView = (typeof PROFILE_VIEWS)[number];
@@ -80,7 +81,8 @@ export function PlayerProfile({
                         ))}
                     </CardTitle>
                     <CardDescription className="font-mono text-xs select-all">{player.uuid}</CardDescription>
-                    <CardAction>
+                    <CardAction className="flex gap-2">
+                        <ImpersonateButton player={player} />
                         <Button
                             variant="outline"
                             onClick={() => void queryClient.invalidateQueries({ queryKey: playerKey(session.env, uuid) })}

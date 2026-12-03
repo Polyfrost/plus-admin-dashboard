@@ -78,9 +78,10 @@ export function CountriesSection({
     /** The range's options, for the per-country series. */
     fetch: QueryOptions;
 }) {
-    const [country, setCountry] = useState("");
+    const [chosen, setCountry] = useState("");
     const [sort, setSort] = useState("active");
     const known = (query.data?.countries ?? []).filter((row) => row.country);
+    const country = known.some((row) => row.country === chosen) ? chosen : (known[0]?.country ?? "");
 
     const picked = useAnalyticsQuery<CountriesResponse>("/countries", {
         ...fetch,
@@ -396,7 +397,7 @@ export function CountriesSection({
                                         ]),
                                     }}
                                 >
-                                    <LineChart labels={labels} x={keys} series={players} zoom />
+                                    <LineChart labels={labels} x={keys} series={players} />
                                 </ChartCard>
                                 <ChartCard
                                     title={`${name}: playtime`}
@@ -408,7 +409,7 @@ export function CountriesSection({
                                         area
                                         formatValue={formatHours}
                                         formatTick={formatHours}
-                                        zoom
+                                       
                                     />
                                 </ChartCard>
                             </div>

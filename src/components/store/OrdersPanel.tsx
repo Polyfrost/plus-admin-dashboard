@@ -23,6 +23,7 @@ interface OrderLine {
     quantity: number;
     price_minor: number;
     discount_minor: number;
+    tax_minor: number;
     total_minor: number;
     currency: string;
     status: string;
@@ -43,6 +44,10 @@ interface Order {
     refunded_at: string | null;
     charged_back_at: string | null;
     created_at: string;
+    /** Null on orders from before they were stored. */
+    subtotal_minor: number | null;
+    tax_minor: number | null;
+    tax_inclusive: boolean | null;
     lines: OrderLine[];
 }
 
@@ -345,14 +350,28 @@ function OrderDetails({ order, lineName }: { order: Order; lineName: (line: Orde
                             </dd>
                         </>
                     )}
-                    <dt className="text-muted-foreground">Charged</dt>
-                    <dd className="tabular-nums">{formatMinor(order.amount_minor, order.currency)}</dd>
+                    {order.subtotal_minor != null && (
+                        <>
+                            <dt className="text-muted-foreground">Subtotal</dt>
+                            <dd className="tabular-nums">{formatMinor(order.subtotal_minor, order.currency)}</dd>
+                        </>
+                    )}
                     {!!order.discount_minor && (
                         <>
                             <dt className="text-muted-foreground">Discount</dt>
                             <dd className="tabular-nums">−{formatMinor(order.discount_minor, order.currency)}</dd>
                         </>
                     )}
+                    {order.tax_minor != null && (
+                        <>
+                            <dt className="text-muted-foreground">
+                                {order.tax_inclusive == null ? "Tax" : order.tax_inclusive ? "Tax (included)" : "Tax (added)"}
+                            </dt>
+                            <dd className="tabular-nums">{formatMinor(order.tax_minor, order.currency)}</dd>
+                        </>
+                    )}
+                    <dt className="text-muted-foreground">Charged</dt>
+                    <dd className="tabular-nums">{formatMinor(order.amount_minor, order.currency)}</dd>
                     {order.refunded_minor > 0 && (
                         <>
                             <dt className="text-muted-foreground">Refunded</dt>
@@ -377,7 +396,7 @@ function OrderDetails({ order, lineName }: { order: Order; lineName: (line: Orde
                 </dl>
                 <h3 className="text-sm font-semibold">Items</h3>
                 {order.lines.length ? (
-                    <Table headers={["Item", "For", "Qty", "Total", "Status"]} empty={false}>
+                    <Table headers={["Item", "For", "Qty", "Tax", "Total", "Status"]} empty={false}>
                         {order.lines.map((line, index) => (
                             <tr key={index}>
                                 <td>
@@ -391,6 +410,7 @@ function OrderDetails({ order, lineName }: { order: Order; lineName: (line: Orde
                                     <PlayerName player={line.recipient ?? order.player} />
                                 </td>
                                 <td className="tabular-nums">{line.quantity}</td>
+                                <td className="tabular-nums">{formatMinor(line.tax_minor, line.currency)}</td>
                                 <td className="tabular-nums">{formatMinor(line.total_minor, line.currency)}</td>
                                 <td>
                                     {line.status}

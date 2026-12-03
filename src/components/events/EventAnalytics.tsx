@@ -5,14 +5,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ErrorBanner } from "@/components/store/shared";
 import { EventDetailView } from "@/components/analytics/events-section";
+import { ChartMarkersFor } from "@/components/analytics/notes";
 import type { EventView } from "./types";
 
 /** One event's participation, claims, grants and retention. Needs View analytics. */
 export function EventAnalyticsSheet({ event, onClose }: { event: EventView; onClose: () => void }) {
     const { env } = useSession();
     const { data, error, isPending } = useQuery({
-        queryKey: ["analytics", "/events", env, event.id],
-        queryFn: () => analyticsGet<EventDetail>(env, `/events/${event.id}`),
+        queryKey: ["analytics", "/reward-events", env, event.id],
+        queryFn: () => analyticsGet<EventDetail>(env, `/reward-events/${event.id}`),
         enabled: true,
     });
 
@@ -27,7 +28,15 @@ export function EventAnalyticsSheet({ event, onClose }: { event: EventView; onCl
                 </SheetHeader>
                 <div className="flex flex-col gap-4 p-4">
                     <ErrorBanner error={error} />
-                    {isPending ? <Skeleton className="h-64" /> : data && <EventDetailView event={data} dimmed={false} />}
+                    {isPending ? (
+                        <Skeleton className="h-64" />
+                    ) : (
+                        data && (
+                            <ChartMarkersFor start={data.first_day} end={data.last_day}>
+                                <EventDetailView event={data} dimmed={false} />
+                            </ChartMarkersFor>
+                        )
+                    )}
                 </div>
             </SheetContent>
         </Sheet>

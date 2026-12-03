@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { cosmeticUnits, formatPrice, useCatalog, type CosmeticUnit } from "@/lib/store-api";
 import { SORTS, groupByKind, kindLabel, kindPlural, matchesSearch, sortUnits, type SortKey } from "@/lib/cosmetics";
@@ -64,6 +64,13 @@ function CosmeticsRoute() {
     // Looked up from every unit, so disabling one doesn't close it.
     const openUnit = units.find((unit) => unit.key === filters.open);
     const disabledCount = units.filter((unit) => !unit.enabled).length;
+    // Arriving through a link to an open cosmetic, bring its tile into view once.
+    const scrolled = useRef(!filters.open);
+    useEffect(() => {
+        if (scrolled.current || !openUnit) return;
+        scrolled.current = true;
+        document.getElementById(`cosmetic-${openUnit.key}`)?.scrollIntoView({ block: "center" });
+    }, [openUnit]);
     const filtering = !!(q || kind || status !== "enabled" || sale !== "all");
 
     return (
@@ -171,7 +178,7 @@ function CosmeticsRoute() {
                     </h2>
                     <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
                         {section.items.map((unit) => (
-                            <li key={unit.key}>
+                            <li key={unit.key} id={`cosmetic-${unit.key}`}>
                                 <Tile unit={unit} onOpen={() => set({ open: unit.key })} />
                             </li>
                         ))}

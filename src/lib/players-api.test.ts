@@ -295,6 +295,8 @@ describe("admin player profile", () => {
             expires_at: null,
             transaction_id: null,
             transaction_line_id: null,
+            cover_url: null,
+            preview_url: null,
         };
         const names = ownedNames([
             { kind: "group", group_id: 7, name: "Crown", type: "hat", variants: [{ ...variant, cosmetic_id: 1, variant_name: "Gold" }] },

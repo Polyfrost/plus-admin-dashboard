@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { placeMarkers, type ChartMarker } from "@/lib/chart-markers";
+import { NOTE_MARKERS, placeMarkers, type ChartMarker } from "@/lib/chart-markers";
 
 const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
-const marker = (start: string, end?: string): ChartMarker => ({ kind: "note", name: "n", start, end });
+const marker = (start: string, end?: string): ChartMarker => ({ group: NOTE_MARKERS, name: "n", start, end });
 const spans = (markers: ChartMarker[], x = days) =>
     placeMarkers(markers, x).map(({ from, to }) => [from, to]);
 

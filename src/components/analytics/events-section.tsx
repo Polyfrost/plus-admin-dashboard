@@ -52,7 +52,7 @@ export function EventsSection({
 }) {
     const [selected, setSelected] = useState<string>();
     const id = selected ?? (query.data?.[0] ? String(query.data[0].id) : undefined);
-    const detail = useAnalyticsQuery<EventDetail>(`/events/${id}`, {
+    const detail = useAnalyticsQuery<EventDetail>(`/reward-events/${id}`, {
         ...fetch,
         params: {},
         enabled: fetch.enabled && id !== undefined,
@@ -242,7 +242,7 @@ export function EventDetailView({
                     subtitle="Per UTC day, through the last day or today"
                     table={seriesTable("Day", dayLabels, daySeries)}
                 >
-                    <LineChart labels={dayLabels} series={daySeries} />
+                    <LineChart labels={dayLabels} x={event.claims_per_day.map((day) => day.day)} series={daySeries} />
                 </ChartCard>
                 <ChartCard
                     title="Cosmetics granted"

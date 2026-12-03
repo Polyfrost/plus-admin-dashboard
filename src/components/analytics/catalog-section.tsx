@@ -231,7 +231,7 @@ export function CatalogSection({
 
                             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                                 <ChartCard
-                                    title={`Top 10 by ${metricLabel}`}
+                                    title={`Top ${limit} by ${metricLabel}`}
                                     actions={controls}
                                     table={{
                                         columns: [
@@ -241,7 +241,7 @@ export function CatalogSection({
                                             ),
                                         ],
                                         rows: items
-                                            .slice(0, 10)
+                                            .slice(0, limit)
                                             .map((item) => [
                                                 itemName(item),
                                                 formatMetric(metricOf(item)),
@@ -249,7 +249,7 @@ export function CatalogSection({
                                     }}
                                 >
                                     <HBarList
-                                        items={items.slice(0, 10).map((item) => ({
+                                        items={items.slice(0, limit).map((item) => ({
                                             key: itemKey(item),
                                             label: itemName(item),
                                             value: metricOf(item),

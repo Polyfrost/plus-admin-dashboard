@@ -241,7 +241,7 @@ export function ActivitySection({
                                     subtitle="One point per UTC hour"
                                     table={seriesTable("Hour", labels, counts)}
                                 >
-                                    <LineChart labels={labels} x={keys} series={counts} zoom />
+                                    <LineChart labels={labels} x={keys} series={counts} />
                                 </ChartCard>
                                 <ChartCard
                                     title="Hourly playtime"
@@ -254,7 +254,7 @@ export function ActivitySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={hourlyPlaytime}
                                         area
                                         formatValue={formatHours}

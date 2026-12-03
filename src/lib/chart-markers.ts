@@ -1,13 +1,18 @@
-export type MarkerKind = "event" | "note" | "release";
+export interface MarkerGroup {
+    /** What a chart's marker filter toggles. */
+    key: string;
+    label: string;
+    color: string;
+}
 
-export const MARKER_KINDS: { kind: MarkerKind; label: string }[] = [
-    { kind: "event", label: "Events" },
-    { kind: "note", label: "Notes" },
-    { kind: "release", label: "Releases" },
-];
+export const EVENT_MARKERS: MarkerGroup = { key: "event", label: "Events", color: "var(--primary)" };
+export const NOTE_MARKERS: MarkerGroup = { key: "note", label: "Notes", color: "#c98500" };
+export const RELEASE_MARKERS: MarkerGroup = { key: "release", label: "Releases", color: "var(--muted-foreground)" };
 
 export interface ChartMarker {
-    kind: MarkerKind;
+    group: MarkerGroup;
+    /** Defaults to the group's. */
+    color?: string;
     name: string;
     /** Shown on hover. */
     detail?: string;
@@ -31,21 +36,40 @@ export interface AnalyticsNote {
     ends_at: string | null;
     title: string;
     body: string | null;
+    tag_id: number | null;
+    /** `#rrggbb`, or null for the tag's. */
+    color: string | null;
     author: string | null;
     created_at: string;
+}
+
+export interface NoteTag {
+    id: number;
+    name: string;
+    color: string;
 }
 
 export interface MarkersResponse {
     notes: AnalyticsNote[];
     events: { id: number; name: string; starts_at: string; ends_at: string }[];
+    tags: NoteTag[];
 }
 
 export function chartMarkers(data: MarkersResponse | undefined): ChartMarker[] {
     if (!data) return [];
+    const tagGroups = new Map(
+        data.tags.map((tag) => [tag.id, { key: `tag:${tag.id}`, label: tag.name, color: tag.color }]),
+    );
     return [
-        ...data.events.map((event): ChartMarker => ({ kind: "event", name: event.name, start: event.starts_at, end: event.ends_at })),
+        ...data.events.map((event): ChartMarker => ({
+            group: EVENT_MARKERS,
+            name: event.name,
+            start: event.starts_at,
+            end: event.ends_at,
+        })),
         ...data.notes.map((note): ChartMarker => ({
-            kind: "note",
+            group: (note.tag_id != null && tagGroups.get(note.tag_id)) || NOTE_MARKERS,
+            color: note.color ?? undefined,
             name: note.title,
             detail: note.body ?? undefined,
             start: note.starts_at,

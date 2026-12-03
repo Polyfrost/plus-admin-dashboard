@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
     SUBSCRIPTION_STATUSES,
@@ -13,14 +14,24 @@ import {
     type Subscription,
     type SubscriptionsResponse,
 } from "@/lib/store-api";
-import { usePlayerResource } from "@/lib/players-api";
+import { adminPlayerPath, usePlayerResource } from "@/lib/players-api";
 import { useRequiredMe } from "@/lib/session";
-import { Perm, has } from "@/lib/permissions";
+import { Perm, has, hasAny } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge, ErrorBanner, OptionSelect, Pager, PlayerLink, Table } from "./shared";
-import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, errorMessage, friendlyError, useStoreSearch } from "./kit";
+import { Badge, ErrorBanner, Field, OptionSelect, Pager, PlayerLink, Table, fromLocalInput, inputClass, toLocalInput } from "./shared";
+import {
+    EmptyList,
+    FilterSelect,
+    FormDialog,
+    ListSkeleton,
+    SearchBox,
+    Toolbar,
+    errorMessage,
+    friendlyError,
+    useStoreSearch,
+} from "./kit";
 
 const PAGE_SIZE = 50;
 
@@ -65,9 +76,20 @@ function Canceled({ subscription }: { subscription: Subscription }) {
     );
 }
 
+/** PayNow's id, or that staff granted it. */
+function ProviderId({ subscription }: { subscription: Subscription }) {
+    return (
+        <div className="font-mono text-xs text-muted-foreground" title="PayNow subscription id">
+            {subscription.provider_subscription_id ?? <span className="font-sans">Granted by staff</span>}
+        </div>
+    );
+}
+
+const canCancelSubscriptions = (permissions: bigint) => hasAny(permissions, Perm.MANAGE_STORE | Perm.MANAGE_PLAYERS);
+
 type When = "end" | "now";
 
-/** Cancels at PayNow after asking when. Never takes back what was paid for. */
+/** Cancels at PayNow after asking when. Never takes back what was paid for; a staff grant ended now is taken back. */
 function CancelSubscription({ subscription, label }: { subscription: Subscription; label: string }) {
     const queryClient = useQueryClient();
     const [open, setOpen] = useState(false);
@@ -80,6 +102,7 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
     if (subscription.status === "canceled") return null;
 
     const ending = subscription.cancel_at_period_end || !subscription.renews;
+    const staff = subscription.provider_subscription_id === null;
     return (
         <>
             <Button
@@ -97,7 +120,11 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                 open={open}
                 onCancel={() => setOpen(false)}
                 title={`Cancel ${label}?`}
-                description="Either way the player keeps what they already paid for: access lapses on its own when the paid period ends. Refund the order to take it back sooner."
+                description={
+                    staff
+                        ? "Staff granted this, so canceling now takes back the plan's cosmetics it gave."
+                        : "Either way the player keeps what they already paid for: access lapses on its own when the paid period ends. Refund the order to take it back sooner."
+                }
                 action={when === "end" ? "Cancel at period end" : "Cancel now"}
                 onConfirm={() => {
                     setOpen(false);
@@ -118,7 +145,7 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                             label: "At period end: no more renewals",
                             disabled: ending,
                         },
-                        { value: "now", label: "Now: ends the subscription at PayNow" },
+                        { value: "now", label: staff ? "Now: ends it and takes its cosmetics back" : "Now: ends the subscription at PayNow" },
                     ]}
                 />
             </ConfirmDialog>
@@ -134,7 +161,7 @@ export function SubscriptionsPanel() {
     const [page, setPage] = useState(1);
     const [player, setPlayer] = useState(filters.player ?? "");
     const { permissions } = useRequiredMe();
-    const canCancel = has(permissions, Perm.MANAGE_STORE);
+    const canCancel = canCancelSubscriptions(permissions);
 
     const apply = (patch: Filters) => {
         setPage(1);
@@ -225,9 +252,7 @@ export function SubscriptionsPanel() {
                             </td>
                             <td>
                                 {sub.bundle_name ?? <span className="text-muted-foreground">Deleted plan</span>}
-                                <div className="font-mono text-xs text-muted-foreground" title="PayNow subscription id">
-                                    {sub.provider_subscription_id}
-                                </div>
+                                <ProviderId subscription={sub} />
                             </td>
                             <td>
                                 <SubscriptionBadge subscription={sub} />
@@ -266,7 +291,10 @@ export function SubscriptionsPanel() {
 
 export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
     const subscriptions = usePlayerResource<Subscription[]>(uuid, "subscriptions");
-    const canCancel = has(useRequiredMe().permissions, Perm.MANAGE_STORE);
+    const { permissions } = useRequiredMe();
+    const canCancel = canCancelSubscriptions(permissions);
+    const canGive = has(permissions, Perm.MANAGE_PLAYERS);
+    const [giving, setGiving] = useState(false);
 
     if (subscriptions.isPending) return <Skeleton className="h-40" />;
     if (!subscriptions.data) return <ErrorBanner error={friendlyError(subscriptions.error, "subscriptions")} />;
@@ -275,8 +303,17 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
         <div className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
                 As PayNow last reported them. Each paid cycle grants the plan until its period ends; canceling never removes access
-                early.
+                early. One staff granted runs a single period, never bills, and loses its access if canceled now.
             </p>
+            {canGive && (
+                <div>
+                    <Button size="sm" variant="outline" onClick={() => setGiving(true)}>
+                        <Plus />
+                        Give subscription
+                    </Button>
+                </div>
+            )}
+            {giving && <GiveSubscription uuid={uuid} onClose={() => setGiving(false)} />}
             <Table
                 headers={["Plan", "Status", "Current period", "Next", "Canceled", ...(canCancel ? [""] : [])]}
                 empty={subscriptions.data.length === 0}
@@ -286,7 +323,7 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
                     <tr key={sub.id}>
                         <td>
                             {sub.bundle_name ?? <span className="text-muted-foreground">Deleted plan</span>}
-                            <div className="font-mono text-xs text-muted-foreground">{sub.provider_subscription_id}</div>
+                            <ProviderId subscription={sub} />
                         </td>
                         <td>
                             <SubscriptionBadge subscription={sub} />
@@ -309,5 +346,54 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
                 ))}
             </Table>
         </div>
+    );
+}
+
+/** Grants one period of a plan without PayNow. */
+function GiveSubscription({ uuid, onClose }: { uuid: string; onClose: () => void }) {
+    const catalog = useCatalog();
+    const bundles = catalog.data?.bundles ?? [];
+    const plans = bundlePlans(bundles);
+    const [plan, setPlan] = useState("");
+    const [start, setStart] = useState(() => toLocalInput(new Date().toISOString()));
+    const give = useAdminMutation<void>(
+        () => ({
+            method: "POST",
+            path: adminPlayerPath(uuid, "subscriptions"),
+            body: { bundle_id: Number(plan), starts_at: fromLocalInput(start) },
+        }),
+        ["players"],
+    );
+    const options = bundles.flatMap((bundle) => {
+        const months = plans.get(bundle.id);
+        return months ? [{ value: String(bundle.id), label: `${bundle.name} · ${planInterval(months).toLowerCase()}` }] : [];
+    });
+
+    return (
+        <FormDialog
+            open
+            onOpenChange={(open) => !open && onClose()}
+            title="Give a subscription"
+            description="One period of the plan from the start, granting its cosmetics until it ends. Not billed or sent to PayNow, and it never renews."
+            submitLabel="Give"
+            pending={give.isPending}
+            disabled={!plan}
+            error={give.error ?? catalog.error}
+            onSubmit={() =>
+                give.mutate(undefined, {
+                    onSuccess: () => {
+                        toast.success("Subscription given");
+                        onClose();
+                    },
+                })
+            }
+        >
+            <Field label="Plan">
+                <OptionSelect aria-label="Plan" value={plan} onChange={setPlan} options={options} placeholder="Choose a plan" />
+            </Field>
+            <Field label="Starts" help="Now or earlier; the period must not be over yet.">
+                <input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} className={inputClass} />
+            </Field>
+        </FormDialog>
     );
 }

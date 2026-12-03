@@ -100,7 +100,7 @@ export function LinkedAccountsSection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={held}
                                         area
                                     />
@@ -113,7 +113,7 @@ export function LinkedAccountsSection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={made}
                                     />
                                 </ChartCard>

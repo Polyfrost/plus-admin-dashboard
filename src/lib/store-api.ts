@@ -60,10 +60,11 @@ export const providerLabel = (provider: string) => PROVIDERS.find((p) => p.value
 /** Every store query shares this prefix, so one write refreshes them all. */
 const STORE_KEY = "store";
 
-export function useAdminQuery<T>(path: string, enabled = true, keepPrevious = false) {
+/** `key` replaces the store prefix, e.g. to refresh with a player's profile. */
+export function useAdminQuery<T>(path: string, enabled = true, keepPrevious = false, key?: QueryKey) {
     const session = useSession();
     return useQuery<T>({
-        queryKey: [STORE_KEY, session.env, path],
+        queryKey: [...(key ?? [STORE_KEY, session.env]), path],
         queryFn: () => adminRequest(session, "GET", path) as Promise<T>,
         // The app disables queries by default so the expensive analytics ones
         // wait for a Load press. These are small and load on open.
@@ -83,11 +84,11 @@ export interface Paged<T> {
  * A paged list plus the page it is on; feed `page`/`setPage` to `<Pager>`.
  * A new `path` (other filters) starts again on page 1.
  */
-export function usePagedQuery<T>(path: string, size = 50) {
+export function usePagedQuery<T, R extends Paged<T> = Paged<T>>(path: string, size = 50, key?: QueryKey) {
     const [at, setAt] = useState({ path, page: 1 });
     const page = at.path === path ? at.page : 1;
     const separator = path.includes("?") ? "&" : "?";
-    const query = useAdminQuery<Paged<T>>(`${path}${separator}page=${page}&nb=${size}`, true, true);
+    const query = useAdminQuery<R>(`${path}${separator}page=${page}&nb=${size}`, true, true, key);
     return { ...query, page, setPage: (next: number) => setAt({ path, page: next }) };
 }
 
@@ -455,7 +456,8 @@ export function formatMinor(
 /** The backend's `SubscriptionView`, as PayNow last reported it. */
 export interface Subscription {
     id: number;
-    provider_subscription_id: string;
+    /** Null for one staff granted, which PayNow never bills. */
+    provider_subscription_id: string | null;
     /** The plan; null once the bundle is deleted. */
     bundle_id: number | null;
     bundle_name: string | null;

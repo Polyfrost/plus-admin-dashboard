@@ -265,7 +265,7 @@ export function OrdersSection({
                                         labels={labels} x={keys}
                                         series={money}
                                         formatValue={amount}
-                                        zoom
+                                       
                                     />
                                 </ChartCard>
                                 <ChartCard
@@ -276,7 +276,7 @@ export function OrdersSection({
                                         labels={labels} x={keys}
                                         series={counts}
                                         stacked
-                                        zoom
+                                       
                                     />
                                 </ChartCard>
                                 <ChartCard
@@ -288,7 +288,7 @@ export function OrdersSection({
                                         labels={labels} x={keys}
                                         series={buyers}
                                         area
-                                        zoom
+                                       
                                     />
                                 </ChartCard>
 

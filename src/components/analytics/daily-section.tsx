@@ -231,7 +231,7 @@ export function DailySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={activeUsers}
                                     />
                                 </ChartCard>
@@ -241,7 +241,7 @@ export function DailySection({
                                     subtitle="Players who logged in vs players who played"
                                     table={seriesTable("Day", labels, logins)}
                                 >
-                                    <LineChart labels={labels} x={keys} series={logins} zoom />
+                                    <LineChart labels={labels} x={keys} series={logins} />
                                 </ChartCard>
 
                                 <ChartCard
@@ -255,7 +255,7 @@ export function DailySection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={composition}
                                         stacked
                                     />
@@ -268,7 +268,7 @@ export function DailySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={registered}
                                         area
                                     />
@@ -286,7 +286,7 @@ export function DailySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={playtime}
                                         area
                                         formatValue={formatHours}
@@ -304,7 +304,7 @@ export function DailySection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={sessionCounts}
                                     />
                                 </ChartCard>
@@ -316,7 +316,7 @@ export function DailySection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={cosmetics}
                                         stacked
                                     />
@@ -327,7 +327,7 @@ export function DailySection({
                                     subtitle="Friend requests, friendships and blocks"
                                     table={seriesTable("Day", labels, social)}
                                 >
-                                    <LineChart labels={labels} x={keys} series={social} zoom />
+                                    <LineChart labels={labels} x={keys} series={social} />
                                 </ChartCard>
 
                                 <ChartCard
@@ -337,7 +337,7 @@ export function DailySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={groups}
                                         area
                                     />
@@ -354,7 +354,7 @@ export function DailySection({
                                 >
                                     <LineChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={playSessions}
                                     />
                                 </ChartCard>
@@ -367,7 +367,7 @@ export function DailySection({
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
-                                        zoom
+                                       
                                         series={linkHits}
                                     />
                                 </ChartCard>

@@ -160,7 +160,7 @@ export function LinksSection({
                                     subtitle={`The ${charted.length} most clicked links`}
                                     table={seriesTable("Day", labels, clicks)}
                                 >
-                                    <LineChart labels={labels} x={keys} series={clicks} zoom />
+                                    <LineChart labels={labels} x={keys} series={clicks} />
                                 </ChartCard>
                                 <ChartCard
                                     title="New visitors per day"
@@ -171,7 +171,7 @@ export function LinksSection({
                                         labels={labels} x={keys}
                                         series={visitors}
                                         stacked
-                                        zoom
+                                       
                                     />
                                 </ChartCard>
                                 <ChartCard

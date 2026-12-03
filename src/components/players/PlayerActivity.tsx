@@ -14,6 +14,7 @@ import {
 } from "@/lib/players-api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartCard, LineChart, SERIES_COLORS, StatTile } from "@/components/viz";
+import { ChartMarkersFor } from "@/components/analytics/notes";
 import { Badge, Block, ErrorBanner, Muted, OptionSelect, Table } from "@/components/store/shared";
 
 const PERIODS = [...DAY_PERIODS, { value: "1000", label: "Last 1000 days" }];
@@ -71,13 +72,16 @@ function Activity({ data, nameOf }: { data: PlayerActivity; nameOf: (id: number)
                     rows: data.daily.map((day) => [day.day, day.logged_in ? "Yes" : "No", formatDuration(day.playtime_seconds), day.sessions]),
                 }}
             >
-                <LineChart
-                    labels={data.daily.map((day) => formatDayLabel(day.day))}
-                    series={[
-                        { key: "hours", name: "Playtime (hours)", color: SERIES_COLORS[0], values: data.daily.map((day) => toHours(day.playtime_seconds)) },
-                        { key: "sessions", name: "Sessions", color: SERIES_COLORS[1], values: data.daily.map((day) => day.sessions) },
-                    ]}
-                />
+                <ChartMarkersFor start={data.daily[0]?.day} end={data.daily.at(-1)?.day}>
+                    <LineChart
+                        labels={data.daily.map((day) => formatDayLabel(day.day))}
+                        x={data.daily.map((day) => day.day)}
+                        series={[
+                            { key: "hours", name: "Playtime (hours)", color: SERIES_COLORS[0], values: data.daily.map((day) => toHours(day.playtime_seconds)) },
+                            { key: "sessions", name: "Sessions", color: SERIES_COLORS[1], values: data.daily.map((day) => day.sessions) },
+                        ]}
+                    />
+                </ChartMarkersFor>
             </ChartCard>
 
             <Block title="Recent sessions" note="Newest first, at most 50.">
