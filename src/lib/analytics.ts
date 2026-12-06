@@ -629,6 +629,174 @@ export interface EventDetail extends EventSummary {
     retention?: EventRetention | null;
 }
 
+export interface GiftCodeOutcomes {
+    redeemed: number;
+    unknown_code: number;
+    disabled: number;
+    ended: number;
+    not_started: number;
+    already_redeemed: number;
+    group_limit: number;
+    used_up: number;
+    rate_limited: number;
+    error: number;
+}
+
+export type GiftCodeOutcome = keyof GiftCodeOutcomes;
+
+export interface MoneyAmount {
+    currency: string;
+    amount_minor: number;
+}
+
+export interface AnalyticsPlayer {
+    uuid: string;
+    username: string | null;
+}
+
+export interface GiftCodeTotals {
+    attempts: number;
+    redemptions: number;
+    redeemers: number;
+    new_redeemers: number;
+    failed_attempts: number;
+    cost_usd: number | null;
+    cosmetics_granted: number;
+    coupons_issued: number;
+    external_rewards_issued: number;
+}
+
+export interface GiftCodeRecipientRow {
+    recipient_kind: string | null;
+    recipient: string | null;
+    groups: number;
+    codes: number;
+    redeemed_codes: number;
+    redemptions: number;
+    redeemers: number;
+    purchasers_30d: number;
+    revenue_30d: MoneyAmount[] | null;
+    cost_usd: number | null;
+}
+
+export interface GiftCodeGroupRow {
+    id: number;
+    name: string;
+    prefix: string | null;
+    recipient_kind: string;
+    recipient: string | null;
+    codes: number;
+    exported_codes: number;
+    redeemed_codes: number;
+    redemptions: number;
+    redemption_rate: number | null;
+}
+
+export interface GiftCodesSuspicious {
+    shared_addresses: {
+        address: string;
+        accounts: number;
+        redemptions: number;
+        groups: number;
+        first_at: string;
+        last_at: string;
+        players: AnalyticsPlayer[];
+    }[];
+    guessers: {
+        player: AnalyticsPlayer;
+        unknown_attempts: number;
+        rate_limited: number;
+        last_at: string;
+    }[];
+    leaked_codes: {
+        code_id: number;
+        code: string;
+        group_id: number | null;
+        group_name: string | null;
+        blocked_attempts: number;
+        distinct_players: number;
+        last_at: string;
+    }[];
+    fast_redemptions: {
+        code_id: number;
+        code: string;
+        group_id: number | null;
+        group_name: string | null;
+        player: AnalyticsPlayer;
+        exported_at: string;
+        redeemed_at: string;
+        seconds: number;
+    }[];
+}
+
+export interface GiftCodesResponse {
+    start: string;
+    end: string;
+    totals: GiftCodeTotals;
+    outcomes: GiftCodeOutcomes;
+    attempts_per_day: ({ day: string } & GiftCodeOutcomes)[];
+    by_recipient: GiftCodeRecipientRow[];
+    groups: GiftCodeGroupRow[];
+    suspicious: GiftCodesSuspicious;
+}
+
+export type AccountAgeBucket = "same_day" | "under_week" | "under_month" | "under_year" | "older";
+
+export interface GiftCodeGroupDetail {
+    group: {
+        id: number;
+        name: string;
+        prefix: string | null;
+        recipient_kind: string;
+        recipient: string | null;
+        notes: string | null;
+        created_at: string;
+        starts_at: string | null;
+        ends_at: string | null;
+        max_redemptions: number | null;
+        one_per_player: boolean;
+    };
+    funnel: {
+        codes: number;
+        exported_codes: number;
+        redeemed_codes: number;
+        redemptions: number;
+        redemption_rate: number | null;
+        exported_redemption_rate: number | null;
+    };
+    timing: {
+        first_redemption_at: string | null;
+        last_redemption_at: string | null;
+        hours_to_first_redemption: number | null;
+        median_hours_export_to_redeem: number | null;
+    };
+    redemptions_per_day: { day: string; redemptions: number; redeemers: number }[];
+    outcomes: GiftCodeOutcomes;
+    account_age: { bucket: AccountAgeBucket; players: number }[];
+    clients: { client_version: string | null; in_game: boolean | null; players: number }[];
+    countries: { country: string | null; players: number }[];
+    after: {
+        redeemers: number;
+        purchasers_7d: number;
+        purchasers_30d: number;
+        revenue_7d: MoneyAmount[] | null;
+        revenue_30d: MoneyAmount[] | null;
+        eligible_7d: number;
+        retained_7d: number;
+        retention_7d_rate: number | null;
+        eligible_30d: number;
+        retained_30d: number;
+        retention_30d_rate: number | null;
+    };
+    cost: {
+        cosmetics_usd: number | null;
+        cosmetics_granted: number;
+        coupons_issued: number;
+        external_rewards_issued: number;
+    };
+    exports: { exported_at: string; by: AnalyticsPlayer | null; rows: number; completed: boolean }[];
+}
+
 export interface LinkPerformanceDay {
     day: string;
     clicks: number;

@@ -119,7 +119,7 @@ export function discountsPath(kind: "sale" | "coupon", filters: DiscountFilters)
     return `/v1/admin/discounts?${params}`;
 }
 
-interface AdminCall {
+export interface AdminCall {
     method: string;
     path: string;
     body?: unknown;
