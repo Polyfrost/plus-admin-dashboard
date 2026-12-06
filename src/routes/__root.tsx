@@ -81,6 +81,12 @@ function RootRoute() {
     // Microsoft redirected back here: finish signing in before asking /me.
     const [callback, setCallback] = useState(isMicrosoftCallback);
     const [signInError, setSignInError] = useState<string | null>(null);
+    const signedIn = !!me.data;
+
+    useEffect(() => {
+        if (signedIn) return;
+        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] === "analytics" || query.queryKey[0] === "store" });
+    }, [signedIn, queryClient]);
 
     useEffect(() => {
         if (!callback) return;
