@@ -14,6 +14,7 @@ import {
     type DailyResponse,
     type EngagementResponse,
     type EventSummary,
+    type GiftCodesResponse,
     type HealthResponse,
     type LinkedAccountsResponse,
     type LinksResponse,
@@ -67,6 +68,7 @@ import { OrdersSection } from "@/components/analytics/orders-section";
 import { CountriesSection } from "@/components/analytics/countries-section";
 import { EngagementRetentionSection } from "@/components/analytics/engagement-retention-section";
 import { EventsSection } from "@/components/analytics/events-section";
+import { GiftCodesSection } from "@/components/analytics/gift-codes-section";
 import { LinksSection } from "@/components/analytics/links-section";
 
 /** Groups of sections, one per tab, so the page is not one endless scroll. */
@@ -77,6 +79,7 @@ const TABS = [
     { id: "catalog", label: "Catalog" },
     { id: "revenue", label: "Revenue & orders" },
     { id: "events", label: "Events" },
+    { id: "gift-codes", label: "Gift codes" },
     { id: "links", label: "Tracked links" },
     { id: "platform", label: "Clients & performance" },
     { id: "linked", label: "Linked accounts" },
@@ -225,6 +228,11 @@ function Analytics() {
         ...base,
         enabled: on("events"),
     });
+    const giftCodes = useAnalyticsQuery<GiftCodesResponse>("/gift-codes", {
+        ...base,
+        enabled: on("gift-codes"),
+        params,
+    });
     const links = useAnalyticsQuery<LinksResponse>("/links", {
         ...base,
         enabled: on("links"),
@@ -280,6 +288,7 @@ function Analytics() {
         orders,
         ordersBefore,
         events,
+        giftCodes,
         links,
         clients,
         mods,
@@ -398,6 +407,12 @@ function Analytics() {
                     <EventsSection
                         query={events}
                         fetch={{ ...base, enabled: on("events") }}
+                    />
+                )}
+                {tab === "gift-codes" && (
+                    <GiftCodesSection
+                        query={giftCodes}
+                        canSeeRevenue={canSeeRevenue}
                     />
                 )}
                 {tab === "links" && <LinksSection query={links} />}
