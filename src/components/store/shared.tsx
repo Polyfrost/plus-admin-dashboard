@@ -193,7 +193,7 @@ export function Table({
     empty,
     emptyText = "Nothing here yet.",
 }: {
-    headers: string[];
+    headers: ReactNode[];
     children: ReactNode;
     empty: boolean;
     emptyText?: string;

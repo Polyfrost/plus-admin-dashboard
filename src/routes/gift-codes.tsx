@@ -1,334 +1,221 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Copy, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { useAdminMutation, useAdminQuery } from "@/lib/store-api";
-import { Page, PageHeader } from "@/components/page";
+import { useRequiredMe } from "@/lib/session";
+import { Perm, has } from "@/lib/permissions";
+import { useAdminQuery } from "@/lib/store-api";
+import { ApiError } from "@/lib/cosmetics-api";
+import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
-    Badge,
-    CodeInput,
-    DeleteButton,
-    ErrorBanner,
-    Field,
-    IconAction,
-    Table,
-    Toggle,
-    inputClass,
-    optionalNumber,
-    toLocalInput,
-} from "@/components/store/shared";
-import { EmptyList, FormDialog, ListSkeleton, SearchBox, Toolbar, formatDate } from "@/components/store/kit";
-import { useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { RewardFields, describeReward, newReward } from "@/components/events/DailyRewards";
-import { describeGranted } from "@/components/events/ClaimsSheet";
-import { scheduledAt } from "@/components/events/EventDialog";
-import type { Granted, Reward } from "@/components/events/types";
+    codesLabel,
+    invalidateGiftCodes,
+    useCsvExport,
+    useGiftSearch,
+    useRefetchWhile,
+    type GiftCode,
+    type GiftCodeGroup,
+    type GiftSearch,
+} from "@/components/gift-codes/api";
+import { CodesTab } from "@/components/gift-codes/CodesTab";
+import { GroupsTab } from "@/components/gift-codes/GroupsTab";
+import { GiftCodeDialog } from "@/components/gift-codes/GiftCodeDialog";
+import { AddCodesDialog, EditGroupDialog, GenerateCodesDialog } from "@/components/gift-codes/GroupDialogs";
+import { GroupAnalyticsSheet } from "@/components/gift-codes/GroupAnalytics";
 
-/* Shapes mirroring the backend's `v1::events::gift_codes`. */
-
-interface GiftCode {
-    id: number;
-    code: string;
-    name: string;
-    rewards: Reward[];
-    max_redemptions: number | null;
-    starts_at: string | null;
-    ends_at: string | null;
-    enabled: boolean;
-    redemptions: number;
-    created_at: string;
-}
-
-interface Redemption {
-    player: string;
-    username: string | null;
-    granted: Granted[];
-    redeemed_at: string;
-}
+const TABS = [
+    { id: "codes", label: "Codes" },
+    { id: "groups", label: "Groups" },
+] as const;
 
 export const Route = createFileRoute("/gift-codes")({
     component: GiftCodes,
-    validateSearch: (search: Record<string, unknown>): { q?: string } => ({
-        q: typeof search.q === "string" && search.q ? search.q : undefined,
-    }),
+    validateSearch: (search: Record<string, unknown>): GiftSearch => {
+        const text = (key: string) => {
+            const value = search[key];
+            if (typeof value === "string" && value) return value;
+            if (typeof value === "number") return String(value);
+            return undefined;
+        };
+        return {
+            tab: TABS.find((tab) => tab.id === search.tab)?.id,
+            q: text("q"),
+            status: text("status"),
+            group: text("group"),
+            sort: text("sort"),
+            kind: text("kind"),
+            recipient: text("recipient"),
+            page: Number.isInteger(Number(search.page)) && Number(search.page) > 1 ? Number(search.page) : undefined,
+        };
+    },
 });
 
-function status(code: GiftCode, now: number) {
-    if (!code.enabled) return <Badge>Disabled</Badge>;
-    if (code.ends_at && new Date(code.ends_at).getTime() <= now) return <Badge>Ended</Badge>;
-    if (code.max_redemptions != null && code.redemptions >= code.max_redemptions) return <Badge tone="amber">Used up</Badge>;
-    if (code.starts_at && new Date(code.starts_at).getTime() > now) return <Badge tone="blue">Upcoming</Badge>;
-    return <Badge tone="green">Active</Badge>;
+type Dialog =
+    | { kind: "code"; code?: GiftCode }
+    | { kind: "generate" }
+    | { kind: "edit-group"; group: GiftCodeGroup }
+    | { kind: "add-codes"; group: GiftCodeGroup }
+    | { kind: "analytics"; group: GiftCodeGroup };
+
+const generationToast = (group: GiftCodeGroup) => `generate-${group.id}`;
+
+interface Watch {
+    group: GiftCodeGroup;
+    added: number;
+}
+
+function GenerationWatcher({
+    group,
+    onDone,
+    onSettled,
+}: {
+    group: GiftCodeGroup;
+    onDone: (group: GiftCodeGroup) => void;
+    onSettled: (id: number) => void;
+}) {
+    const queryClient = useQueryClient();
+    const watched = useAdminQuery<GiftCodeGroup>(`/v1/admin/gift-code-groups/${group.id}`);
+    const refused =
+        watched.error instanceof ApiError && watched.error.status >= 400 && watched.error.status < 500 && ![408, 429].includes(watched.error.status)
+            ? watched.error.status
+            : null;
+    useRefetchWhile(refused === null, watched.refetch);
+    const settled = useRef(false);
+    const [startedAt] = useState(Date.now);
+
+    useEffect(() => {
+        if (settled.current) return;
+        if (refused === 404) {
+            settled.current = true;
+            toast.info(`${group.name} was deleted before all its codes were made`, { id: generationToast(group), duration: 8000 });
+            onSettled(group.id);
+        } else if (refused !== null) {
+            settled.current = true;
+            toast.warning(`Couldn't check on ${group.name}`, {
+                id: generationToast(group),
+                description: "Its codes may still be in the works. Check the Groups tab.",
+                duration: 8000,
+            });
+            onSettled(group.id);
+        } else if (watched.data?.id === group.id && watched.dataUpdatedAt >= startedAt && watched.data.pending_codes === 0) {
+            settled.current = true;
+            invalidateGiftCodes(queryClient);
+            onDone(watched.data);
+            onSettled(group.id);
+        }
+    });
+
+    const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => {
+        clearTimeout(leaving.current);
+        return () => {
+            if (settled.current) return;
+            leaving.current = setTimeout(() =>
+                toast.info(`${group.name} is still being made`, {
+                    id: generationToast(group),
+                    description: "Its progress shows on the Groups tab.",
+                    duration: 8000,
+                }),
+            );
+        };
+    }, [group]);
+
+    return null;
 }
 
 function GiftCodes() {
-    const search = Route.useSearch();
-    const navigate = Route.useNavigate();
-    const codes = useAdminQuery<GiftCode[]>("/v1/admin/gift-codes");
-    const cosmetics = useCosmeticItems("first");
-    const name = (id: number) => cosmetics.items.find((item) => item.id === id)?.name ?? `#${id}`;
-    const [editing, setEditing] = useState<GiftCode | "new" | null>(null);
-    const [redemptionsOf, setRedemptionsOf] = useState<GiftCode | null>(null);
-    const [deleting, setDeleting] = useState<GiftCode | null>(null);
-    const remove = useAdminMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/gift-codes/${id}` }));
+    const { search, show } = useGiftSearch();
+    const tab = search.tab ?? "codes";
+    const csv = useCsvExport();
+    const [dialog, setDialog] = useState<Dialog | null>(null);
+    const close = () => setDialog(null);
+    const canViewAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
+    const groupActions = {
+        onEditGroup: (group: GiftCodeGroup) => setDialog({ kind: "edit-group", group }),
+        onAddCodes: (group: GiftCodeGroup) => setDialog({ kind: "add-codes", group }),
+        onAnalytics: canViewAnalytics ? (group: GiftCodeGroup) => setDialog({ kind: "analytics", group }) : undefined,
+    };
 
-    const now = Date.now();
-    const all = codes.data ?? [];
-    const needle = search.q?.trim().toLowerCase() ?? "";
-    const shown = all.filter((c) => !needle || `${c.name} ${c.code}`.toLowerCase().includes(needle));
+    const queryClient = useQueryClient();
+    useEffect(() => () => invalidateGiftCodes(queryClient), [queryClient]);
+
+    const [watching, setWatching] = useState<Watch[]>([]);
+    const watch = (group: GiftCodeGroup, added: number) => {
+        toast.loading(`Making ${codesLabel(added)} in ${group.name}`, {
+            id: generationToast(group),
+            description: "You can export them once they're all made.",
+        });
+        setWatching((all) => [...all.filter((one) => one.group.id !== group.id), { group, added }]);
+    };
+
+    const announce = (group: GiftCodeGroup, added: number) =>
+        toast.success(`Created ${codesLabel(added)} in ${group.name}`, {
+            id: generationToast(group),
+            description: undefined,
+            duration: 15000,
+            action: {
+                label: "Export CSV",
+                onClick: () => void csv.run(new URLSearchParams({ group_id: String(group.id) })),
+            },
+        });
+
 
     return (
         <Page>
             <PageHeader
                 title="Gift codes"
-                description="Codes players redeem for rewards. Each player can redeem a code once."
+                description="Codes players redeem for rewards. Each player can redeem a code once. Generate a group when you need lots of codes to hand out."
                 actions={
-                    <Button onClick={() => setEditing("new")}>
-                        <Plus />
-                        New gift code
-                    </Button>
-                }
-            />
-
-            <Toolbar>
-                <SearchBox
-                    value={search.q ?? ""}
-                    onChange={(q) => navigate({ search: { q: q || undefined }, replace: true, resetScroll: false })}
-                    placeholder="Search name or code"
-                />
-            </Toolbar>
-
-            <ErrorBanner error={codes.error ?? remove.error} />
-
-            {codes.isPending ? (
-                <ListSkeleton rows={4} />
-            ) : !all.length && !codes.error ? (
-                <EmptyList
-                    filtered={false}
-                    noun="gift codes"
-                    action={
-                        <Button onClick={() => setEditing("new")}>
+                    <>
+                        <Button variant="outline" onClick={() => setDialog({ kind: "generate" })}>
+                            <Sparkles />
+                            Generate codes
+                        </Button>
+                        <Button onClick={() => setDialog({ kind: "code" })}>
                             <Plus />
                             New gift code
                         </Button>
-                    }
+                    </>
+                }
+            />
+            <LinkTabs to="/gift-codes" tabs={TABS} active={tab} />
+
+            {tab === "codes" ? (
+                <CodesTab
+                    onNewCode={() => setDialog({ kind: "code" })}
+                    onGenerate={() => setDialog({ kind: "generate" })}
+                    onEditCode={(code) => setDialog({ kind: "code", code })}
+                    {...groupActions}
                 />
             ) : (
-                <Table headers={["Gift code", "Rewards", "Redeemed", "Status", ""]} empty={!shown.length} emptyText="No gift codes match.">
-                    {shown.map((code) => {
-                        const rewards = code.rewards.map((reward) => describeReward(reward, name)).join(", ");
-                        return (
-                            <tr key={code.id}>
-                                <td>
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditing(code)}
-                                        className="rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                                    >
-                                        {code.name}
-                                    </button>
-                                    <div className="font-mono text-xs text-muted-foreground">{code.code}</div>
-                                </td>
-                                <td className="max-w-sm truncate text-muted-foreground" title={rewards}>
-                                    {rewards}
-                                </td>
-                                <td className="tabular-nums">
-                                    {code.redemptions}
-                                    {code.max_redemptions != null && <span className="text-muted-foreground"> / {code.max_redemptions}</span>}
-                                </td>
-                                <td>{status(code, now)}</td>
-                                <td>
-                                    <div className="flex items-center justify-end gap-1">
-                                        <IconAction
-                                            label="Copy code"
-                                            onClick={() =>
-                                                void navigator.clipboard.writeText(code.code).then(() => toast.success(`Copied ${code.code}`))
-                                            }
-                                        >
-                                            <Copy />
-                                        </IconAction>
-                                        <IconAction label="Redemptions" onClick={() => setRedemptionsOf(code)}>
-                                            <Users />
-                                        </IconAction>
-                                        <IconAction label="Edit" onClick={() => setEditing(code)}>
-                                            <Pencil />
-                                        </IconAction>
-                                        <DeleteButton pending={remove.isPending} onDelete={() => setDeleting(code)} />
-                                    </div>
-                                </td>
-                            </tr>
-                        );
-                    })}
-                </Table>
+                <GroupsTab onGenerate={() => setDialog({ kind: "generate" })} {...groupActions} />
             )}
 
-            {editing && <GiftCodeDialog initial={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
-            {redemptionsOf && <RedemptionsSheet code={redemptionsOf} name={name} onClose={() => setRedemptionsOf(null)} />}
-            <ConfirmDialog
-                open={deleting !== null}
-                onCancel={() => setDeleting(null)}
-                title={`Delete ${deleting?.name ?? "gift code"}?`}
-                description="The code stops working and its redemption history goes with it. What players already received is kept."
-                action="Delete gift code"
-                onConfirm={() => {
-                    const target = deleting!;
-                    setDeleting(null);
-                    remove.mutate(target.id, { onSuccess: () => toast.success(`Deleted ${target.name}`) });
-                }}
-            />
+            {watching.map(({ group, added }) => (
+                <GenerationWatcher
+                    key={group.id}
+                    group={group}
+                    onDone={(done) => announce(done, added)}
+                    onSettled={(id) => setWatching((all) => all.filter((one) => one.group.id !== id))}
+                />
+            ))}
+            {dialog?.kind === "code" && <GiftCodeDialog initial={dialog.code} onClose={close} />}
+            {dialog?.kind === "generate" && (
+                <GenerateCodesDialog
+                    onClose={close}
+                    onCreated={(group) => {
+                        close();
+                        show({ tab: "codes", group: String(group.id) });
+                        if (group.pending_codes > 0) watch(group, group.codes + group.pending_codes);
+                        else announce(group, group.codes);
+                    }}
+                />
+            )}
+            {dialog?.kind === "edit-group" && <EditGroupDialog group={dialog.group} onClose={close} />}
+            {dialog?.kind === "add-codes" && <AddCodesDialog group={dialog.group} onClose={close} onBackground={watch} />}
+            {dialog?.kind === "analytics" && <GroupAnalyticsSheet groupId={dialog.group.id} name={dialog.group.name} onClose={close} />}
         </Page>
-    );
-}
-
-function GiftCodeDialog({ initial, onClose }: { initial?: GiftCode; onClose: () => void }) {
-    const [name, setName] = useState(initial?.name ?? "");
-    const [code, setCode] = useState(initial?.code ?? "");
-    const [rewards, setRewards] = useState<Reward[]>(initial?.rewards ?? [newReward("cosmetic")]);
-    const [max, setMax] = useState(initial?.max_redemptions?.toString() ?? "");
-    const [startsAt, setStartsAt] = useState(toLocalInput(initial?.starts_at));
-    const [endsAt, setEndsAt] = useState(toLocalInput(initial?.ends_at));
-    const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-
-    const save = useAdminMutation<void>(() => ({
-        method: "POST",
-        path: initial ? `/v1/admin/gift-codes/${initial.id}` : "/v1/admin/gift-codes",
-        body: {
-            name,
-            code: code.trim() || null,
-            rewards,
-            max_redemptions: optionalNumber(max),
-            starts_at: scheduledAt(startsAt, initial?.starts_at),
-            ends_at: scheduledAt(endsAt, initial?.ends_at),
-            enabled,
-        },
-    }));
-    const problem = !name.trim()
-        ? "Give it a name."
-        : !rewards.length
-          ? "Add at least one reward."
-          : rewards.some((r) => r.type === "cosmetic" && !r.cosmetic_id)
-            ? "Every cosmetic reward needs a cosmetic."
-            : null;
-
-    return (
-        <FormDialog
-            open
-            onOpenChange={(open) => !open && onClose()}
-            title={initial ? `Edit ${initial.name}` : "New gift code"}
-            description={initial ? "Players who already redeemed it keep what they got." : "Players redeem the code once each for every reward below."}
-            onSubmit={() =>
-                save.mutate(undefined, {
-                    onSuccess: () => {
-                        toast.success(initial ? `Saved ${name}` : `Created ${name}`);
-                        onClose();
-                    },
-                })
-            }
-            submitLabel={initial ? "Save" : "Create"}
-            pending={save.isPending}
-            disabled={problem !== null}
-            error={save.error}
-            wide
-        >
-            <div className="flex flex-wrap gap-3 pt-4">
-                <Field label="Name" help="Only staff see it.">
-                    <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Winter giveaway" className={inputClass} />
-                </Field>
-                <Field label="Code" help={initial ? "4 to 32 letters, digits or hyphens." : "Leave blank to generate one."}>
-                    <CodeInput
-                        value={code}
-                        onChange={setCode}
-                        required={!!initial}
-                        minLength={4}
-                        maxLength={32}
-                        pattern="[A-Za-z0-9\-]+"
-                        placeholder={initial ? undefined : "WINTER-2026"}
-                    />
-                </Field>
-            </div>
-            <div className="flex flex-wrap gap-3">
-                <Field label="Max redemptions" help="Across all players. Blank for unlimited.">
-                    <input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} className={inputClass} />
-                </Field>
-                <Field label="Starts" help="Blank to work right away.">
-                    <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={inputClass} />
-                </Field>
-                <Field label="Ends" help="Blank to never end.">
-                    <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className={inputClass} />
-                </Field>
-            </div>
-            <Toggle label="Enabled" description="A disabled code can't be redeemed." checked={enabled} onChange={setEnabled} />
-
-            <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">
-                    Rewards <span className="text-muted-foreground">({rewards.length})</span>
-                </h3>
-                {rewards.map((reward, index) => (
-                    <div key={index} className="flex flex-col gap-3 rounded-lg border bg-card p-3">
-                        <div className="flex items-start gap-2">
-                            <div className="flex min-w-0 flex-1 flex-col gap-3">
-                                <RewardFields reward={reward} onChange={(next) => setRewards(rewards.map((r, i) => (i === index ? next : r)))} />
-                            </div>
-                            {rewards.length > 1 && (
-                                <IconAction label="Remove reward" onClick={() => setRewards(rewards.filter((_, i) => i !== index))}>
-                                    <Trash2 />
-                                </IconAction>
-                            )}
-                        </div>
-                    </div>
-                ))}
-                {rewards.length < 20 && (
-                    <Button variant="outline" className="w-fit" onClick={() => setRewards([...rewards, newReward("cosmetic")])}>
-                        <Plus />
-                        Add reward
-                    </Button>
-                )}
-            </div>
-            {problem && <p className="text-sm text-muted-foreground">{problem}</p>}
-        </FormDialog>
-    );
-}
-
-function RedemptionsSheet({ code, name, onClose }: { code: GiftCode; name: (id: number) => string; onClose: () => void }) {
-    const redemptions = useAdminQuery<Redemption[]>(`/v1/admin/gift-codes/${code.id}/redemptions`);
-
-    return (
-        <Sheet open onOpenChange={(open) => !open && onClose()}>
-            <SheetContent className="w-full gap-0 sm:max-w-3xl">
-                <SheetHeader className="border-b">
-                    <SheetTitle>Redemptions of {code.name}</SheetTitle>
-                    <SheetDescription>{redemptions.data ? `${redemptions.data.length} redemptions` : "Loading redemptions…"}</SheetDescription>
-                </SheetHeader>
-                <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-                    <ErrorBanner error={redemptions.error} />
-                    {redemptions.isPending ? (
-                        <ListSkeleton rows={6} />
-                    ) : (
-                        <Table headers={["Player", "Granted", "Redeemed"]} empty={!redemptions.data?.length} emptyText="Nobody has redeemed it yet.">
-                            {redemptions.data?.map((redemption) => (
-                                <tr key={redemption.player}>
-                                    <td>
-                                        {redemption.username ?? redemption.player}
-                                        <div className="font-mono text-xs text-muted-foreground">{redemption.player}</div>
-                                    </td>
-                                    <td className="max-w-sm">
-                                        {redemption.granted.map((granted, index) => (
-                                            <div key={index} className="flex items-center gap-2">
-                                                <Badge>{granted.type}</Badge>
-                                                <span className="truncate">{describeGranted(granted, name)}</span>
-                                            </div>
-                                        ))}
-                                    </td>
-                                    <td className="text-xs text-muted-foreground">{formatDate(redemption.redeemed_at)}</td>
-                                </tr>
-                            ))}
-                        </Table>
-                    )}
-                </div>
-            </SheetContent>
-        </Sheet>
     );
 }
