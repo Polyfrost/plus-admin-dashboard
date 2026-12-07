@@ -1,8 +1,8 @@
 {
-  "commit": "036a879c098ccca59003f727a150f54e51e2e920",
+  "commit": "247dc86ee5427e7bad1799c58326b8ce93cf0255",
   "dirty": false,
-  "hash": "1ff47f25592e3d5d704a7f8011df5cac99831918e606ce5795e2ddc077cd7970",
-  "path": "github.com/Polyfrost/plusrenderer v1.3.1 release (plusrenderer-renderer-1.3.1.tgz)",
-  "wasm": "plusrenderer.wasm asset of the v1.3.1 release",
-  "synced": "2026-11-30T19:30:56.182Z"
+  "hash": "5d6b4dd869bc31fd18046e0cb209462f34e719e87aed5bcb70cebf91675d5b2d",
+  "path": "github.com/Polyfrost/plusrenderer v1.3.2 release (plusrenderer-renderer-1.3.2.tgz)",
+  "wasm": "plusrenderer.wasm asset of the v1.3.2 release",
+  "synced": "2026-12-07T15:39:16.000Z"
 }

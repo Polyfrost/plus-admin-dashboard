@@ -1,4 +1,4 @@
-// Vendored from the github.com/Polyfrost/plusrenderer v1.3.1 release.
+// Vendored from the github.com/Polyfrost/plusrenderer v1.3.2 release.
 
 import type { RendererExports } from "./cosmetic.js";
 
