@@ -7,7 +7,7 @@ import { SupportError, query, supportKey, supportRequest, supportText } from "@/
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Spinner } from "@/components/support/shared";
 import { Card, Head, shortDate } from "@/components/support/settings/agent/ui";
-import { CASES_PATH, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
+import { CASES_PATH, ROOT_CAUSE_LABELS, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
 
 function useCases() {
     const session = useSession();
@@ -16,14 +16,17 @@ function useCases() {
         queryFn: ({ pageParam }) => supportRequest<CaseList>(session, "GET", `${CASES_PATH}${query({ cursor: pageParam })}`),
         initialPageParam: null,
         getNextPageParam: (last) => last.next_cursor ?? null,
+        enabled: true,
         staleTime: 30_000,
         retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
     });
 }
 
 function title(entry: CaseView): string {
+    if (entry.title?.trim()) return entry.title.trim();
     const notes = entry.expected.notes?.split("\n")[0]?.trim();
-    return notes || entry.expected.root_cause || "No root cause";
+    const cause = entry.expected.root_cause;
+    return notes || (cause && (ROOT_CAUSE_LABELS[cause] ?? cause)) || "No root cause";
 }
 
 function sub(entry: CaseView): string {

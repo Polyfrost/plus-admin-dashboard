@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleX, FileText, History, ListChecks, MessageSquare, Monitor, Plus, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,19 @@ export const ROOT_CAUSES = [
 
 export type RootCause = (typeof ROOT_CAUSES)[number];
 
+export const ROOT_CAUSE_LABELS: Record<RootCause, string> = {
+    ours_bug: "A bug in our code",
+    third_party_mod: "A mod that isn't ours",
+    competitor: "Another client or launcher",
+    user_error: "Player error",
+    perf: "Performance",
+    environment: "The player's PC or setup",
+    spam: "Spam",
+    not_support: "Not a support question",
+    duplicate: "Duplicate",
+    unclear: "Unclear",
+};
+
 export const CASE_RESOLUTIONS: Resolution[] = [
     "fixed",
     "answered",
@@ -61,6 +74,7 @@ export interface CaseView {
     review_id: string | null;
     ticket_id: string | null;
     number: number | null;
+    title?: string | null;
     category: string | null;
     expected: Partial<Expected>;
     messages: number;
@@ -214,9 +228,20 @@ export function RegressionDialog({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>(null);
     const [found, setFound] = useState<CaseView | null>(null);
+    const saved = useRef<{ id: string; verdict: ReviewVerdict; fixNote: string | null } | null>(null);
+    const staleReviews = useRef(false);
+
+    const close = (next: boolean) => {
+        if (!next && staleReviews.current) {
+            staleReviews.current = false;
+            void invalidate("reviews");
+        }
+        onOpenChange(next);
+    };
 
     useEffect(() => {
         if (!open) return;
+        saved.current = null;
         setRootCause("");
         setResolution("");
         setDetail("");
@@ -239,14 +264,19 @@ export function RegressionDialog({
         setBusy(true);
         setError(null);
         setFound(null);
+        const note = fixNote ?? null;
+        const current = saved.current?.id === item.id ? saved.current : { verdict: item.verdict, fixNote: item.fix_note ?? null };
         try {
-            if (item.verdict !== verdict || (fixNote ?? null) !== (item.fix_note ?? null)) {
+            if (current.verdict !== verdict || current.fixNote !== note) {
                 await supportRequest(session, "PUT", `/admin/support/reviews/${item.id}`, { verdict, fix_note: fixNote });
+                saved.current = { id: item.id, verdict, fixNote: note };
+                staleReviews.current = true;
             }
             const created = await supportRequest<CaseView>(session, "POST", `/admin/support/reviews/${item.id}/regression-case`, { expected });
             toast.success("Added to the regression set.");
             onAdded(created);
-            onOpenChange(false);
+            staleReviews.current = true;
+            close(false);
         } catch (failure) {
             setError(failure);
             if (failure instanceof SupportError && failure.code === "exists") {
@@ -259,7 +289,6 @@ export function RegressionDialog({
             }
         } finally {
             setBusy(false);
-            void invalidate("reviews");
             void invalidate("regression-cases");
         }
     };
@@ -270,7 +299,7 @@ export function RegressionDialog({
     return (
         <InsetDialog
             open={open}
-            onOpenChange={onOpenChange}
+            onOpenChange={close}
             width={540}
             title="Add to regression set"
             description="The regression gate checks every prompt, model, tool or guardrail change against this."
@@ -282,7 +311,7 @@ export function RegressionDialog({
             }
             footer={
                 <>
-                    <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+                    <Button variant="outline" size="sm" onClick={() => close(false)}>
                         Cancel
                     </Button>
                     <Button size="sm" disabled={!valid || busy} onClick={() => void submit()}>
@@ -315,7 +344,7 @@ export function RegressionDialog({
                         <SelectContent>
                             {ROOT_CAUSES.map((value) => (
                                 <SelectItem key={value} value={value}>
-                                    {value}
+                                    {ROOT_CAUSE_LABELS[value]}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -390,7 +419,7 @@ export function RegressionDialog({
                         found={found}
                         onView={() => {
                             if (found) onAdded(found);
-                            onOpenChange(false);
+                            close(false);
                         }}
                     />
                 )}
