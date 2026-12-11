@@ -3,6 +3,7 @@ import { QueryState } from "@/components/support/shared";
 import { useAgentSettings, useHistory, type AgentConfig } from "@/components/support/settings/agent/data";
 import { useRollout } from "@/components/support/settings/rollout/data";
 import { BlockedAlert, EvalByCategory, EvalByTier, LaunchCard, PersonaCard } from "@/components/support/settings/rollout/cards";
+import { RegressionSetCard } from "@/components/support/settings/rollout/regression";
 
 export function RolloutTab() {
     const settings = useAgentSettings();
@@ -25,6 +26,7 @@ function Rollout({ config }: { config: AgentConfig }) {
             <div className="flex min-w-0 flex-col gap-3">
                 <LaunchCard config={config} rollout={data} history={modes.data?.items ?? []} personaStarted={personaStarted} admin={access.admin} />
                 <BlockedAlert regression={data?.regression} />
+                {access.admin && <RegressionSetCard />}
             </div>
             <div className="flex min-w-0 flex-col gap-3">
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

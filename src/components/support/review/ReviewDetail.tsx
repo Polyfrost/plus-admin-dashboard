@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, Bot, CircleCheck, CircleX, ExternalLink, Flag, FlaskConical, Lock, Plus, ShieldAlert } from "lucide-react";
+import { ArrowDown, Bot, Check, CircleCheck, CircleX, ExternalLink, Flag, Info, Lock, Plus, ShieldAlert, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { query, supportRequest, ticketPath, useSupportMutation, useSupportQuery } from "@/lib/support/api";
@@ -13,7 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ErrorNote, PlayerAvatar, Spinner, Tag } from "@/components/support/shared";
 import { FIX_KINDS, VERDICT_LABELS, resolvedText, sourceText, sourceTone, type ReviewItem } from "@/components/support/review/types";
 import { PhoneSheet } from "@/components/support/tools/mobile";
-import { RegressionDialog, canAddCase } from "@/components/support/review/RegressionDialog";
+import { CASES_PATH, RegressionDialog, canAddCase, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
+import { shortDate } from "@/components/support/settings/agent/ui";
+import { contactName, personaName } from "@/components/support/ticket/timeline/lib";
+import { SysLine } from "@/components/support/ticket/ui";
 
 const NONE = "__none";
 
@@ -45,7 +48,14 @@ function pickThread(messages: StaffMessage[], messageId: number | null): StaffMe
     return visible.slice(start, index + 3);
 }
 
-function Bubble({ message, uuid }: { message: StaffMessage; uuid?: string | null }) {
+function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDetail }) {
+    if (message.author_kind === "system") {
+        return (
+            <SysLine icon={<Info />} className="whitespace-pre-wrap">
+                {message.content} · {clock(message.created_at)}
+            </SysLine>
+        );
+    }
     if (message.internal) {
         const whisper = message.to_agent;
         return (
@@ -73,12 +83,20 @@ function Bubble({ message, uuid }: { message: StaffMessage; uuid?: string | null
         );
     }
     if (message.author_kind === "contact") {
+        const name = contactName(ticket);
+        const discordOnly = !ticket.user && !!ticket.contact?.discord_user_id;
         return (
             <div className="flex max-w-[78%] gap-2 self-start">
-                <PlayerAvatar name={message.author_name} uuid={uuid} size="md" className="rounded-[5px]" />
+                <PlayerAvatar
+                    name={name}
+                    uuid={ticket.contact_uuid}
+                    discordOnly={discordOnly}
+                    size="md"
+                    className={cn("size-6", !discordOnly && "rounded-[5px]")}
+                />
                 <div className="flex min-w-0 flex-col items-start gap-1">
                     <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                        <b className="font-medium text-foreground">{message.author_name}</b>
+                        <b className="font-medium text-foreground">{name}</b>
                         <span>{clock(message.created_at)}</span>
                     </span>
                     <p className="rounded-2xl rounded-bl-[4px] bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{message.content}</p>
@@ -87,11 +105,12 @@ function Bubble({ message, uuid }: { message: StaffMessage; uuid?: string | null
         );
     }
     const agent = message.author_kind === "agent";
+    const auto = message.author_kind === "auto";
     return (
         <div className="flex max-w-[78%] flex-row-reverse gap-2 self-end">
-            {agent ? (
+            {agent || auto ? (
                 <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-violet-500/18 text-violet-600 dark:text-violet-400">
-                    <Bot className="size-3.5" />
+                    {auto ? <Sparkles className="size-3.5" /> : <Bot className="size-3.5" />}
                 </span>
             ) : (
                 <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-[5px] bg-sidebar-accent text-[11px] font-semibold uppercase">
@@ -111,11 +130,16 @@ function Bubble({ message, uuid }: { message: StaffMessage; uuid?: string | null
                             <Tag tone="violet" square>
                                 Agent
                             </Tag>
-                            <b className="font-medium text-foreground">{message.author_name ?? "Frost"}</b>
+                            <b className="font-medium text-foreground">{message.author_name ?? personaName(ticket)}</b>
+                        </>
+                    ) : auto ? (
+                        <>
+                            <Tag square>Auto</Tag>
+                            <b className="font-medium text-foreground">{message.author_name ?? "Automatic reply"}</b>
                         </>
                     ) : (
                         <>
-                            <b className="font-medium text-foreground">{message.author_name}</b>
+                            <b className="font-medium text-foreground">{message.author_name ?? "Staff"}</b>
                             <span>· Polyfrost team</span>
                         </>
                     )}
@@ -123,7 +147,8 @@ function Bubble({ message, uuid }: { message: StaffMessage; uuid?: string | null
                 <p
                     className={cn(
                         "rounded-2xl rounded-br-[4px] px-3 py-2 text-sm break-words whitespace-pre-wrap",
-                        agent ? "bg-card shadow-[inset_0_0_0_1px_var(--border)]" : "bg-primary text-primary-foreground",
+                        agent || auto ? "bg-card shadow-[inset_0_0_0_1px_var(--border)]" : "bg-primary text-primary-foreground",
+                        auto && "text-muted-foreground",
                         agent && message.flagged && "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_55%,transparent)]",
                     )}
                 >
@@ -176,13 +201,14 @@ function VerdictOptions({
 
 function Thread({ item }: { item: ReviewItem }) {
     const ticket = useSupportQuery<TicketDetail>(["review-thread", item.ticket_id], ticketPath(item.ticket_id, query({ mark_read: false })), { staleTime: 30_000 });
-    const thread = ticket.data ? pickThread(ticket.data.messages, item.message_id) : [];
+    const detail = ticket.data;
+    const thread = detail ? pickThread(detail.messages, item.message_id) : [];
 
-    if (thread.length) {
+    if (detail && thread.length) {
         return (
             <div className="flex flex-col gap-2.5 pt-3.5 pb-1.5 max-md:p-3">
                 {thread.map((message) => (
-                    <Bubble key={message.id} message={message} uuid={ticket.data?.contact_uuid} />
+                    <Bubble key={message.id} message={message} ticket={detail} />
                 ))}
             </div>
         );
@@ -260,6 +286,7 @@ export function ReviewDetail({
     const [text, setText] = useState(initial.text);
     const [sheet, setSheet] = useState(false);
     const [caseId, setCaseId] = useState<string | null>(item.regression_case_id ?? null);
+    const [added, setAdded] = useState<CaseView | null>(null);
     const [adding, setAdding] = useState(false);
 
     useEffect(() => {
@@ -271,11 +298,15 @@ export function ReviewDetail({
 
     useEffect(() => {
         setCaseId(item.regression_case_id ?? null);
+        setAdded(null);
     }, [item.id, item.regression_case_id]);
+
+    const cases = useSupportQuery<CaseList>(["regression-cases", "first"], caseId && added?.id !== caseId ? CASES_PATH : null, { staleTime: 30_000 });
+    const inSet = added?.id === caseId ? added : (cases.data?.items.find((entry) => entry.id === caseId) ?? null);
 
     const removeCase = useSupportMutation<string>(
         (session, id) => supportRequest(session, "DELETE", `/admin/support/regression-cases/${id}`),
-        [["reviews"]],
+        [["reviews"], ["regression-cases"]],
     );
 
     const save = useSupportMutation<{ verdict: ReviewVerdict; fix_note?: string }, ReviewItem>(
@@ -289,10 +320,15 @@ export function ReviewDetail({
     };
 
     const regression = caseId ? (
-        <span className="flex items-center gap-1.5">
-            <Tag tone="violet" square icon={<FlaskConical />}>
+        <span className="flex min-w-0 items-center gap-2">
+            <Tag tone="violet" icon={<Check />}>
                 In the regression set
             </Tag>
+            {inSet && (
+                <span className="truncate text-xs text-muted-foreground">
+                    {[inSet.created_by_name, shortDate(inSet.created_at)].filter(Boolean).join(" · ")}
+                </span>
+            )}
             <Button
                 type="button"
                 variant="ghost"
@@ -302,22 +338,24 @@ export function ReviewDetail({
                     removeCase.mutate(caseId, {
                         onSuccess: () => {
                             setCaseId(null);
+                            setAdded(null);
                             toast.success("Removed from the regression set.");
                         },
                         onError: () => toast.error("Couldn't remove it from the regression set."),
                     })
                 }
             >
-                {removeCase.isPending && <Spinner />}
+                {removeCase.isPending ? <Spinner /> : <X />}
                 Remove
             </Button>
         </span>
     ) : (
-        <span title={canAddCase(verdict) ? undefined : "Mark it wrong or harmful first."}>
+        <span className="flex min-w-0 items-center gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!canAddCase(verdict)} onClick={() => setAdding(true)}>
                 <Plus />
                 Add to regression set
             </Button>
+            {!canAddCase(verdict) && <span className="text-xs text-muted-foreground">Only for replies marked Wrong or Harmful.</span>}
         </span>
     );
 
@@ -498,7 +536,10 @@ export function ReviewDetail({
                     fixNote={fixNote()}
                     open={adding}
                     onOpenChange={setAdding}
-                    onAdded={setCaseId}
+                    onAdded={(entry) => {
+                        setAdded(entry);
+                        setCaseId(entry.id);
+                    }}
                 />
             )}
         </article>
