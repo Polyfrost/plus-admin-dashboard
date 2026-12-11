@@ -1,0 +1,632 @@
+import { useEffect, useMemo, type ReactNode } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import {
+    Bell,
+    Bot,
+    BotOff,
+    CircleDot,
+    CircleHelp,
+    Clock,
+    Flag,
+    Hand,
+    Hourglass,
+    Inbox,
+    Link2,
+    Pause,
+    RefreshCw,
+    Siren,
+    Sparkles,
+    TriangleAlert,
+    UserRound,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { errorText, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
+import { useSupportAccess } from "@/lib/support/access";
+import { alertLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
+import { ago, clock, since, until, waitTone, DAY, HOUR, MINUTE, clockInline } from "@/lib/support/format";
+import type { Feed, FeedItem, FeedReason, LinkApproval, Page as ListPage, TicketSummary } from "@/lib/support/types";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, PlayerAvatar, QueryState, Spinner, Tag } from "@/components/support/shared";
+import { Button } from "@/components/ui/button";
+import { canClaim, claimError, isDiscordOnly, useClaim, useNow, useProjectNames } from "@/components/support/queue/data";
+import { LinkApprovalActions, hostOf } from "@/components/support/feed/LinkApproval";
+import { openMyStatus } from "@/components/support/me/MyStatusSheet";
+
+type TicketItem = Extract<FeedItem, { kind: "ticket" }>;
+type AlertItem = Extract<FeedItem, { kind: "alert" }>;
+type Tone = "danger" | "warn" | "default";
+
+const HANDED_OFF = new Set<string>(["handed_off", "draft_ready"]);
+
+const REASON_ORDER: FeedReason[] = ["link_approval", "draft_ready", "flagged", "escalated", "agent_paused", "handed_off", "up_for_grabs"];
+
+function primaryReason(item: TicketItem): FeedReason | null {
+    return REASON_ORDER.find((reason) => item.ticket.reasons.includes(reason)) ?? item.ticket.reasons[0] ?? null;
+}
+
+function itemKey(item: FeedItem): string {
+    return item.kind === "ticket" ? item.ticket.summary.id : item.alert.id;
+}
+
+function waitingSince(item: TicketItem): string {
+    return item.ticket.waiting_since ?? item.ticket.entered_at;
+}
+
+const REASON_ICONS: Record<string, ReactNode> = {
+    handed_off: <UserRound />,
+    escalated: <CircleHelp />,
+    flagged: <Flag />,
+    agent_paused: <Pause />,
+    draft_ready: <Sparkles />,
+    link_approval: <Link2 />,
+};
+
+const REASON_TONES: Record<string, Tone> = {
+    flagged: "danger",
+    agent_paused: "warn",
+    link_approval: "warn",
+};
+
+const LINE_ICONS: Record<string, ReactNode> = {
+    handed_off: <UserRound />,
+    escalated: <CircleHelp />,
+    flagged: <Flag />,
+    agent_paused: <Bot />,
+    draft_ready: <Sparkles />,
+    link_approval: <Clock />,
+};
+
+const ALERT_ICONS: Record<string, ReactNode> = {
+    agent_cap_paused: <Pause />,
+    agent_kill_switch: <BotOff />,
+    agent_circuit_breaker: <BotOff />,
+    incident_candidate: <Siren />,
+    incident_overflow_reconfirm: <Siren />,
+    incident_fix_unreached: <Siren />,
+    incident_issue_closed: <Siren />,
+};
+
+function asList(data: FeedItem[] | Feed | undefined): FeedItem[] {
+    if (!data) return [];
+    return Array.isArray(data) ? data : (data.items ?? []);
+}
+
+function approvalList(data: LinkApproval[] | ListPage<LinkApproval> | undefined): LinkApproval[] {
+    if (!data) return [];
+    return Array.isArray(data) ? data : (data.items ?? []);
+}
+
+function excerpt(text: string): string {
+    return text.length > 200 ? `${text.slice(0, 200).trimEnd()}…` : text;
+}
+
+function waitText(ms: number): string {
+    if (ms < MINUTE) return "now";
+    if (ms < HOUR) return `${Math.floor(ms / MINUTE)} m`;
+    if (ms < 2 * DAY) {
+        const hours = Math.floor(ms / HOUR);
+        const minutes = Math.floor((ms % HOUR) / MINUTE);
+        return hours < 10 && minutes ? `${hours} h ${minutes} m` : `${hours} h`;
+    }
+    return `${Math.floor(ms / DAY)} d`;
+}
+
+const FLAG_LABELS: Record<string, string> = { wrong: "Wrong", tone: "Tone", unsafe: "Unsafe" };
+
+function reasonText(item: TicketItem, reason: FeedReason | null, projects = ""): string {
+    const ticket = item.ticket.summary;
+    const { flag, asked } = item.ticket;
+    switch (reason) {
+        case null:
+            return "Needs a person";
+        case "up_for_grabs":
+            return ticket.handoff_reason ? `Handed off: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Up for grabs";
+        case "handed_off":
+            return ticket.handoff_reason ? `Handed off: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Handed off";
+        case "escalated": {
+            const base = projects ? `Escalated to ${projects}` : "Escalated to a maintainer";
+            return asked?.name ? `${base} · asked ${asked.name}` : base;
+        }
+        case "flagged": {
+            if (!flag) return "A Frost reply was flagged";
+            const kind = flag.kind ? (FLAG_LABELS[flag.kind] ?? flag.kind) : null;
+            const by = flag.by_name ? `Flagged by ${flag.by_name}` : "Flagged";
+            const head = kind ? `${by}: ${kind}` : by;
+            return flag.retracted ? `${head} · retracted for the player` : head;
+        }
+        case "agent_paused":
+            return ticket.handoff_reason ? `Frost paused: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Frost is paused";
+        case "draft_ready":
+            return "Frost's reply and resolve wait for you";
+        case "link_approval":
+            return "Frost wants to send a link";
+        default:
+            return String(reason).replace(/_/g, " ");
+    }
+}
+
+function sortFeed(items: FeedItem[]): FeedItem[] {
+    const overdue = items
+        .filter((item): item is TicketItem => item.kind === "ticket" && !!item.ticket.overdue)
+        .sort((a, b) => new Date(waitingSince(a)).getTime() - new Date(waitingSince(b)).getTime());
+    const rest = items.filter((item) => !(item.kind === "ticket" && item.ticket.overdue));
+    return [...overdue, ...rest];
+}
+
+export function FeedPage() {
+    const access = useSupportAccess();
+    if (access.devOnly) {
+        return (
+            <div className="flex min-h-[calc(100svh-3rem)] flex-col">
+                <EmptyState
+                    icon={<Inbox />}
+                    title="The feed is for support staff"
+                    description="Your view covers tickets escalated to your projects and tickets linked to their issues."
+                    action={
+                        <Button variant="outline" size="sm" asChild>
+                            <Link to="/support/tickets">Open tickets</Link>
+                        </Button>
+                    }
+                />
+            </div>
+        );
+    }
+    return <FeedView />;
+}
+
+function FeedView() {
+    const access = useSupportAccess();
+    const feed = useSupportQuery<Feed | FeedItem[]>(["feed"], "/admin/support/feed");
+    const items = useMemo(() => sortFeed(asList(feed.data)), [feed.data]);
+    const wantsApprovals = items.some((item) => item.kind === "ticket" && !!item.ticket.link_approval_id);
+    const approvalQuery = useSupportQuery<LinkApproval[] | ListPage<LinkApproval>>(
+        ["link-approvals", "open"],
+        wantsApprovals ? "/admin/support/link-approvals?status=open" : null,
+        { retry: false },
+    );
+    const approvals = useMemo(() => new Map(approvalList(approvalQuery.data).map((approval) => [approval.id, approval])), [approvalQuery.data]);
+    const now = useNow();
+    const { names } = useProjectNames();
+    const target = useLocation({
+        select: (location) => {
+            const value = (location.search as Record<string, unknown>).item;
+            return value === undefined || value === null ? null : String(value);
+        },
+    });
+
+    useEffect(() => {
+        if (!target || items.length === 0) return;
+        const node = document.querySelector<HTMLElement>(`[data-feed-item="${CSS.escape(target)}"]`);
+        node?.scrollIntoView({ block: "center" });
+    }, [target, items.length]);
+
+    if (feed.isSuccess && items.length === 0) {
+        return (
+            <div className="flex min-h-[calc(100svh-3rem)] flex-col">
+                <EmptyState
+                    icon={<Inbox />}
+                    title="Nothing needs a person"
+                    description="Handoffs, escalations, flags and alerts show up here as they happen."
+                />
+            </div>
+        );
+    }
+
+    return (
+        <Page className="max-w-none gap-4">
+            <PageHeader
+                title="Feed"
+                description="Tickets and alerts that need a person. It updates live, and overdue tickets move back to the top."
+                actions={
+                    access.manage ? (
+                        <Button variant="outline" size="sm" onClick={openMyStatus}>
+                            <Bell />
+                            Push settings
+                        </Button>
+                    ) : (
+                        <Button variant="outline" size="sm" asChild>
+                            <Link to="/support/me">
+                                <Bell />
+                                Push settings
+                            </Link>
+                        </Button>
+                    )
+                }
+            />
+            <QueryState query={feed} rows={5}>
+                <section className="overflow-hidden rounded-xl border bg-card" aria-label="Feed items">
+                    <div className="flex flex-wrap items-center gap-2 bg-muted px-4 py-2 text-xs text-muted-foreground">
+                        <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
+                        <span className="ml-auto">Frost's own tickets show only when a draft waits</span>
+                    </div>
+                    <ul>
+                        {items.map((item) => (
+                            <li
+                                key={itemKey(item)}
+                                data-feed-item={itemKey(item)}
+                                className={cn(
+                                    "flex items-center gap-3 border-t px-4 py-2.5",
+                                    item.kind === "ticket" && item.ticket.overdue && "bg-destructive/[0.06]",
+                                    target === itemKey(item) && "outline-2 outline-offset-[-2px] outline-ring",
+                                )}
+                            >
+                                {item.kind === "ticket" ? (
+                                    <TicketFeedItem
+                                        item={item}
+                                        now={now}
+                                        projectNames={names}
+                                        approval={item.ticket.link_approval_id ? (approvals.get(item.ticket.link_approval_id) ?? null) : null}
+                                    />
+                                ) : (
+                                    <AlertFeedItem item={item} now={now} />
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            </QueryState>
+        </Page>
+    );
+}
+
+function ItemIcon({ children, tone = "default" }: { children: ReactNode; tone?: Tone }) {
+    return (
+        <span
+            aria-hidden
+            className={cn(
+                "grid size-8 shrink-0 place-items-center rounded-lg bg-muted [&>svg]:size-4",
+                tone === "danger" && "text-destructive",
+                tone === "warn" && "text-amber-700 dark:text-amber-400",
+            )}
+        >
+            {children}
+        </span>
+    );
+}
+
+function Reason({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+    return (
+        <span className="inline-flex min-w-0 items-center gap-1 text-xs leading-5 text-muted-foreground [&>svg]:size-3 [&>svg]:shrink-0">
+            {icon}
+            <span className="truncate">{children}</span>
+        </span>
+    );
+}
+
+function ItemBody({ top, subject, line }: { top: ReactNode; subject: ReactNode; line?: ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+            <div className="flex min-w-0 items-center gap-2 text-sm">{top}</div>
+            <div className="truncate text-[13px] leading-[18px]">{subject}</div>
+            {line && <div className="flex min-w-0 items-center gap-2">{line}</div>}
+        </div>
+    );
+}
+
+function TicketFeedItem({
+    item,
+    now,
+    projectNames,
+    approval: found,
+}: {
+    item: TicketItem;
+    now: number;
+    projectNames: Map<string, string>;
+    approval: LinkApproval | null;
+}) {
+    const access = useSupportAccess();
+    const claim = useClaim();
+    const ticket: TicketSummary = item.ticket.summary;
+    const reason = primaryReason(item);
+    const overdue = item.ticket.overdue;
+    const since_ = waitingSince(item);
+    const name = ticket.contact_name ?? "Unknown player";
+    const projects = ticket.project_ids
+        .map((id) => projectNames.get(id))
+        .filter((value): value is string => !!value)
+        .join(", ");
+    const meta = [projects, categoryShort(ticket.category)].filter(Boolean).join(" · ");
+    const waited = since(since_, now);
+    const tone = overdue ? "overdue" : waitTone(waited, HANDED_OFF.has(reason ?? "") || item.ticket.reasons.includes("handed_off"));
+    const approval = found && found.status === "open" ? found : null;
+    const icon = overdue ? <Hourglass /> : ((reason && REASON_ICONS[reason]) ?? <UserRound />);
+    const iconTone: Tone = overdue ? "danger" : ((reason && REASON_TONES[reason]) ?? "default");
+
+    const onClaim = () =>
+        claim.mutate(ticket.id, {
+            onSuccess: () => toast.success(`You claimed #${ticket.number}.`),
+            onError: (error) => toast.error(claimError(error)),
+        });
+
+    const line = approval ? (
+        <Reason icon={<Clock />}>
+            Reply on hold · {until(approval.expires_at, now)} left, then it goes without the link
+        </Reason>
+    ) : (
+        <>
+            {overdue && (
+                <Tag tone="red" square>
+                    {overdue.label || `Waiting ${overdue.hours} h`}
+                </Tag>
+            )}
+            {reason === "draft_ready" && (
+                <Tag tone="blue" square>
+                    Draft ready
+                </Tag>
+            )}
+            <Reason icon={(reason && LINE_ICONS[reason]) ?? <UserRound />}>{reasonText(item, reason, projects)}</Reason>
+            {reason === "escalated" && ticket.assignee_name && (
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-sm">
+                    <span
+                        aria-hidden
+                        className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-sidebar-accent text-[10px] font-semibold uppercase"
+                    >
+                        {ticket.assignee_name.slice(0, 2)}
+                    </span>
+                    <span className="truncate">{ticket.assignee_name}</span>
+                </span>
+            )}
+        </>
+    );
+
+    return (
+        <>
+            <ItemIcon tone={iconTone}>{icon}</ItemIcon>
+            <ItemBody
+                top={
+                    <>
+                        <Link
+                            to="/support/tickets/$ticketId"
+                            params={{ ticketId: ticket.id }}
+                            className="shrink-0 font-medium tabular-nums hover:underline"
+                        >
+                            #{ticket.number}
+                        </Link>
+                        <span className="flex min-w-0 shrink-0 items-center gap-2">
+                            <PlayerAvatar name={name} uuid={ticket.contact_uuid} discordOnly={isDiscordOnly(ticket)} />
+                            <span className="truncate">{name}</span>
+                        </span>
+                        {meta && <span className="truncate text-xs text-muted-foreground">{meta}</span>}
+                    </>
+                }
+                subject={
+                    approval ? (
+                        <span title={approval.url}>
+                            Frost wants to send a link: {approval.url.replace(/^https?:\/\//, "") || hostOf(approval)}
+                        </span>
+                    ) : (
+                        excerpt(ticket.subject)
+                    )
+                }
+                line={line}
+            />
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+                {!approval && (
+                    <span
+                        className={cn(
+                            "text-sm tabular-nums",
+                            tone === "overdue" && "font-medium text-destructive",
+                            tone === "warn" && "text-amber-700 dark:text-amber-400",
+                        )}
+                        title={`Waiting since ${clockInline(since_)}`}
+                    >
+                        {waitText(waited)}
+                    </span>
+                )}
+                {approval ? (
+                    <LinkApprovalActions approval={approval} size="xs" className="justify-end" />
+                ) : (
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                        <Button variant="outline" size="xs" asChild>
+                            <Link to="/support/tickets/$ticketId" params={{ ticketId: ticket.id }}>
+                                Open
+                            </Link>
+                        </Button>
+                        {reason === "flagged" && (
+                            <Button variant="outline" size="xs" asChild>
+                                <Link to="/support/tickets" search={{ tab: "review" }}>
+                                    Review
+                                </Link>
+                            </Button>
+                        )}
+                        {reason === "draft_ready" && (
+                            <Button variant="outline" size="xs" asChild>
+                                <Link to="/support/tickets/$ticketId" params={{ ticketId: ticket.id }}>
+                                    Review draft
+                                </Link>
+                            </Button>
+                        )}
+                        {access.manage && canClaim(ticket) && (
+                            <Button variant="outline" size="xs" disabled={claim.isPending} onClick={onClaim}>
+                                {claim.isPending ? <Spinner className="size-3" /> : <Hand />}
+                                Claim
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}
+
+function text(value: unknown): string | null {
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    return null;
+}
+
+function isoText(value: unknown): string | null {
+    const raw = text(value);
+    if (!raw || Number.isNaN(new Date(raw).getTime())) return null;
+    return clock(raw);
+}
+
+function alertSummary(data: Record<string, unknown>): string | null {
+    return text(data.summary) ?? text(data.message) ?? text(data.error);
+}
+
+function alertFacts(data: Record<string, unknown>): string[] {
+    const facts: string[] = [];
+    const bot = text(data.bot_name) ?? text(data.bot);
+    if (bot) facts.push(`Bot: ${bot}`);
+    const project = text(data.project_name) ?? text(data.project);
+    if (project) facts.push(`Project: ${project}`);
+    const mod = text(data.mod_id) ?? text(data.mod);
+    if (mod) facts.push(`Mod: ${mod}`);
+    const version = text(data.version);
+    if (version) facts.push(`Version ${version}`);
+    const category = text(data.category);
+    if (category) facts.push(categoryShort(category));
+    const count = text(data.count) ?? text(data.ticket_count);
+    if (count) facts.push(`${count} tickets`);
+    const failures = text(data.failures);
+    if (failures) facts.push(`${failures} failures in a row`);
+    const step = text(data.step);
+    if (step) facts.push(`Step ${step}`);
+    const organization = text(data.organization);
+    if (organization) facts.push(`Organization: ${organization}`);
+    const issue = text(data.issue_number) ?? text(data.issue);
+    if (issue) facts.push(`Issue ${issue.startsWith("#") ? issue : `#${issue}`}`);
+    const player = text(data.minecraft_name) ?? text(data.contact_name) ?? text(data.player);
+    if (player) facts.push(`Player: ${player}`);
+    const sinceAt = isoText(data.since) ?? isoText(data.disconnected_at);
+    if (sinceAt) facts.push(`Since ${sinceAt}`);
+    const untilAt = isoText(data.until) ?? isoText(data.resumes_at);
+    if (untilAt) facts.push(`Until ${untilAt}`);
+    return facts;
+}
+
+const CAUSES: Record<string, string> = {
+    hourly_cap: "hourly cap",
+    daily_cap: "daily cap",
+    budget: "token budget",
+    pacing: "daily pacing",
+    key_pool: "key pool empty",
+};
+
+function hourMinute(value: string | Date): string {
+    return new Date(value).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+function alertMeta(item: AlertItem, now: number): string {
+    const alert = item.alert;
+    const data = alert.data ?? {};
+    if (alert.kind === "agent_cap_paused") {
+        const cause = text(data.cause) ?? "hourly_cap";
+        return [CAUSES[cause] ?? cause.replace(/_/g, " "), hourMinute(alert.created_at)].join(" · ");
+    }
+    if (alert.kind === "incident_candidate") return `from Frost · ${ago(alert.created_at, now)}`;
+    return ago(alert.created_at, now);
+}
+
+function capSummary(item: AlertItem): string | null {
+    const data = item.alert.data ?? {};
+    const turns = text(data.turns_last_hour);
+    const cap = text(data.cap);
+    if (!turns || !cap) return null;
+    const resumes = new Date(item.alert.created_at);
+    resumes.setMinutes(0, 0, 0);
+    resumes.setHours(resumes.getHours() + 1);
+    return `${turns} of ${cap} turns this hour. New tickets go Up for grabs until ${hourMinute(resumes)}.`;
+}
+
+function alertLine(item: AlertItem): { icon: ReactNode; text: string } | null {
+    const kind = item.alert.kind;
+    const data = item.alert.data ?? {};
+    const detail = text(data.detail) ?? text(data.reason);
+    if (kind === "agent_cap_paused") {
+        const handed = Number(data.handed_off);
+        if (Number.isFinite(handed) && data.handed_off !== undefined) {
+            return { icon: <Bot />, text: `${handed} ${handed === 1 ? "ticket" : "tickets"} handed off so far` };
+        }
+        return detail ? { icon: <Bot />, text: detail } : null;
+    }
+    if (detail) return { icon: kind === "incident_candidate" ? <CircleDot /> : <TriangleAlert />, text: detail };
+    const facts = alertFacts(data);
+    return facts.length ? { icon: null, text: facts.join(" · ") } : null;
+}
+
+function AlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
+    const access = useSupportAccess();
+    const kind = item.alert.kind;
+    const data = item.alert.data ?? {};
+    const summary = alertSummary(data) ?? (kind === "agent_cap_paused" ? capSummary(item) : null);
+    const line = alertLine(item);
+    const ticketId = text(data.ticket_id);
+    const ticketNumber = text(data.number) ?? text(data.ticket_number);
+    const incidentId = text(data.incident_id);
+    const confirm = useSupportMutation<string>(
+        (session, id) => supportRequest(session, "POST", `/admin/support/incidents/${id}/overflow/confirm`),
+        [["feed"], ["incidents"]],
+    );
+    const canConfirm = access.admin && kind === "incident_overflow_reconfirm" && incidentId !== null;
+    return (
+        <>
+            <ItemIcon tone="warn">{ALERT_ICONS[kind] ?? <TriangleAlert />}</ItemIcon>
+            <ItemBody
+                top={
+                    <>
+                        <span className="font-medium">{alertLabel(kind)}</span>
+                        <span className="truncate text-xs text-muted-foreground">{alertMeta(item, now)}</span>
+                    </>
+                }
+                subject={summary ?? (kind === "incident_overflow_reconfirm" && !access.admin ? "Re-confirming needs an admin." : "")}
+                line={line && <Reason icon={line.icon}>{line.text}</Reason>}
+            />
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                {ticketId && (
+                    <Button variant="outline" size="xs" asChild>
+                        <Link to="/support/tickets/$ticketId" params={{ ticketId }}>
+                            {ticketNumber ? `Open #${ticketNumber}` : "Open ticket"}
+                        </Link>
+                    </Button>
+                )}
+                {incidentId && (
+                    <Button variant="outline" size="xs" asChild>
+                        <Link to="/support/incidents/$incidentId" params={{ incidentId }}>
+                            Open incident
+                        </Link>
+                    </Button>
+                )}
+                {!incidentId && kind === "incident_candidate" && (
+                    <>
+                        <Button variant="outline" size="xs" asChild>
+                            <Link to="/support/incidents">See tickets</Link>
+                        </Button>
+                        {access.manage && (
+                            <Button size="xs" asChild>
+                                <Link to="/support/incidents">
+                                    <Siren />
+                                    Create incident
+                                </Link>
+                            </Button>
+                        )}
+                    </>
+                )}
+                {(kind === "agent_cap_paused" || kind === "agent_kill_switch" || kind === "agent_pacing_step") && (
+                    <Button variant="outline" size="xs" asChild>
+                        <Link to="/support/tickets" search={{ tab: "live" }}>
+                            Open Live
+                        </Link>
+                    </Button>
+                )}
+                {canConfirm && (
+                    <Button
+                        size="xs"
+                        disabled={confirm.isPending}
+                        onClick={() =>
+                            confirm.mutate(incidentId, {
+                                onSuccess: () => toast.success("Overflow re-confirmed."),
+                                onError: (error) => toast.error(errorText(error)),
+                            })
+                        }
+                    >
+                        {confirm.isPending ? <Spinner className="size-3" /> : <RefreshCw />}
+                        Re-confirm
+                    </Button>
+                )}
+            </div>
+        </>
+    );
+}
