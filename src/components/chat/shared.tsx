@@ -38,6 +38,7 @@ export interface Message {
     sent_at: string;
     edited_at: string | null;
     session_invite: { id: number; session_id: string; status: string } | null;
+    sent_by?: { id: string; username: string | null } | null;
 }
 
 interface CursorPage<T> {
