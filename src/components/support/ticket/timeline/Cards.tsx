@@ -7,7 +7,7 @@ import { useTicket } from "@/components/support/ticket/context";
 import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
 import { SysLine, TkBadge, type BadgeTone } from "@/components/support/ticket/ui";
 import { Code } from "@/components/support/tools/ui";
-import { issueRef, shortHash, useCrashLookup } from "@/components/support/crashes/data";
+import { issueRef, shortHash, useCrash } from "@/components/support/crashes/data";
 
 function Mini({ icon, title, aside, children }: { icon: ReactNode; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
     return (
@@ -73,7 +73,7 @@ function exceptionText(exception: LogException | null | undefined): string | nul
 }
 
 function FingerprintLine({ fingerprint, project }: { fingerprint: string; project: string | null }) {
-    const crash = useCrashLookup(fingerprint, project);
+    const crash = useCrash(fingerprint).data?.item ?? null;
     const facts = crash
         ? `${crash.tickets_30d} ${crash.tickets_30d === 1 ? "ticket" : "tickets"} · ${crash.issue ? `linked to ${issueRef(crash.issue)}` : "no issue yet"}`
         : null;

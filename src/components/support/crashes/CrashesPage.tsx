@@ -19,10 +19,9 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSupportAccess, type SupportAccess } from "@/lib/support/access";
-import { query, ticketPath, useSupportQuery } from "@/lib/support/api";
 import { useTopBarItems } from "@/lib/support/crumbs";
 import { ago } from "@/lib/support/format";
-import type { Project, TicketDetail } from "@/lib/support/types";
+import type { Project } from "@/lib/support/types";
 import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -40,12 +39,16 @@ import {
     shortException,
     shortFrame,
     shortHash,
+    tabCount,
+    useCrash,
     useCrashes,
     useIgnoreCrash,
+    useNewestTicket,
     versionCounts,
     versionLine,
     type Crash,
     type CrashTab,
+    type CrashTicket,
 } from "@/components/support/crashes/data";
 
 interface Group {
@@ -57,6 +60,29 @@ interface Group {
 
 function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
+}
+
+function hidden(crash: Crash): boolean {
+    return !!crash.ignored_at && !crash.came_back;
+}
+
+function ignoredLine(crash: Crash): string {
+    const who = crash.ignored_by?.username ?? "Someone";
+    const since = crash.tickets_since_ignored ?? 0;
+    return `Ignored by ${who}, ${shortDay(crash.ignored_at)} · ${since === 0 ? "none since" : `${plural(since, "new ticket", "new tickets")} in 7 days`}`;
+}
+
+function useStopIgnoring() {
+    const unignore = useIgnoreCrash();
+    const stop = (crash: Crash) =>
+        unignore.mutate(
+            { fingerprint: crash.fingerprint, ignore: false },
+            {
+                onSuccess: () => toast.success("It stays on the list now."),
+                onError: () => toast.error("Couldn't stop ignoring it. Try again."),
+            },
+        );
+    return { stop, busy: unignore.isPending };
 }
 
 function projectName(projects: Project[] | undefined, id: string | null): string {
@@ -102,7 +128,7 @@ function CrashCell({ crash }: { crash: Crash }) {
         <div className="flex min-w-0 flex-col gap-0.5">
             <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate font-medium">{shortException(crash.exception)}</span>
-                {crash.ignored_at && (
+                {crash.came_back && (
                     <Tag tone="amber" square icon={<Undo2 />}>
                         Came back
                     </Tag>
@@ -137,7 +163,7 @@ interface CrashActions {
 }
 
 function RowMenu({ crash, actions }: { crash: Crash; actions: CrashActions }) {
-    const unignore = useIgnoreCrash();
+    const unignore = useStopIgnoring();
     const writable = actions.canChange(crash);
     return (
         <DropdownMenu>
@@ -165,24 +191,14 @@ function RowMenu({ crash, actions }: { crash: Crash; actions: CrashActions }) {
                         Link to issue
                     </DropdownMenuItem>
                 )}
-                {writable && (
+                {writable && !hidden(crash) && (
                     <DropdownMenuItem onSelect={() => actions.onIgnore(crash)}>
                         <EyeOff />
-                        {crash.ignored_at ? "Ignore again" : "Ignore"}
+                        {crash.came_back ? "Ignore again" : "Ignore"}
                     </DropdownMenuItem>
                 )}
                 {writable && crash.ignored_at && (
-                    <DropdownMenuItem
-                        onSelect={() =>
-                            unignore.mutate(
-                                { fingerprint: crash.fingerprint, ignore: false },
-                                {
-                                    onSuccess: () => toast.success("It stays on the list now."),
-                                    onError: () => toast.error("Couldn't stop ignoring it. Try again."),
-                                },
-                            )
-                        }
-                    >
+                    <DropdownMenuItem onSelect={() => unignore.stop(crash)}>
                         <Eye />
                         Stop ignoring
                     </DropdownMenuItem>
@@ -304,6 +320,66 @@ function CrashTable({
     );
 }
 
+function IgnoredList({
+    crashes,
+    selected,
+    onSelect,
+    actions,
+}: {
+    crashes: Crash[];
+    selected: string | null;
+    onSelect: (crash: Crash) => void;
+    actions: CrashActions;
+}) {
+    const unignore = useStopIgnoring();
+    return (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+            {crashes.map((crash) => {
+                const on = crash.fingerprint === selected;
+                return (
+                    <div
+                        key={crash.fingerprint}
+                        aria-selected={on}
+                        onClick={() => onSelect(crash)}
+                        className={cn(
+                            "flex cursor-pointer items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-muted/40",
+                            on && "bg-primary/9 hover:bg-primary/9",
+                        )}
+                    >
+                        <button
+                            type="button"
+                            className="flex min-w-0 flex-1 flex-col gap-0.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-ring"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onSelect(crash);
+                            }}
+                        >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-medium">{shortException(crash.exception)}</span>
+                                <Hash fingerprint={crash.fingerprint} className="text-[11px] leading-4" />
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">{ignoredLine(crash)}</span>
+                        </button>
+                        {actions.canChange(crash) && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={unignore.busy}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    unignore.stop(crash);
+                                }}
+                            >
+                                Stop ignoring
+                            </Button>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 function Label({ children }: { children: ReactNode }) {
     return <span className="text-xs font-medium text-muted-foreground">{children}</span>;
 }
@@ -321,40 +397,34 @@ function Frames({ crash }: { crash: Crash }) {
     );
 }
 
-function NewestTicket({ ticketId }: { ticketId: string }) {
-    const ticket = useSupportQuery<TicketDetail>(["crash-ticket", ticketId], ticketPath(ticketId, query({ mark_read: false })), {
-        staleTime: 60_000,
-        retry: false,
-    });
-    const data = ticket.data;
+function NewestTickets({ tickets, pending }: { tickets: CrashTicket[] | undefined; pending: boolean }) {
+    if (!tickets) {
+        return (
+            <div className="flex flex-col gap-1">
+                <Label>Newest tickets</Label>
+                {pending ? <Spinner /> : <span className="text-xs text-muted-foreground">Couldn't load the newest tickets.</span>}
+            </div>
+        );
+    }
+    if (tickets.length === 0) return null;
     return (
         <div className="flex flex-col gap-1">
-            <Label>Newest ticket</Label>
-            <Link
-                to="/support/tickets/$ticketId"
-                params={{ ticketId }}
-                className="flex min-w-0 items-center gap-2 rounded-md py-[3px] text-[13px] hover:underline"
-            >
-                {data ? (
-                    <>
-                        <span className="w-12 shrink-0 font-medium tabular-nums">#{data.number}</span>
-                        <PlayerAvatar name={data.contact_name} uuid={data.contact_uuid} size="sm" className="rounded-[4px]" />
-                        <span className="min-w-0 flex-1 truncate">{data.contact_name ?? "Player"}</span>
-                        <span className="text-xs text-muted-foreground">{ago(data.created_at)}</span>
-                        <StatusPill status={data.status} />
-                    </>
-                ) : ticket.isPending ? (
-                    <Spinner />
-                ) : (
-                    <span className="flex items-center gap-1.5">
-                        Open the newest ticket
-                        <ExternalLink className="size-3" />
-                    </span>
-                )}
-            </Link>
-            <span className="text-xs text-muted-foreground">
-                {data ? `File issue starts from #${data.number}, the newest.` : "File issue starts from the newest ticket."}
-            </span>
+            <Label>Newest tickets</Label>
+            {tickets.map((ticket) => (
+                <Link
+                    key={ticket.id}
+                    to="/support/tickets/$ticketId"
+                    params={{ ticketId: ticket.id }}
+                    className="flex min-w-0 items-center gap-2 rounded-md py-[3px] text-[13px] hover:underline"
+                >
+                    <span className="w-12 shrink-0 font-medium tabular-nums">#{ticket.number}</span>
+                    <PlayerAvatar name={ticket.contact_name} uuid={ticket.contact_uuid} size="sm" className="rounded-[4px]" />
+                    <span className="min-w-0 flex-1 truncate">{ticket.contact_name ?? "Player"}</span>
+                    <span className="text-xs text-muted-foreground">{ago(ticket.created_at)}</span>
+                    <StatusPill status={ticket.status} />
+                </Link>
+            ))}
+            <span className="text-xs text-muted-foreground">File issue starts from #{tickets[0].number}, the newest.</span>
         </div>
     );
 }
@@ -364,6 +434,9 @@ function CrashDetail({ crash, project, actions }: { crash: Crash; project: strin
     const projectVersions = versionCounts(crash.versions?.project);
     const minecraft = versionCounts(crash.versions?.minecraft);
     const issue = crash.issue;
+    const detail = useCrash(crash.fingerprint);
+    const unignore = useStopIgnoring();
+    const off = hidden(crash);
     return (
         <Panel className="flex flex-col gap-3">
             <div className="flex min-w-0 items-center gap-2">
@@ -371,9 +444,13 @@ function CrashDetail({ crash, project, actions }: { crash: Crash; project: strin
                 <span className="truncate font-semibold">{shortException(crash.exception)}</span>
                 <Hash fingerprint={crash.fingerprint} />
                 <span className="ml-auto">
-                    {crash.ignored_at ? (
+                    {crash.came_back ? (
                         <Tag tone="amber" square icon={<Undo2 />}>
                             Came back
+                        </Tag>
+                    ) : off ? (
+                        <Tag tone="gray" square icon={<EyeOff />}>
+                            Ignored
                         </Tag>
                     ) : issue ? (
                         <Tag tone={issue.state === "open" ? "green" : "gray"} square>
@@ -390,11 +467,13 @@ function CrashDetail({ crash, project, actions }: { crash: Crash; project: strin
                 {project} · first seen {shortDay(crash.first_seen_at)} · last seen {ago(crash.last_seen_at)} · {plural(crash.tickets_30d, "ticket", "tickets")},{" "}
                 {plural(crash.players, "player", "players")}
             </p>
-            {crash.ignored_at && (
+            {crash.came_back && crash.ignored_at && (
                 <p className="text-[13px] leading-[18px]">
-                    Ignored on {shortDay(crash.ignored_at)}. It got {plural(crash.tickets_7d, "ticket", "tickets")} in the last 7 days, so it's back on the list.
+                    {crash.ignored_by?.username ?? "Someone"} ignored this on {shortDay(crash.ignored_at)}. It got{" "}
+                    {plural(crash.tickets_since_ignored ?? crash.tickets_7d, "new ticket", "new tickets")} in the last 7 days, so it's back on the list.
                 </p>
             )}
+            {off && <p className="text-[13px] leading-[18px]">{ignoredLine(crash)}</p>}
             {issue && (
                 <p className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
                     <span className="min-w-0 truncate">
@@ -421,10 +500,16 @@ function CrashDetail({ crash, project, actions }: { crash: Crash; project: strin
                             Link to issue
                         </Button>
                     )}
-                    {writable && (
+                    {writable && !off && (
                         <Button variant="ghost" size="sm" onClick={() => actions.onIgnore(crash)}>
                             <EyeOff />
-                            {crash.ignored_at ? "Ignore again" : "Ignore"}
+                            {crash.came_back ? "Ignore again" : "Ignore"}
+                        </Button>
+                    )}
+                    {writable && off && (
+                        <Button variant="ghost" size="sm" disabled={unignore.busy} onClick={() => unignore.stop(crash)}>
+                            <Eye />
+                            Stop ignoring
                         </Button>
                     )}
                 </div>
@@ -458,7 +543,7 @@ function CrashDetail({ crash, project, actions }: { crash: Crash; project: strin
                     )}
                 </div>
             )}
-            {crash.newest_ticket_id && <NewestTicket key={crash.newest_ticket_id} ticketId={crash.newest_ticket_id} />}
+            {crash.newest_ticket_id && <NewestTickets tickets={detail.data?.newest_tickets} pending={detail.isPending} />}
         </Panel>
     );
 }
@@ -526,6 +611,7 @@ function ScopeChip({
 function emptyText(tab: CrashTab, projectLabel: string | null): { title: string; description: string } {
     if (tab === "none") return { title: "Nothing to file", description: "Every crash here is linked to an issue." };
     if (tab === "linked") return { title: "No linked crashes", description: "No crash is linked to an issue yet." };
+    if (tab === "ignored") return { title: "Nothing ignored", description: "No crash is hidden right now." };
     return {
         title: "No crashes yet",
         description: projectLabel
@@ -545,9 +631,9 @@ export function CrashesPage() {
     const tab: CrashTab = search.tab ?? "all";
     const project = search.project ?? null;
     const crashes = useCrashes(project, tab);
-    const everything = useCrashes(project, "all");
     const [linking, setLinking] = useState<Crash | null>(null);
     const [ignoring, setIgnoring] = useState<Crash | null>(null);
+    const newestTicket = useNewestTicket();
 
     const items = useMemo(() => {
         const seen = new Set<string>();
@@ -560,13 +646,11 @@ export function CrashesPage() {
             });
     }, [crashes.data]);
     const groups = useMemo(() => groupCrashes(items, projectsQuery.data), [items, projectsQuery.data]);
-    const counts = useMemo(() => {
-        if (!everything.data || everything.hasNextPage) return null;
-        const list = everything.data.pages.flatMap((page) => page.items);
-        return { all: list.length, none: list.filter((crash) => !crash.issue).length, linked: list.filter((crash) => !!crash.issue).length };
-    }, [everything.data, everything.hasNextPage]);
-    const ordered = groups.flatMap((group) => group.crashes);
-    const selected = ordered.find((crash) => crash.fingerprint === search.fingerprint) ?? ordered[0] ?? null;
+    const counts = crashes.data?.pages[0]?.counts;
+    const ordered = tab === "ignored" ? items : groups.flatMap((group) => group.crashes);
+    const listed = ordered.find((crash) => crash.fingerprint === search.fingerprint) ?? null;
+    const single = useCrash(search.fingerprint && !listed && crashes.isSuccess ? search.fingerprint : null);
+    const selected = listed ?? single.data?.item ?? ordered[0] ?? null;
     const projectLabel = project ? projectName(projectsQuery.data, project) : access.devOnly && mine.length === 1 ? mine[0].name : null;
 
     const setSearch = (next: Partial<typeof search>) =>
@@ -577,7 +661,13 @@ export function CrashesPage() {
         canChange: (crash) => canChange(crash, access, projectsQuery.data),
         onFile: (crash) => {
             if (!crash.newest_ticket_id) return;
-            void navigate({ to: "/support/tickets/$ticketId", params: { ticketId: crash.newest_ticket_id }, search: { file: "issue" } });
+            newestTicket(crash.fingerprint).then(
+                (ticketId) => {
+                    if (ticketId) void navigate({ to: "/support/tickets/$ticketId", params: { ticketId }, search: { file: "issue" } });
+                    else toast.error("You can't open any of the tickets with this crash.");
+                },
+                () => toast.error("Couldn't load the tickets with this crash."),
+            );
         },
         onLink: setLinking,
         onIgnore: setIgnoring,
@@ -605,10 +695,7 @@ export function CrashesPage() {
                             size="icon-sm"
                             aria-label="Refresh"
                             disabled={crashes.isFetching}
-                            onClick={() => {
-                                void crashes.refetch();
-                                if (tab !== "all") void everything.refetch();
-                            }}
+                            onClick={() => void crashes.refetch()}
                         >
                             {crashes.isFetching && !crashes.isPending ? <Spinner /> : <RefreshCw />}
                         </Button>
@@ -618,7 +705,7 @@ export function CrashesPage() {
             <div className="-mt-2 flex flex-wrap items-center gap-3">
                 <SegTabs
                     label="Crashes"
-                    items={CRASH_TABS.map((item) => ({ id: item.id, label: item.label, count: counts?.[item.id] }))}
+                    items={CRASH_TABS.map((item) => ({ id: item.id, label: item.label, count: tabCount(counts, item.id) }))}
                     value={tab}
                     onChange={(next) => setSearch({ tab: next === "all" ? undefined : next, fingerprint: undefined })}
                 />
@@ -640,17 +727,28 @@ export function CrashesPage() {
                     what="Crashes"
                     rows={6}
                 >
-                    {items.length === 0 ? (
+                    {items.length === 0 && !selected ? (
                         <EmptyBlock dashed icon={<Fingerprint />} title={empty.title} description={empty.description} />
                     ) : (
                         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_500px]">
                             <div className="flex min-w-0 flex-col gap-3">
-                                <CrashTable
-                                    groups={groups}
-                                    selected={selected?.fingerprint ?? null}
-                                    onSelect={(crash) => setSearch({ fingerprint: crash.fingerprint })}
-                                    actions={actions}
-                                />
+                                {items.length === 0 ? (
+                                    <EmptyBlock dashed icon={<Fingerprint />} title={empty.title} description={empty.description} />
+                                ) : tab === "ignored" ? (
+                                    <IgnoredList
+                                        crashes={items}
+                                        selected={selected?.fingerprint ?? null}
+                                        onSelect={(crash) => setSearch({ fingerprint: crash.fingerprint })}
+                                        actions={actions}
+                                    />
+                                ) : (
+                                    <CrashTable
+                                        groups={groups}
+                                        selected={selected?.fingerprint ?? null}
+                                        onSelect={(crash) => setSearch({ fingerprint: crash.fingerprint })}
+                                        actions={actions}
+                                    />
+                                )}
                                 {crashes.hasNextPage && (
                                     <div className="flex justify-center">
                                         <Button

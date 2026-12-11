@@ -1,14 +1,15 @@
-import { useInfiniteQuery, type InfiniteData, type QueryKey } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useSession } from "@/lib/session";
 import { SupportError, query, supportKey, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import type { SupportAccess } from "@/lib/support/access";
-import type { IssueState, Project } from "@/lib/support/types";
+import type { IssueState, Project, TicketStatus } from "@/lib/support/types";
 import { maintains } from "@/components/support/test-builds/model";
 
 export const CRASH_TABS = [
     { id: "all", label: "All" },
     { id: "none", label: "No issue yet" },
     { id: "linked", label: "Linked" },
+    { id: "ignored", label: "Ignored" },
 ] as const;
 
 export type CrashTab = (typeof CRASH_TABS)[number]["id"];
@@ -45,12 +46,44 @@ export interface Crash {
     last_seen_at: string;
     issue: CrashIssue | null;
     ignored_at: string | null;
+    ignored_by?: { id: number; username: string | null } | null;
+    tickets_since_ignored?: number;
+    came_back?: boolean;
     newest_ticket_id: string | null;
+}
+
+export interface CrashCounts {
+    all: number;
+    no_issue: number;
+    linked: number;
+    ignored: number;
 }
 
 export interface CrashPage {
     items: Crash[];
     next_cursor: string | null;
+    counts?: CrashCounts;
+}
+
+export interface CrashTicket {
+    id: string;
+    number: number;
+    subject: string;
+    status: TicketStatus;
+    contact_id: string;
+    contact_name: string | null;
+    contact_uuid: string | null;
+    created_at: string;
+}
+
+export interface CrashDetail {
+    item: Crash;
+    newest_tickets: CrashTicket[];
+}
+
+export function tabCount(counts: CrashCounts | undefined, tab: CrashTab): number | undefined {
+    if (!counts) return undefined;
+    return tab === "none" ? counts.no_issue : counts[tab];
 }
 
 export const RETURN_AFTER = 5;
@@ -106,18 +139,31 @@ export function useCrashes(project: string | null, tab: CrashTab) {
             ),
         initialPageParam: null,
         getNextPageParam: (last) => last.next_cursor ?? null,
+        enabled: true,
         staleTime: 30_000,
         retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
     });
 }
 
-export function useCrashLookup(fingerprint: string | null | undefined, project: string | null | undefined): Crash | null {
-    const page = useSupportQuery<CrashPage>(
-        ["crashes", project ?? "__all", "all", "lookup"],
-        fingerprint ? `/admin/support/crashes${query({ project })}` : null,
-        { staleTime: 60_000 },
+export function useCrash(fingerprint: string | null | undefined) {
+    return useSupportQuery<CrashDetail>(
+        ["crashes", "one", fingerprint ?? null],
+        fingerprint ? `/admin/support/crashes/${encodeURIComponent(fingerprint)}` : null,
+        { staleTime: 30_000 },
     );
-    return page.data?.items.find((item) => item.fingerprint === fingerprint) ?? null;
+}
+
+export function useNewestTicket() {
+    const session = useSession();
+    const client = useQueryClient();
+    return async (fingerprint: string): Promise<string | null> => {
+        const detail = await client.fetchQuery({
+            queryKey: supportKey(session.env, "crashes", "one", fingerprint),
+            queryFn: () => supportRequest<CrashDetail>(session, "GET", `/admin/support/crashes/${encodeURIComponent(fingerprint)}`),
+            staleTime: 30_000,
+        });
+        return detail.newest_tickets[0]?.id ?? null;
+    };
 }
 
 export function useLinkCrash() {
