@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Badge, ErrorBanner, Field, PayloadPreview, Table, inputClass } from "@/components/store/shared";
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Counting, plural, useImpact } from "@/components/impact";
+import { CountFailed, Counting, plural, useImpact } from "@/components/impact";
 
 interface ResolvedPlayer {
     id: string;
@@ -29,8 +29,15 @@ interface Receipt {
 
 const MAX_PLAYERS = 500;
 const MAX_COSMETICS = 100;
-const ALERT_PLAYERS = 10;
-const ALERT_GRANTS = 50;
+
+interface CosmeticGrants {
+    id: number;
+    name: string | null;
+    grants: number;
+}
+
+const isCosmeticGrants = (value: unknown): value is CosmeticGrants =>
+    !!value && typeof value === "object" && typeof (value as CosmeticGrants).id === "number" && typeof (value as CosmeticGrants).grants === "number";
 
 export function GrantsPanel() {
     const session = useSession();
@@ -107,7 +114,8 @@ export function GrantsPanel() {
     );
     const owners = impact.number("players");
     const grants = impact.number("items");
-    const alerts = owners !== undefined && grants !== undefined && (owners >= ALERT_PLAYERS || grants >= ALERT_GRANTS);
+    const alerts = impact.counts.alerts_admins === true;
+    const perCosmetic = Array.isArray(impact.counts.per_cosmetic) ? impact.counts.per_cosmetic.filter(isCosmeticGrants) : undefined;
 
     const tooManyPlayers = queries.length > MAX_PLAYERS;
     const ready = queries.length > 0 && picked.length > 0 && !tooManyPlayers && picked.length <= MAX_COSMETICS && !run.isPending;
@@ -217,11 +225,11 @@ export function GrantsPanel() {
                     impact.counting
                         ? "Checking how many players own them."
                         : grants !== undefined
-                          ? `${plural(grants, "grant", "grants")} in all.`
+                          ? `${plural(grants, "grant", "grants")} in all. Paid purchases are taken too, and anything equipped is unequipped.`
                           : "Paid purchases are taken too, and anything equipped is unequipped."
                 }
                 action="Remove"
-                pending={impact.counting}
+                pending={impact.counting || impact.failed}
                 footLeft={
                     alerts && (
                         <>
@@ -239,15 +247,23 @@ export function GrantsPanel() {
                     <Counting label="Counting grants…" />
                 ) : (
                     <div className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-lg border">
-                        {picked.map((id) => (
-                            <div key={id} className="flex items-center gap-2 px-3 py-[7px] text-sm">
-                                <Shirt className="size-3.5 shrink-0" />
-                                <span className="grow truncate">{names.get(id) ?? `#${id}`}</span>
-                            </div>
-                        ))}
+                        {perCosmetic
+                            ? perCosmetic.map((row) => (
+                                  <div key={row.id} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                      <Shirt className="size-3.5 shrink-0" />
+                                      <span className="grow truncate">{row.name ?? names.get(row.id) ?? `#${row.id}`}</span>
+                                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(row.grants, "grant", "grants")}</span>
+                                  </div>
+                              ))
+                            : picked.map((id) => (
+                                  <div key={id} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                      <Shirt className="size-3.5 shrink-0" />
+                                      <span className="grow truncate">{names.get(id) ?? `#${id}`}</span>
+                                  </div>
+                              ))}
                     </div>
                 )}
-                {impact.failed && <p className="text-xs text-muted-foreground">Couldn't count the grants right now.</p>}
+                {impact.failed && <CountFailed label="Couldn't count the grants." onRetry={impact.retry} />}
             </ConfirmDialog>
         </div>
     );

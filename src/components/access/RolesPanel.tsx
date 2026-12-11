@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { DeleteButton, PermissionPicker, ErrorBanner, Field, Pager, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Counting, plural, useImpact } from "@/components/impact";
+import { CountFailed, Counting, plural, useImpact } from "@/components/impact";
 import { Tag } from "@/components/support/shared";
 
 interface Member {
@@ -92,12 +92,27 @@ export function RolesPanel() {
     );
 }
 
+interface PermissionLoss {
+    permission: string;
+    lose: number;
+    keep: number;
+}
+
+const isPermissionLoss = (value: unknown): value is PermissionLoss =>
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as PermissionLoss).permission === "string" &&
+    typeof (value as PermissionLoss).lose === "number" &&
+    typeof (value as PermissionLoss).keep === "number";
+
 function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: Role) => void; onDeleted: () => void }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const remove = useAdminMutation(() => ({ method: "DELETE", path: `/v1/roles/${role.id}` }));
     const impact = useImpact("deleteRole", role.id, () => ({ id: role.id }), confirmDelete);
     const members = impact.number("members");
     const lost = impact.list("lost_permissions") ?? [];
+    const perPermission = Array.isArray(impact.counts.per_permission) ? impact.counts.per_permission.filter(isPermissionLoss) : undefined;
+    const losses = perPermission?.filter((row) => row.lose > 0);
     const isNew = role.id === 0;
     const labels = permissionLabels(BigInt(role.permissions));
 
@@ -156,7 +171,7 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
                               : `${plural(members, "member has", "members have")} it. None of them lose a permission.`
                 }
                 action="Delete role"
-                pending={impact.counting}
+                pending={impact.counting || impact.failed}
                 onConfirm={() => {
                     setConfirmDelete(false);
                     remove.mutate(undefined, {
@@ -167,19 +182,33 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
                     });
                 }}
             >
+                {impact.failed && <CountFailed label="Couldn't count who has it." onRetry={impact.retry} />}
                 {impact.counting ? (
                     <Counting label="Counting members…" />
                 ) : (
                     !!members &&
                     lost.length > 0 && (
                         <div className="flex flex-col divide-y rounded-lg border">
-                            {lost.map((name) => (
-                                <div key={name} className="flex items-center gap-2 px-3 py-[7px] text-sm">
-                                    <Tag tone="outline" square>
-                                        {name}
-                                    </Tag>
-                                </div>
-                            ))}
+                            {losses
+                                ? losses.map((row) => (
+                                      <div key={row.permission} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                          <Tag tone="outline" square>
+                                              {row.permission}
+                                          </Tag>
+                                          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                                              {row.keep > 0
+                                                  ? `${plural(row.lose, "loses", "lose")} it, ${plural(row.keep, "keeps", "keep")} it from another role`
+                                                  : `${plural(row.lose, "loses", "lose")} it`}
+                                          </span>
+                                      </div>
+                                  ))
+                                : lost.map((name) => (
+                                      <div key={name} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                          <Tag tone="outline" square>
+                                              {name}
+                                          </Tag>
+                                      </div>
+                                  ))}
                         </div>
                     )
                 )}

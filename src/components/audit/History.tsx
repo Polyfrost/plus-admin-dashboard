@@ -34,7 +34,7 @@ import { EmptyState, ErrorNote } from "@/components/support/shared";
 import { AdaptiveDialog } from "@/components/support/tools/mobile";
 import { FilterChip } from "@/components/support/settings/projects/parts";
 import { useNames } from "@/components/chat/shared";
-import { AuditTable, DateRangeFilter, OutcomeTag, TextFilterChip, useAuditNames } from "@/components/audit/parts";
+import { AuditTable, DateRangeFilter, OutcomeTag, TextFilterChip, loadErrorText, useAuditNames } from "@/components/audit/parts";
 
 export function useCanSeeHistory() {
     return has(useRequiredMe().permissions, Perm.ADMINISTRATOR);
@@ -44,16 +44,16 @@ type HistoryFilters = Pick<AuditFilters, "actor" | "via" | "outcome" | "from" | 
 
 export type HistoryKind = "player" | "cosmetic" | "bundle" | "discount";
 
-export function AuditHistory({ kind, id, also = [], name }: { kind: HistoryKind; id: string | number; also?: (string | number)[]; name: string }) {
+export function AuditHistory({ kind, id, also = [], extra = [], name }: { kind: HistoryKind; id: string | number; also?: (string | number)[]; extra?: string[]; name: string }) {
     const session = useSession();
     const target = typedTarget(kind, id);
     const send = usePlayerSend();
     const [filters, setFilters] = useState<HistoryFilters>({});
     const [actorError, setActorError] = useState<Error | null>(null);
-    const others = [...new Set(also.map(String))].filter((other) => other !== String(id));
+    const others = [...new Set([...also.map((other) => typedTarget(kind, other)), ...extra])].filter((other) => other !== target);
     const query: AuditFilters = { ...filters, target };
     const single = useAuditRows(session, others.length ? null : auditPath(query));
-    const merged = useMergedAuditRows(session, others.length ? [target, ...others.map((other) => typedTarget(kind, other))].map((each) => auditPath({ ...filters, target: each })) : []);
+    const merged = useMergedAuditRows(session, others.length ? [target, ...others].map((each) => auditPath({ ...filters, target: each })) : []);
     const log = others.length ? merged : single;
     const names = useAuditNames(session, log.rows, [filters.actor]);
     const filtered = Object.values(filters).some(Boolean);
@@ -105,7 +105,7 @@ export function AuditHistory({ kind, id, also = [], name }: { kind: HistoryKind;
                 <EmptyState
                     icon={<CircleAlert />}
                     title="The history didn't load"
-                    description="The server didn't answer in time. Your filters are kept."
+                    description={`${loadErrorText(log.error, "You don't have permission to see this history.")} Your filters are kept.`}
                     action={
                         <Button variant="outline" size="sm" onClick={log.retry} disabled={log.retrying}>
                             <RefreshCw className={log.retrying ? "animate-spin" : undefined} />

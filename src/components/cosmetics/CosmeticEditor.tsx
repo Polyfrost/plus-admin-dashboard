@@ -106,7 +106,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
             </SheetHeader>
 
             <Tabs defaultValue="preview" className="gap-4 p-4">
-                <TabsList className="w-full justify-start overflow-x-auto">
+                <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden">
                     <TabsTrigger value="preview">Preview & cover</TabsTrigger>
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
@@ -143,7 +143,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                 </TabsContent>
                 {canHistory && (
                     <TabsContent value="history">
-                        <AuditHistory kind="cosmetic" id={unit.first.id} also={unit.variants.map((v) => v.id)} name={unit.name} />
+                        <AuditHistory kind="cosmetic" id={unit.first.id} also={unit.variants.map((v) => v.id)} extra={unit.group_id !== null ? [`cosmetic_group:${unit.group_id}`] : []} name={unit.name} />
                     </TabsContent>
                 )}
                 <TabsContent value="danger">
@@ -1021,7 +1021,7 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Deleting; onClos
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!matches || remove.isPending) return;
+                        if (!matches || remove.isPending || impact.counting || impact.failed) return;
                         remove.mutate(undefined, {
                             onSuccess: () => {
                                 toast.success(`${target.name} deleted`);
@@ -1049,13 +1049,14 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Deleting; onClos
                     ) : (
                         <p className="text-sm text-muted-foreground">Players who own it lose it and it's unequipped everywhere.</p>
                     )}
+                    {impact.failed && <CountFailed label="Couldn't count owners." onRetry={impact.retry} />}
                     <Field label={<>Type <strong className="font-semibold">{target.name}</strong> to confirm</>}>
                         <input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus autoComplete="off" className={inputClass} />
                     </Field>
                     <ErrorBanner error={remove.error} />
                     <AlertDialogFooter>
                         <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-                        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending || impact.counting}>
+                        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending || impact.counting || impact.failed}>
                             <Trash2 />
                             {remove.isPending ? "Deleting…" : target.scope === "variant" ? "Delete variant" : "Delete cosmetic"}
                         </Button>

@@ -770,7 +770,7 @@ function ProductTools({
                                   : "Turns the bundle off so nobody can buy it. Players who bought it keep its cosmetics. Its PayNow product stays until you unlist it."
                         }
                         action="Delete bundle"
-                        pending={impact.counting}
+                        pending={impact.counting || impact.failed}
                         onConfirm={() => {
                             setDeleting(false);
                             remove.mutate(product.id, {
@@ -783,6 +783,7 @@ function ProductTools({
                         }}
                     >
                         {impact.counting && <Counting label="Counting owners…" />}
+                        {impact.failed && <CountFailed label="Couldn't count who bought it." onRetry={impact.retry} />}
                     </ConfirmDialog>
                     <span className="text-muted-foreground">Delete this bundle</span>
                 </div>
