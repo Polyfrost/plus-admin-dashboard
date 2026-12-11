@@ -264,6 +264,9 @@ export const NOTIFY_LABELS: Record<NotifyKind, string> = {
     overdue: "Overdue",
     delivery_failed: "Couldn't deliver",
     alert: "Alerts",
+    test_build_result: "Test build answers",
+    issue_alert: "Issue alerts",
+    admin_alert: "Admin alerts",
 };
 
 export const LANGUAGES: Record<string, string> = {

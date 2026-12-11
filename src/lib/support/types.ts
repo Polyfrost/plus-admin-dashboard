@@ -90,7 +90,10 @@ export type NotifyKind =
     | "release_warning"
     | "overdue"
     | "delivery_failed"
-    | "alert";
+    | "alert"
+    | "test_build_result"
+    | "issue_alert"
+    | "admin_alert";
 
 export interface Page<T> {
     items: T[];
@@ -848,6 +851,9 @@ export interface NotifyPrefs {
     overdue: boolean;
     delivery_failed: boolean;
     alert: boolean;
+    test_build_result: boolean;
+    issue_alert: boolean;
+    admin_alert: boolean;
 }
 
 export interface StaffStatus {

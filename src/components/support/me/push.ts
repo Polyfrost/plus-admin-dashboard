@@ -1,6 +1,10 @@
 export const WORKER_URL = "/support-sw.js";
 export const WORKER_SCOPE = "/";
 
+export function workerUrl(api: string): string {
+    return `${WORKER_URL}?api=${encodeURIComponent(api)}`;
+}
+
 export type PushSupport = "ok" | "insecure" | "ios_install" | "unsupported";
 
 function isIos(): boolean {
@@ -66,8 +70,16 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
     return registration.pushManager.getSubscription();
 }
 
-export async function subscribeBrowser(key: string): Promise<PushSubscription> {
-    const registered = await navigator.serviceWorker.register(WORKER_URL, { scope: WORKER_SCOPE });
+export async function pointWorkerAt(api: string): Promise<void> {
+    const registration = await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
+    const script = registration?.active?.scriptURL ?? registration?.waiting?.scriptURL ?? registration?.installing?.scriptURL;
+    if (!registration || !script) return;
+    if (new URL(script).search === new URL(workerUrl(api), location.origin).search) return;
+    await navigator.serviceWorker.register(workerUrl(api), { scope: WORKER_SCOPE });
+}
+
+export async function subscribeBrowser(key: string, api: string): Promise<PushSubscription> {
+    const registered = await navigator.serviceWorker.register(workerUrl(api), { scope: WORKER_SCOPE });
     const registration = await whenActive(registered);
     const applicationServerKey = keyBytes(key);
     const existing = await registration.pushManager.getSubscription();

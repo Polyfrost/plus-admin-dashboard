@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { ErrorNote, NotBuilt, Spinner } from "@/components/support/shared";
-import { currentSubscription, isInstalled, matchesKey, pushSupport, subscribeBrowser, vapidKey } from "@/components/support/me/push";
+import { currentSubscription, isInstalled, matchesKey, pointWorkerAt, pushSupport, subscribeBrowser, vapidKey } from "@/components/support/me/push";
 
 const NOT_SET_UP = "Push isn't set up on this server yet. An admin needs to add the VAPID key.";
 
@@ -27,6 +27,9 @@ const NO_NOTIFY: Notify = {
     overdue: false,
     delivery_failed: false,
     alert: false,
+    test_build_result: false,
+    issue_alert: false,
+    admin_alert: false,
 };
 
 function readNotify(raw: Partial<Notify> | undefined): Notify {
@@ -61,14 +64,17 @@ const KINDS: NotifyKind[] = [
     "alert",
 ];
 
-const DEV_KINDS: NotifyKind[] = ["escalation", "mention"];
+const DEV_KINDS: NotifyKind[] = ["escalation", "mention", "test_build_result", "issue_alert"];
 
 const HINTS: Partial<Record<NotifyKind, string>> = {
     escalation: "Projects I maintain",
     release_warning: "6 h before auto-release",
     overdue: "Handoffs and drafts 4 h, others 24 h",
     delivery_failed: "My tickets on Discord",
-    alert: "Incidents, Frost paused",
+    alert: "Incidents, link approvals",
+    test_build_result: "On builds I uploaded",
+    issue_alert: "Issues I can see",
+    admin_alert: "Admins only",
 };
 
 function browserError(error: unknown): Error {
@@ -102,6 +108,7 @@ function usePush(status: StaffStatus | undefined) {
             if (!subscription || configured === false || Notification.permission !== "granted") return null;
             const key = vapidKey(publicKey);
             if (key && !matchesKey(subscription, key)) return null;
+            await pointWorkerAt(session.env).catch(() => undefined);
             if (confirmed?.env === session.env && confirmed.userId === userId && confirmed.endpoint === subscription.endpoint) {
                 return subscription.endpoint;
             }
@@ -143,7 +150,7 @@ function usePush(status: StaffStatus | undefined) {
             }
             let subscription: PushSubscription;
             try {
-                subscription = await subscribeBrowser(key);
+                subscription = await subscribeBrowser(key, session.env);
             } catch (cause) {
                 throw browserError(cause);
             }
@@ -331,7 +338,9 @@ function Preferences({ status, access }: { status: StaffStatus | undefined; acce
         void flush();
     };
 
-    const kinds = access.devOnly ? DEV_KINDS : KINDS;
+    const kinds: NotifyKind[] = access.devOnly
+        ? DEV_KINDS
+        : [...KINDS, ...(access.dev ? (["test_build_result"] as const) : []), "issue_alert", ...(access.admin ? (["admin_alert"] as const) : [])];
 
     if (save.error instanceof SupportError && save.error.notBuilt) {
         return <NotBuilt what="Push preferences" />;

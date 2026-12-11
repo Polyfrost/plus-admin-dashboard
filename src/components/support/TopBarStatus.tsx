@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { query, useSupportQuery } from "@/lib/support/api";
@@ -77,6 +79,25 @@ function listOf<T>(data: T[] | Page<T> | undefined): { items: T[]; more: boolean
 
 const NAV_OPTIONS = { staleTime: 30_000, refetchInterval: 60_000, retry: false } as const;
 
+type BadgeNavigator = Navigator & { setAppBadge?: (count?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+
+let panelTitle: string | null = null;
+
+function useFeedCount(count: number | null) {
+    const support = useRouterState({ select: (state) => state.location.pathname.startsWith("/support") });
+    useEffect(() => {
+        panelTitle ??= document.title;
+        const base = support ? "Support" : panelTitle;
+        document.title = count !== null && count > 0 ? `(${count}) ${base}` : base;
+    }, [count, support]);
+    useEffect(() => {
+        if (count === null) return;
+        const nav = navigator as BadgeNavigator;
+        const update = count > 0 ? nav.setAppBadge?.(count) : nav.clearAppBadge?.();
+        update?.catch(() => undefined);
+    }, [count]);
+}
+
 export function useAwayDot(permissions: bigint) {
     const access = supportAccess(permissions);
     const enabled = access.manage || access.dev;
@@ -127,6 +148,7 @@ export function useSupportNavBadges(permissions: bigint): Record<string, NavBadg
         if (mine) badges["/support/tickets"] = count(mine.items.length, mine.more, false);
     }
     const items = listOf(feed.data);
+    useFeedCount(items ? items.items.length : null);
     if (items) badges["/support/feed"] = count(items.items.length, items.more, true);
     if (activeIds) badges["/support/incidents"] = count(activeIds.size, false, false);
     const asks = listOf(needsYou.data);
