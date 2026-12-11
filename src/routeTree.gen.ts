@@ -26,6 +26,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
 import { Route as SupportTestBuildsRouteImport } from './routes/support/test-builds'
 import { Route as SupportStatsRouteImport } from './routes/support/stats'
+import { Route as SupportSettingsRouteImport } from './routes/support/settings'
 import { Route as SupportRulesRouteImport } from './routes/support/rules'
 import { Route as SupportMeRouteImport } from './routes/support/me'
 import { Route as SupportMacrosRouteImport } from './routes/support/macros'
@@ -121,6 +122,11 @@ const SupportStatsRoute = SupportStatsRouteImport.update({
   path: '/stats',
   getParentRoute: () => SupportRouteRoute,
 } as any)
+const SupportSettingsRoute = SupportSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
 const SupportRulesRoute = SupportRulesRouteImport.update({
   id: '/rules',
   path: '/rules',
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/support/macros': typeof SupportMacrosRoute
   '/support/me': typeof SupportMeRoute
   '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
   '/support/stats': typeof SupportStatsRoute
   '/support/test-builds': typeof SupportTestBuildsRoute
   '/support/': typeof SupportIndexRoute
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   '/support/macros': typeof SupportMacrosRoute
   '/support/me': typeof SupportMeRoute
   '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
   '/support/stats': typeof SupportStatsRoute
   '/support/test-builds': typeof SupportTestBuildsRoute
   '/support': typeof SupportIndexRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/support/macros': typeof SupportMacrosRoute
   '/support/me': typeof SupportMeRoute
   '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
   '/support/stats': typeof SupportStatsRoute
   '/support/test-builds': typeof SupportTestBuildsRoute
   '/support/': typeof SupportIndexRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/support/macros'
     | '/support/me'
     | '/support/rules'
+    | '/support/settings'
     | '/support/stats'
     | '/support/test-builds'
     | '/support/'
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | '/support/macros'
     | '/support/me'
     | '/support/rules'
+    | '/support/settings'
     | '/support/stats'
     | '/support/test-builds'
     | '/support'
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | '/support/macros'
     | '/support/me'
     | '/support/rules'
+    | '/support/settings'
     | '/support/stats'
     | '/support/test-builds'
     | '/support/'
@@ -476,6 +488,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportStatsRouteImport
       parentRoute: typeof SupportRouteRoute
     }
+    '/support/settings': {
+      id: '/support/settings'
+      path: '/settings'
+      fullPath: '/support/settings'
+      preLoaderRoute: typeof SupportSettingsRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
     '/support/rules': {
       id: '/support/rules'
       path: '/rules'
@@ -548,6 +567,7 @@ interface SupportRouteRouteChildren {
   SupportMacrosRoute: typeof SupportMacrosRoute
   SupportMeRoute: typeof SupportMeRoute
   SupportRulesRoute: typeof SupportRulesRoute
+  SupportSettingsRoute: typeof SupportSettingsRoute
   SupportStatsRoute: typeof SupportStatsRoute
   SupportTestBuildsRoute: typeof SupportTestBuildsRoute
   SupportIndexRoute: typeof SupportIndexRoute
@@ -563,6 +583,7 @@ const SupportRouteRouteChildren: SupportRouteRouteChildren = {
   SupportMacrosRoute: SupportMacrosRoute,
   SupportMeRoute: SupportMeRoute,
   SupportRulesRoute: SupportRulesRoute,
+  SupportSettingsRoute: SupportSettingsRoute,
   SupportStatsRoute: SupportStatsRoute,
   SupportTestBuildsRoute: SupportTestBuildsRoute,
   SupportIndexRoute: SupportIndexRoute,
