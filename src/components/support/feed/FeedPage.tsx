@@ -10,6 +10,7 @@ import {
     Flag,
     GitPullRequest,
     Hand,
+    History,
     Hourglass,
     Inbox,
     Link2,
@@ -544,6 +545,25 @@ function bandOf(value: unknown): Band | null {
     return typeof value === "string" && (BANDS as string[]).includes(value) ? (value as Band) : null;
 }
 
+const SCORING_PARTS: [string, string][] = [
+    ["issue_tracker.weights", "the issue weights"],
+    ["issue_tracker.bands", "the bands"],
+    ["issue_tracker.labels", "the label map"],
+    ["issue_tracker.regression_window_days", "the regression window"],
+    ["issue_tracker.reach", "reach by project"],
+    ["issue_tracker.ai", "the guesses"],
+];
+
+function scoringWho(actor: string | null, key: string | null): string {
+    const part = key ? SCORING_PARTS.find(([prefix]) => key === prefix || key.startsWith(`${prefix}.`))?.[1] : null;
+    if (!actor) return part ? `Someone changed ${part}` : "Scoring changed";
+    return `${actor} changed ${part ?? "scoring"}`;
+}
+
+function scoreText(value: number): string {
+    return String(Math.round(value * 10) / 10);
+}
+
 function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
     const issueAccess = useIssueAccess();
     const data = item.alert.data ?? {};
@@ -555,11 +575,14 @@ function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
     const band = bandOf(data.band);
     const from = bandOf(data.from);
     const score = typeof data.score === "number" ? data.score : null;
+    const previous = typeof data.previous_score === "number" ? data.previous_score : null;
+    const hours = typeof data.stale_hours === "number" ? data.stale_hours : null;
     const signal = text(data.signal);
     const meta = `Issue alert · ${ago(item.alert.created_at, now)}`;
 
     if (kind === "scoring_change") {
         const moved = typeof data.entered_p0 === "number" ? data.entered_p0 : null;
+        const key = text(data.settings_key);
         return (
             <>
                 <ItemIcon>
@@ -569,10 +592,13 @@ function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
                     top={
                         <>
                             <span className="font-medium">Scoring change</span>
-                            <span className="truncate text-xs text-muted-foreground">{meta}</span>
+                            <span className="truncate text-xs text-muted-foreground">
+                                {scoringWho(text(data.actor_name), key)} · {ago(item.alert.created_at, now)}
+                            </span>
                         </>
                     }
                     subject={moved === null ? "The scoring change moved issues into P0" : `The scoring change moved ${moved} ${moved === 1 ? "issue" : "issues"} into P0`}
+                    line={key && <Reason icon={<History />}>{key}</Reason>}
                 />
                 <Button variant="outline" size="xs" className="shrink-0" asChild>
                     {issueAccess.any ? (
@@ -592,7 +618,7 @@ function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
         kind === "band_jump"
             ? `${ref} jumped from ${(from ?? "p3").toUpperCase()} to ${(band ?? "p1").toUpperCase()}`
             : stale
-              ? `${ref} has sat at P0`
+              ? `${ref} has sat at P0${hours !== null ? ` for ${hours} h` : ""}`
               : `${ref} entered P0`;
     return (
         <>
@@ -608,7 +634,12 @@ function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
                 line={
                     <>
                         <BandChip band={band ?? "p0"} />
-                        {score !== null && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">Score {Math.round(score * 10) / 10}</span>}
+                        {score !== null && (
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                                Score {scoreText(score)}
+                                {previous !== null && `, was ${scoreText(previous)}`}
+                            </span>
+                        )}
                         {stale ? (
                             <Reason icon={<GitPullRequest />}>No open or draft PR, nobody assigned</Reason>
                         ) : (
