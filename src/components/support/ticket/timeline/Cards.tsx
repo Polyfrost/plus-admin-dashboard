@@ -1,0 +1,182 @@
+import type { ReactNode } from "react";
+import { FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
+import { clock, suspectedLabel, clockInline } from "@/lib/support/format";
+import type { LogException, LogSummary } from "@/lib/support/types";
+import { useTicket } from "@/components/support/ticket/context";
+import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
+import { SysLine, TkBadge, type BadgeTone } from "@/components/support/ticket/ui";
+
+function Mini({ icon, title, aside, children }: { icon: ReactNode; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+    return (
+        <section className="min-w-0 flex-1 rounded-[10px] border bg-card px-3 py-2.5 text-[13px] leading-[18px]">
+            <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
+                {icon}
+                {title}
+                {aside && <span className="ml-auto flex min-w-0 items-center gap-1 truncate">{aside}</span>}
+            </h2>
+            {children}
+        </section>
+    );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="flex min-w-0 items-baseline gap-2 [&+&]:mt-[3px]">
+            <dt className="w-[76px] shrink-0 text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 truncate">{children}</dd>
+        </div>
+    );
+}
+
+function rendererName(value: string | null | undefined): string | null {
+    if (!value) return null;
+    const lower = value.toLowerCase();
+    if (lower === "vulkan") return "Vulkan";
+    if (lower === "opengl") return "OpenGL";
+    return value;
+}
+
+function gameLine(summary: LogSummary): string {
+    const loader = [summary.loader, summary.loader_version].filter(Boolean).join(" ");
+    return [
+        summary.minecraft_version,
+        loader || null,
+        summary.java ? `Java ${summary.java}` : null,
+        summary.os,
+        rendererName(summary.renderer),
+        summary.gpu,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
+function modsLine(summary: LogSummary): string | null {
+    const mods = summary.mods;
+    if (!mods) return null;
+    const parts = [
+        `${mods.polyfrost?.length ?? 0} Polyfrost`,
+        `${mods.bundled?.length ?? 0} bundled`,
+        `${mods.player_added?.length ?? 0} added by player`,
+    ];
+    return parts.join(" · ");
+}
+
+function exceptionText(exception: LogException | null | undefined): string | null {
+    if (!exception || typeof exception !== "object" || typeof exception.type !== "string" || !exception.type) return null;
+    const short = exception.type === "java.lang.NullPointerException" ? "NPE" : exception.type.slice(exception.type.lastIndexOf(".") + 1);
+    const at = typeof exception.at === "string" && exception.at ? exception.at : null;
+    if (at) return `${short} in ${at}`;
+    return typeof exception.message === "string" && exception.message ? `${short}: ${exception.message}` : short;
+}
+
+function LogSummaryCard({ summary }: { summary: LogSummary }) {
+    const game = gameLine(summary);
+    const mods = modsLine(summary);
+    const exception = exceptionText(summary.exception);
+    const signatures = [exception, ...(summary.signatures ?? []).map((signature) => `signature: ${signature}`)]
+        .filter(Boolean)
+        .join(" · ");
+    const from = [summary.file_name ? `from ${summary.file_name}` : null, summary.parsed_at ? clock(summary.parsed_at) : null]
+        .filter(Boolean)
+        .join(", ");
+    const suspect = suspectedLabel(summary);
+    const cause = [suspect, signatures].filter(Boolean).join(" · ");
+    return (
+        <Mini icon={<FileText />} title="Log summary" aside={from || undefined}>
+            <dl className="flex flex-col" title={[game, mods, cause].filter(Boolean).join("\n")}>
+                {game && <Line label="Game">{game}</Line>}
+                {mods && <Line label="Mods">{mods}</Line>}
+                <Line label="Likely cause">
+                    {suspect || signatures ? (
+                        <>
+                            {suspect && <b className="font-medium">{suspect}</b>}
+                            {suspect && signatures ? " · " : ""}
+                            {signatures}
+                        </>
+                    ) : (
+                        <span className="text-muted-foreground">Nothing stood out</span>
+                    )}
+                </Line>
+            </dl>
+        </Mini>
+    );
+}
+
+const CLASSES = new Set(["fix", "reply", "wait", "leave", "close"]);
+
+const CLASS_TONES: Record<string, BadgeTone> = { fix: "blue", wait: "amber", close: "green" };
+
+interface NoteLine {
+    key: string;
+    kind: string;
+    turn: string;
+    text: string;
+}
+
+function parseNote(line: string): NoteLine | null {
+    const words = line
+        .trim()
+        .replace(/^[-*]\s+/, "")
+        .replace(/\s*[|·]\s*/g, " ")
+        .split(/\s+/);
+    if (words.length < 3 || !CLASSES.has(words[1].toLowerCase())) return null;
+    return { key: words[0], kind: words[1].toLowerCase(), turn: words[2], text: words.slice(3).join(" ") };
+}
+
+function AgentNotesCard({ ticket }: { ticket: TicketExtras }) {
+    const lines = (ticket.agent_notes ?? "").split(/\r?\n/).filter((line) => line.trim());
+    const updated = [
+        ticket.agent_notes_updated_at ? `Updated ${clockInline(ticket.agent_notes_updated_at)}` : null,
+        ticket.agent_turns ? `turn ${ticket.agent_turns}` : null,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    return (
+        <Mini icon={<StickyNote />} title={`${personaName(ticket)}'s notes`} aside={updated || undefined}>
+            <div className="max-h-[120px] overflow-y-auto" title={ticket.agent_notes ?? undefined}>
+                {lines.map((line, index) => {
+                    const note = parseNote(line);
+                    if (!note) {
+                        return (
+                            <p key={index} className="truncate [&+*]:mt-[3px]">
+                                {line}
+                            </p>
+                        );
+                    }
+                    return (
+                        <div key={index} className="flex min-w-0 items-baseline gap-2 [&+*]:mt-[3px]">
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{note.key}</span>
+                            <TkBadge tone={CLASS_TONES[note.kind] ?? "gray"} square>
+                                {note.kind}
+                            </TkBadge>
+                            <span className="w-[52px] shrink-0 text-xs text-muted-foreground">{note.turn}</span>
+                            <span className="min-w-0 truncate">{note.text}</span>
+                        </div>
+                    );
+                })}
+            </div>
+        </Mini>
+    );
+}
+
+export function TicketCards() {
+    const { ticket } = useTicket();
+    const cards: ReactNode[] = [];
+    if (ticket.agent_notes) cards.push(<AgentNotesCard key="notes" ticket={ticket} />);
+    if (ticket.log_summary) cards.push(<LogSummaryCard key="log" summary={ticket.log_summary} />);
+    if (!cards.length) return null;
+    return <div className="flex shrink-0 flex-col gap-3 px-4 pt-3 md:flex-row">{cards}</div>;
+}
+
+export function TicketNotices() {
+    const { ticket } = useTicket();
+    if (!ticket.info_gathering && !ticket.info_gathering_since) return null;
+    const persona = personaName(ticket);
+    return (
+        <SysLine icon={<MessageCircleQuestion />} tone="agent">
+            {persona} is gathering info for the owner
+            {ticket.info_gathering_since ? ` since ${clockInline(ticket.info_gathering_since)}` : ""}. It only asks questions and
+            requests files, and stops when the owner replies or takes over.
+        </SysLine>
+    );
+}
