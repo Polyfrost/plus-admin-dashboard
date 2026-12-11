@@ -90,14 +90,14 @@ export function NeedsYouTab({
     );
 }
 
-function confirmedRows(issues: IssueRow[]): IssueRow[] {
+export function confirmedRows(issues: IssueRow[]): IssueRow[] {
     const now = Date.now();
     return issues.filter(
         (issue) => issue.fixed_in_version && !issue.gone_at && (!issue.delivery?.done_at || now - new Date(issue.delivery.done_at).getTime() <= KEEP_DONE),
     );
 }
 
-function Confirmed({ issues }: { issues: ReturnType<typeof useIssues> }) {
+export function Confirmed({ issues }: { issues: ReturnType<typeof useIssues> }) {
     const rows = confirmedRows(issues.data ?? []);
     return (
         <Panel>
@@ -224,11 +224,11 @@ function ItemBody({ item, access, project }: { item: NeedsYouRow; access: Suppor
     return <ScanDataRemoval item={item} admin={access.admin} />;
 }
 
-function inFeed(item: NeedsYouRow): boolean {
+export function inFeed(item: NeedsYouRow): boolean {
     return since(item.asked_at) >= FEED_AFTER;
 }
 
-function closedText(item: NeedsYouRow): string {
+export function closedText(item: NeedsYouRow): string {
     const closed = item.issue?.closed_at ?? item.asked_at;
     if (inFeed(item)) return `Closed ${shortDay(closed)} · posted to the panel feed ${relDay(new Date(new Date(item.asked_at).getTime() + FEED_AFTER).toISOString())}`;
     if (item.reasked_at) return `Closed ${shortDay(closed)} · asked again ${relDay(item.reasked_at)}`;
@@ -259,7 +259,7 @@ function OpenIssue({ issue }: { issue: Issue | null | undefined }) {
     );
 }
 
-function AgeTag({ item }: { item: NeedsYouRow }) {
+export function AgeTag({ item }: { item: NeedsYouRow }) {
     if (inFeed(item)) {
         return (
             <Tag tone="red" square icon={<Bell />}>
@@ -277,7 +277,7 @@ function AgeTag({ item }: { item: NeedsYouRow }) {
     return null;
 }
 
-function versionHelp(project: Project | undefined, item: NeedsYouRow): string {
+export function versionHelp(project: Project | undefined, item: NeedsYouRow): string {
     if (project?.release_source === "self") {
         return "Enter the backend version with the fix. The fix message goes out when the backend runs it, at once if it already does.";
     }
@@ -290,7 +290,7 @@ function versionHelp(project: Project | undefined, item: NeedsYouRow): string {
     return "The version that has the fix";
 }
 
-function useFixedVersion(item: NeedsYouRow, project: Project | undefined) {
+export function useFixedVersion(item: NeedsYouRow, project: Project | undefined) {
     const issueId = item.issue_id;
     const [version, setVersion] = useState(item.suggested_version ?? "");
     const [mod, setMod] = useState(project?.mod_ids.length === 1 ? project.mod_ids[0] : "");
@@ -448,7 +448,7 @@ function FixedVersion({ item, project }: { item: NeedsYouRow; project: Project |
     );
 }
 
-function sheetNote(project: Project | undefined, version: string): string {
+export function sheetNote(project: Project | undefined, version: string): string {
     if (project?.release_source === "self") return `Every linked ticket gets a release watch on ${version || "that version"}. The fix message goes out once the backend runs it.`;
     if (project?.release_source === "none") return "Every linked ticket gets the fix message now.";
     return `Every linked ticket gets a release watch on ${version || "that version"}. The fix message goes out when it reaches each player.`;
@@ -578,17 +578,15 @@ function DuplicateSheet({ item, onClose }: { item: NeedsYouRow; onClose: () => v
 }
 
 function PrivacySheet({ item, admin, onClose }: { item: NeedsYouRow; admin: boolean; onClose: () => void }) {
-    const done = useMarkDone(item.id);
+    const done = useNeedsYouDone(item.id);
     const issue = item.issue;
     const purge = item.kind === "github_purge";
-    const discordId = item.data?.discord_user_id;
-    const minecraftName = item.data?.minecraft_name;
     return (
         <PhoneSheet
             open
             autoFocus={false}
             onOpenChange={(open) => !open && onClose()}
-            title={purge ? "Ask GitHub to purge edit history" : "Remove a person from scan-data/"}
+            title={NEEDS_YOU_TITLES[item.kind]}
             description={purge && issue ? issueName(issue) : `From a privacy deletion ${ago(item.asked_at)}`}
             footer={
                 <>
@@ -616,7 +614,7 @@ function PrivacySheet({ item, admin, onClose }: { item: NeedsYouRow; admin: bool
         >
             {purge ? (
                 <>
-                    <p className="text-[13px] leading-[18px]">{purgeText(issue)}</p>
+                    <p className="text-[13px] leading-[18px]">{purgeText(item)}</p>
                     {issue?.url && !issue.gone_at && (
                         <Button variant="outline" size="sm" className="self-start" asChild>
                             <a href={issue.url} target="_blank" rel="noreferrer">
@@ -628,13 +626,8 @@ function PrivacySheet({ item, admin, onClose }: { item: NeedsYouRow; admin: bool
                 </>
             ) : (
                 <>
-                    <p className="text-[13px] leading-[18px]">Their tickets were deleted. Remove them from the scan dump as well. These details are cleared once you mark it done.</p>
-                    <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
-                        <dt className="text-muted-foreground">Discord ID</dt>
-                        <dd className="font-mono break-all select-all">{discordId || "None"}</dd>
-                        <dt className="text-muted-foreground">Minecraft name</dt>
-                        <dd className="font-mono break-all select-all">{minecraftName || "None"}</dd>
-                    </dl>
+                    <p className="text-[13px] leading-[18px]">{SCAN_DATA_TEXT}</p>
+                    <ScanDataDetails item={item} />
                 </>
             )}
             <ErrorNote error={done.error} />
@@ -728,7 +721,7 @@ export function PhoneNeedsYou({
     );
 }
 
-function parseTarget(text: string, fallbackRepo: string | undefined): DuplicateTarget | null {
+export function parseTarget(text: string, fallbackRepo: string | undefined): DuplicateTarget | null {
     const match = text.trim().match(/^(?:([\w.-]+\/[\w.-]+))?\s*#?(\d+)$/);
     if (!match) return null;
     const repo = match[1] ?? fallbackRepo;
@@ -807,13 +800,13 @@ function incidentFixWhen(item: NeedsYouRow, incident: IncidentView | undefined):
     return `Its GitHub issue closed ${ago(incident?.github_issue_closed_at ?? item.asked_at)}`;
 }
 
-function IncidentFix({ item }: { item: NeedsYouRow }) {
+export function IncidentFix({ item }: { item: NeedsYouRow }) {
     const incident = useIncident(item.incident_id);
     return (
         <AskRow
             icon={<Siren />}
             tone="amber"
-            title="Mark the incident fixed?"
+            title={NEEDS_YOU_TITLES.incident_fix}
             meta={[incident?.title, incidentFixWhen(item, incident)].filter(Boolean).join(" · ")}
             extra={<p className="text-[13px]">Mark the incident fixed once the fix is released. Nothing goes to players until you do.</p>}
             actions={
@@ -829,7 +822,7 @@ function IncidentFix({ item }: { item: NeedsYouRow }) {
     );
 }
 
-function PhoneIncidentFix({ item }: { item: NeedsYouRow }) {
+export function PhoneIncidentFix({ item }: { item: NeedsYouRow }) {
     const incident = useIncident(item.incident_id);
     const navigate = useNavigate();
     const incidentId = item.incident_id;
@@ -842,25 +835,49 @@ function PhoneIncidentFix({ item }: { item: NeedsYouRow }) {
                 </span>
             }
         >
-            <span className="font-medium">Mark the incident fixed?</span>
+            <span className="font-medium">{NEEDS_YOU_TITLES.incident_fix}</span>
             {incident?.title && <span className="text-xs text-muted-foreground">{incident.title}</span>}
             <span className="text-xs text-muted-foreground">{incidentFixWhen(item, incident)}</span>
         </PhoneRow>
     );
 }
 
-function useMarkDone(id: string) {
-    return useSupportMutation<void>((session) => supportRequest(session, "POST", `/admin/support/needs-you/${id}/done`), [["needs-you"]]);
+export const NEEDS_YOU_TITLES: Record<NeedsYouRow["kind"], string> = {
+    fixed_version: "Fixed in which version?",
+    duplicate_of: "Duplicate of which issue?",
+    github_purge: "Ask GitHub to purge edit history",
+    scan_data_removal: "Remove a person from scan-data/",
+    incident_fix: "Mark the incident fixed?",
+};
+
+export function useNeedsYouDone(id: string) {
+    return useSupportMutation<void>(
+        (session) => supportRequest(session, "POST", `/admin/support/needs-you/${id}/done`),
+        [["needs-you"], ["issues", "views"]],
+    );
 }
 
-function purgeText(issue: Issue | null | undefined): string {
-    return issue?.gone_reason === "transferred_out"
+export function purgeText(item: NeedsYouRow): string {
+    return item.issue?.gone_reason === "transferred_out"
         ? "This issue moved out of Polyfrost, so the app couldn't edit it. Remove the deleted tickets' log lines, versions and ticket links by hand, then ask GitHub to purge the edit history."
         : "A privacy deletion removed a person's log lines, versions and ticket links from this issue. GitHub keeps edit history, so send GitHub a request to purge it.";
 }
 
+export const SCAN_DATA_TEXT = "Their tickets were deleted. Remove them from the scan dump as well. These details are cleared once you mark it done.";
+
+export function ScanDataDetails({ item }: { item: NeedsYouRow }) {
+    return (
+        <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+            <dt className="text-muted-foreground">Discord ID</dt>
+            <dd className="font-mono break-all select-all">{item.data?.discord_user_id || "None"}</dd>
+            <dt className="text-muted-foreground">Minecraft name</dt>
+            <dd className="font-mono break-all select-all">{item.data?.minecraft_name || "None"}</dd>
+        </dl>
+    );
+}
+
 function DoneButton({ id, admin }: { id: string; admin: boolean }) {
-    const done = useMarkDone(id);
+    const done = useNeedsYouDone(id);
     if (!admin) return null;
     return (
         <div className="flex flex-col items-end gap-1">
@@ -878,9 +895,9 @@ function GithubPurge({ item, admin }: { item: NeedsYouRow; admin: boolean }) {
     return (
         <AskRow
             icon={<Github />}
-            title="Ask GitHub to purge edit history"
+            title={NEEDS_YOU_TITLES.github_purge}
             meta={`${issue ? `${issueName(issue)} ${issue.title} · ` : ""}from a privacy deletion ${ago(item.asked_at)}`}
-            extra={<p className="text-[13px]">{purgeText(issue)}</p>}
+            extra={<p className="text-[13px]">{purgeText(item)}</p>}
             actions={
                 <>
                     <OpenIssue issue={issue} />
@@ -892,22 +909,15 @@ function GithubPurge({ item, admin }: { item: NeedsYouRow; admin: boolean }) {
 }
 
 function ScanDataRemoval({ item, admin }: { item: NeedsYouRow; admin: boolean }) {
-    const discordId = item.data?.discord_user_id;
-    const minecraftName = item.data?.minecraft_name;
     return (
         <AskRow
             icon={<Eraser />}
-            title="Remove a person from scan-data/"
+            title={NEEDS_YOU_TITLES.scan_data_removal}
             meta={`from a privacy deletion ${ago(item.asked_at)}`}
             extra={
                 <>
-                    <p className="text-[13px]">Their tickets were deleted. Remove them from the scan dump as well. These details are cleared once you mark it done.</p>
-                    <dl className={cn("grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]")}>
-                        <dt className="text-muted-foreground">Discord ID</dt>
-                        <dd className="font-mono break-all select-all">{discordId || "None"}</dd>
-                        <dt className="text-muted-foreground">Minecraft name</dt>
-                        <dd className="font-mono break-all select-all">{minecraftName || "None"}</dd>
-                    </dl>
+                    <p className="text-[13px]">{SCAN_DATA_TEXT}</p>
+                    <ScanDataDetails item={item} />
                 </>
             }
             actions={<DoneButton id={item.id} admin={admin} />}

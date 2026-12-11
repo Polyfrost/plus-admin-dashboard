@@ -132,6 +132,8 @@ export function AskRow({
     meta,
     extra,
     actions,
+    onOpen,
+    openLabel,
 }: {
     icon: ReactNode;
     tone?: AskTone;
@@ -139,17 +141,45 @@ export function AskRow({
     meta?: ReactNode;
     extra?: ReactNode;
     actions?: ReactNode;
+    onOpen?: () => void;
+    openLabel?: string;
 }) {
     return (
-        <li className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-3 border-b px-4 py-3.5 last:border-b-0 sm:grid-cols-[32px_minmax(0,1fr)_auto]">
+        <li
+            onClick={onOpen}
+            className={cn(
+                "relative grid grid-cols-[32px_minmax(0,1fr)] items-start gap-3 border-b px-4 py-3.5 last:border-b-0 sm:grid-cols-[32px_minmax(0,1fr)_auto]",
+                onOpen && "cursor-pointer hover:bg-muted/30 has-[[data-open]:focus-visible]:bg-muted/30",
+            )}
+        >
             <span className={cn("grid size-8 place-items-center rounded-lg [&>svg]:size-8 [&>svg]:stroke-[2]", ASK_TONES[tone])}>{icon}</span>
             <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-sm leading-5 font-medium">{title}</div>
+                {onOpen ? (
+                    <button
+                        type="button"
+                        data-open=""
+                        aria-label={openLabel}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onOpen();
+                        }}
+                        className="flex flex-wrap items-center gap-2 text-left text-sm leading-5 font-medium focus-visible:outline-none"
+                    >
+                        {title}
+                    </button>
+                ) : (
+                    <div className="flex flex-wrap items-center gap-2 text-sm leading-5 font-medium">{title}</div>
+                )}
                 {meta && <div className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{meta}</div>}
                 {extra && <div className="mt-2 flex flex-col gap-2">{extra}</div>}
             </div>
             {actions && (
-                <div className="col-span-2 flex flex-wrap items-center justify-end gap-1.5 sm:col-span-1">{actions}</div>
+                <div
+                    onClick={onOpen ? (event) => event.stopPropagation() : undefined}
+                    className="col-span-2 flex flex-wrap items-center justify-end gap-1.5 sm:col-span-1"
+                >
+                    {actions}
+                </div>
             )}
         </li>
     );
