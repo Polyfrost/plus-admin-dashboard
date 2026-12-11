@@ -1,4 +1,4 @@
-import { useInfiniteQuery, type InfiniteData, type QueryKey } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useMe, useSession, type Session } from "@/lib/session";
 import { Perm, has, hasAny } from "@/lib/permissions";
 import { SupportError, query, supportKey, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
@@ -138,6 +138,114 @@ export interface IssueDetail extends IssueRow {
     support: IssueSupport | null;
     prs: LinkedPr[];
     summary_ai?: boolean;
+    environments?: IssueEnvironments | null;
+    fingerprints?: IssueFingerprint[];
+    known_workaround?: KnownWorkaround | null;
+}
+
+export type EnvironmentField = "mod_version" | "minecraft" | "loader" | "os" | "renderer" | "gpu" | "launcher" | "instance_type";
+
+export interface IssueEnvironments {
+    tickets: number;
+    fields: { field: EnvironmentField | string; top: { value: string; tickets: number }[]; other: number }[];
+    first_version: string | null;
+    last_version: string | null;
+}
+
+export type FingerprintSource = "tickets" | "github_body" | "maintainer";
+
+export interface IssueFingerprint {
+    fingerprint: string;
+    source: FingerprintSource | string;
+    exception: string | null;
+    frames: string[];
+    tickets: number;
+    matches_here: boolean;
+    matched_issue: string | null;
+    also_on: string[];
+}
+
+export interface KnownWorkaround {
+    approved_text: string | null;
+    draft_text: string | null;
+    waiting_for_approval: boolean;
+    written_by: number | null;
+    written_by_name: string | null;
+    written_at: string;
+    approved_by_name: string | null;
+    approved_at: string | null;
+    sent_at: string | null;
+    sent_by_name: string | null;
+    sent_this_version: boolean;
+}
+
+export type SendKind = "test_build" | "question";
+export type SendReason = "incident" | "blocked" | "over_limit" | "wrong_project" | "has_build" | "closed" | "gone" | "not_sent" | "not_delivered" | "already_sent" | "error";
+
+export interface SendPreview {
+    kind: SendKind;
+    will_reach: number;
+    max_tickets: number;
+    over_limit: number;
+    tickets: { ticket_id: string; number: number; send: boolean; reason?: SendReason | string }[];
+}
+
+export interface TicketSendResult {
+    ticket_id: string;
+    number: number;
+    status: "sent" | "skipped" | "failed";
+    reason?: SendReason | string;
+}
+
+export interface SendOutcome {
+    id: string;
+    kind: SendKind;
+    sent: number;
+    skipped: number;
+    failed: number;
+    results: TicketSendResult[];
+    test_build_batch_id: string | null;
+    upload?: { id: string; upload_url: string; headers?: Record<string, string> | null } | null;
+}
+
+export interface WorkaroundSent {
+    sent: number;
+    skipped: number;
+    failed: number;
+    results: TicketSendResult[];
+}
+
+export interface SendBody {
+    kind: SendKind;
+    test_build_id?: string;
+    upload?: { label: string; file_name: string; size_bytes: number; sha256: string; target_version?: string; mod_id?: string };
+    text?: string;
+}
+
+export interface CrashIssueRef {
+    id: string;
+    repo: string;
+    number: number | null;
+    title: string;
+    state: string;
+    url: string | null;
+}
+
+export interface CrashItem {
+    fingerprint: string;
+    project_id: string | null;
+    exception: string;
+    top_frame: string | null;
+    frames: string[];
+    tickets_7d: number;
+    tickets_30d: number;
+    players: number;
+    issue: CrashIssueRef | null;
+}
+
+export interface CrashPage {
+    items: CrashItem[];
+    next_cursor: string | null;
 }
 
 export interface IssueEvent {
@@ -417,6 +525,55 @@ export function clearRegression(session: Session, id: string) {
 
 export function useIssueMutation<V, T = unknown>(run: (session: Session, input: V) => Promise<T>) {
     return useSupportMutation<V, T>(run, INVALIDATE_ISSUE);
+}
+
+export function addFingerprint(session: Session, id: string, fingerprint: string) {
+    return supportRequest<IssueDetail>(session, "PUT", issuePath(id, `/fingerprints/${encodeURIComponent(fingerprint)}`));
+}
+
+export function removeFingerprint(session: Session, id: string, fingerprint: string) {
+    return supportRequest<IssueDetail>(session, "DELETE", issuePath(id, `/fingerprints/${encodeURIComponent(fingerprint)}`));
+}
+
+export function saveWorkaround(session: Session, id: string, text: string) {
+    return supportRequest<IssueDetail>(session, "PUT", issuePath(id, "/workaround"), { text });
+}
+
+export function approveWorkaround(session: Session, id: string) {
+    return supportRequest<IssueDetail>(session, "POST", issuePath(id, "/workaround/approve"));
+}
+
+export function clearWorkaround(session: Session, id: string) {
+    return supportRequest<IssueDetail>(session, "DELETE", issuePath(id, "/workaround"));
+}
+
+export function sendWorkaround(session: Session, id: string) {
+    return supportRequest<WorkaroundSent>(session, "POST", issuePath(id, "/workaround/send"));
+}
+
+export function previewSend(session: Session, id: string, body: { kind: SendKind; test_build_id?: string }) {
+    return supportRequest<SendPreview>(session, "POST", issuePath(id, "/send-to-tickets/preview"), body);
+}
+
+export function sendToTickets(session: Session, id: string, body: SendBody) {
+    return supportRequest<SendOutcome>(session, "POST", issuePath(id, "/send-to-tickets"), body);
+}
+
+export function useSendPreview(id: string, body: { kind: SendKind; test_build_id?: string } | null) {
+    const session = useSession();
+    return useQuery<SendPreview, Error>({
+        queryKey: supportKey(session.env, "issues", "send-preview", id, body),
+        queryFn: () => previewSend(session, id, body!),
+        enabled: body !== null,
+        staleTime: 15_000,
+        retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
+    });
+}
+
+export function useCrashPicks(projectId: string | null | undefined, enabled = true) {
+    return useSupportQuery<CrashPage>(["crashes", "pick", projectId ?? null], enabled ? `/admin/support/crashes${query({ project: projectId ?? undefined })}` : null, {
+        staleTime: 30_000,
+    });
 }
 
 export function saveView(session: Session, body: { name: string; filters: IssueFilters; sort: IssueSort }) {
