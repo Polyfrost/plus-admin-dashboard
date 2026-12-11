@@ -21,6 +21,8 @@ import {
     Siren,
     Workflow,
     Zap,
+    Flag,
+    History,
     Layers,
     Link2,
     LoaderCircle,
@@ -103,6 +105,8 @@ const ICONS: Record<string, LucideIcon> = {
     workflow: Workflow,
     bars: ChartColumn,
     cog: Settings2,
+    flag: Flag,
+    history: History,
 };
 
 function RootRoute() {
