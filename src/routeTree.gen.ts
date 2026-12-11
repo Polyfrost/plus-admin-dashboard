@@ -35,6 +35,7 @@ import { Route as SupportMacrosRouteImport } from './routes/support/macros'
 import { Route as SupportIssuesRouteImport } from './routes/support/issues'
 import { Route as SupportFeedRouteImport } from './routes/support/feed'
 import { Route as SupportCrashesRouteImport } from './routes/support/crashes'
+import { Route as IssuesScoringRouteImport } from './routes/issues/scoring'
 import { Route as SupportTicketsIndexRouteImport } from './routes/support/tickets/index'
 import { Route as SupportIncidentsIndexRouteImport } from './routes/support/incidents/index'
 import { Route as SupportTicketsTicketIdRouteImport } from './routes/support/tickets/$ticketId'
@@ -170,6 +171,11 @@ const SupportCrashesRoute = SupportCrashesRouteImport.update({
   path: '/crashes',
   getParentRoute: () => SupportRouteRoute,
 } as any)
+const IssuesScoringRoute = IssuesScoringRouteImport.update({
+  id: '/scoring',
+  path: '/scoring',
+  getParentRoute: () => IssuesRouteRoute,
+} as any)
 const SupportTicketsIndexRoute = SupportTicketsIndexRouteImport.update({
   id: '/tickets/',
   path: '/tickets/',
@@ -208,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
@@ -238,6 +245,7 @@ export interface FileRoutesByTo {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
@@ -271,6 +279,7 @@ export interface FileRoutesById {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
@@ -305,6 +314,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/issues/scoring'
     | '/support/crashes'
     | '/support/feed'
     | '/support/issues'
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/issues/scoring'
     | '/support/crashes'
     | '/support/feed'
     | '/support/issues'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/issues/scoring'
     | '/support/crashes'
     | '/support/feed'
     | '/support/issues'
@@ -586,6 +598,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportCrashesRouteImport
       parentRoute: typeof SupportRouteRoute
     }
+    '/issues/scoring': {
+      id: '/issues/scoring'
+      path: '/scoring'
+      fullPath: '/issues/scoring'
+      preLoaderRoute: typeof IssuesScoringRouteImport
+      parentRoute: typeof IssuesRouteRoute
+    }
     '/support/tickets/': {
       id: '/support/tickets/'
       path: '/tickets'
@@ -618,10 +637,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface IssuesRouteRouteChildren {
+  IssuesScoringRoute: typeof IssuesScoringRoute
   IssuesIndexRoute: typeof IssuesIndexRoute
 }
 
 const IssuesRouteRouteChildren: IssuesRouteRouteChildren = {
+  IssuesScoringRoute: IssuesScoringRoute,
   IssuesIndexRoute: IssuesIndexRoute,
 }
 
