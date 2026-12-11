@@ -395,11 +395,13 @@ export function MiniTable({
     rows,
     numFrom = 99,
     className,
+    rowClassName,
 }: {
     heads: ReactNode[];
     rows: ReactNode[][];
     numFrom?: number;
     className?: string;
+    rowClassName?: (index: number) => string | undefined;
 }) {
     const cell = (index: number) =>
         cn(
@@ -419,7 +421,7 @@ export function MiniTable({
             </thead>
             <tbody>
                 {rows.map((row, rowIndex) => (
-                    <tr key={rowIndex} className="[&:last-child>td]:border-b-0">
+                    <tr key={rowIndex} className={cn("[&:last-child>td]:border-b-0", rowClassName?.(rowIndex))}>
                         {row.map((value, index) => (
                             <td key={index} className={cn(cell(index), "py-1.5 align-middle")}>
                                 {value}

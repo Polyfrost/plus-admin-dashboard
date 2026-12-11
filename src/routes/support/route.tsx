@@ -26,12 +26,13 @@ export const Route = createFileRoute("/support")({
 function SupportLayout() {
     const access = useSupportAccess();
     if (!access.view && !access.dev && !access.rules) return <NoAccess />;
+    const status = access.manage || access.dev;
     return (
         <SupportEventsProvider>
-            <TopBarSlot manage={access.manage} />
-            {access.manage && <StatusBanner />}
+            <TopBarSlot status={status} />
+            {status && <StatusBanner />}
             <ShortcutList />
-            {access.manage && <MyStatusSheet />}
+            {status && <MyStatusSheet />}
             {access.admin && <DowngradeToasts />}
             {access.manage && <HandoverNotices />}
             <Toaster
@@ -82,7 +83,7 @@ function StatusBanner() {
     return <AwayBanner status={status.data} />;
 }
 
-function TopBarSlot({ manage }: { manage: boolean }) {
+function TopBarSlot({ status }: { status: boolean }) {
     const [target, setTarget] = useState<HTMLElement | null>(null);
     const queue = useRouterState({ select: (state) => /^\/support\/tickets\/?$/.test(state.location.pathname) });
     const items = useCurrentTopBarItems();
@@ -104,7 +105,7 @@ function TopBarSlot({ manage }: { manage: boolean }) {
                     <Search />
                 </Button>
             )}
-            {manage && (
+            {status && (
                 <span className={cn("contents", !items.status && "max-md:hidden")}>
                     <StatusMenu />
                 </span>

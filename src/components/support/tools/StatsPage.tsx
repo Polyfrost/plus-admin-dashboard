@@ -7,9 +7,9 @@ import { CATEGORIES, categoryLabel, handoffLabel, resolutionLabel } from "@/lib/
 import { DAY, clockInline } from "@/lib/support/format";
 import { usePageCrumb, useTopBarItems } from "@/lib/support/crumbs";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { AgentStats, SupportStats } from "@/lib/support/types";
+import type { AgentStats, SpendReconciliation, SupportStats } from "@/lib/support/types";
 import { Page } from "@/components/page";
-import { NotBuilt } from "@/components/support/shared";
+import { NotBuilt, Tag } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -812,6 +812,94 @@ function PhoneTile({ label, value, sub }: { label: string; value: string; sub?: 
     );
 }
 
+function signedUsd(value: number): string {
+    if (Math.abs(value) < 0.005) return "$0.00";
+    return `${value > 0 ? "+" : "-"}${usd(Math.abs(value))}`;
+}
+
+function spendSummary(check: SpendReconciliation): string {
+    const waiting = check.days.some((row) => !row.complete);
+    return `We reported ${usd(check.reported_usd)} of spend in this range. Anthropic's numbers show ${usd(check.pulled_usd)}.${
+        waiting ? " Some days aren't in yet, so the two won't match until they are." : ""
+    }`;
+}
+
+function SpendCheck({ check }: { check: SpendReconciliation }) {
+    const days = [...check.days].sort((a, b) => b.day.localeCompare(a.day) || a.organization.localeCompare(b.organization));
+    const differing = days.filter((row) => row.differs).length;
+    return (
+        <Panel className="pb-2">
+            <SectionHead
+                title="Spend check"
+                right={<span className="text-xs text-muted-foreground">Our usage reports against Anthropic's Usage and Cost API</span>}
+            />
+            <p className="mt-1.5 text-[13px] text-muted-foreground">{spendSummary(check)}</p>
+            <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                <div className="min-w-0">
+                    <div className="text-[13px] font-medium">By organization</div>
+                    <div className="-mx-4 mt-1 overflow-x-auto lg:mr-0">
+                        <MiniTable
+                            numFrom={1}
+                            heads={["Organization", "Reported", "Anthropic", "Difference", ""]}
+                            rows={check.organizations.map((row) => [
+                                row.organization,
+                                usd(row.reported_usd),
+                                usd(row.pulled_usd),
+                                signedUsd(row.pulled_usd - row.reported_usd),
+                                row.error ? (
+                                    <Tag tone="red" title={row.error}>
+                                        Pull failed
+                                    </Tag>
+                                ) : !row.refreshed_at ? (
+                                    <span className="text-muted-foreground">Not pulled yet</span>
+                                ) : row.differs ? (
+                                    <Tag tone="amber">Differs</Tag>
+                                ) : (
+                                    <span className="text-muted-foreground">Matches</span>
+                                ),
+                            ])}
+                            rowClassName={(index) => (check.organizations[index]?.differs ? "bg-amber-500/10" : undefined)}
+                        />
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">These totals only count days Anthropic's numbers fully cover.</p>
+                </div>
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[13px] font-medium">
+                        By day
+                        <span className="ml-auto text-xs font-normal text-muted-foreground">
+                            {differing === 0 ? "No days differ" : differing === 1 ? "1 day differs" : `${differing} days differ`}
+                        </span>
+                    </div>
+                    {days.length ? (
+                        <div className="-mx-4 mt-1 max-h-[320px] overflow-auto lg:ml-0">
+                            <MiniTable
+                                numFrom={2}
+                                heads={["Day", "Organization", "Reported", "Anthropic", ""]}
+                                rows={days.map((row) => [
+                                    short(`${row.day}T00:00:00Z`),
+                                    row.organization,
+                                    usd(row.reported_usd),
+                                    row.complete ? usd(row.pulled_usd) : "–",
+                                    !row.complete ? (
+                                        <span className="text-muted-foreground">Anthropic's numbers aren't in yet</span>
+                                    ) : row.differs ? (
+                                        <Tag tone="amber">Off by {signedUsd(row.pulled_usd - row.reported_usd)}</Tag>
+                                    ) : (
+                                        <span className="text-muted-foreground">Matches</span>
+                                    ),
+                                ])}
+                                rowClassName={(index) => (days[index]?.differs ? "bg-amber-500/10" : undefined)}
+                            />
+                        </div>
+                    ) : (
+                        <p className="mt-1 text-sm text-muted-foreground">No spend in this range.</p>
+                    )}
+                </div>
+            </div>
+        </Panel>
+    );
+}
+
 function AgentTab({ agent, from, sinceLaunch }: { agent: Agent | null | undefined; from: string; sinceLaunch: boolean }) {
     const [split, setSplit] = useState<SplitTab>("arm");
     const splitRef = useRef<HTMLDivElement>(null);
@@ -908,6 +996,18 @@ function AgentTab({ agent, from, sinceLaunch }: { agent: Agent | null | undefine
                         />
                     </div>
                 </Panel>
+                {agent.reconciliation && (
+                    <Panel>
+                        <div className="text-sm font-medium">Spend check</div>
+                        <p className="mt-1 text-xs text-muted-foreground">{spendSummary(agent.reconciliation)}</p>
+                        {agent.reconciliation.days.some((row) => row.differs) && (
+                            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                                <TriangleAlert className="size-3 shrink-0" />
+                                Some days differ. Open Stats on a computer to see which.
+                            </p>
+                        )}
+                    </Panel>
+                )}
             </div>
             <div className="hidden flex-col gap-4 md:flex">
                 {versions.length > 1 && (
@@ -1022,6 +1122,8 @@ function AgentTab({ agent, from, sinceLaunch }: { agent: Agent | null | undefine
                         </p>
                     </Panel>
                 </div>
+
+                {agent.reconciliation && <SpendCheck check={agent.reconciliation} />}
 
                 <div ref={splitRef}>
                     <Panel className="pb-2">

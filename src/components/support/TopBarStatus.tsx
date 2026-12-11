@@ -78,12 +78,13 @@ function listOf<T>(data: T[] | Page<T> | undefined): { items: T[]; more: boolean
 const NAV_OPTIONS = { staleTime: 30_000, refetchInterval: 60_000, retry: false } as const;
 
 export function useAwayDot(permissions: bigint) {
-    const manage = supportAccess(permissions).manage;
-    const status = useSupportQuery<StaffStatus>(["me", "status"], manage ? "/admin/support/me/status" : null, {
+    const access = supportAccess(permissions);
+    const enabled = access.manage || access.dev;
+    const status = useSupportQuery<StaffStatus>(["me", "status"], enabled ? "/admin/support/me/status" : null, {
         staleTime: 60_000,
         retry: false,
     });
-    return manage && isAway(status.data);
+    return enabled && isAway(status.data);
 }
 
 export function useSupportNavBadges(permissions: bigint): Record<string, NavBadge | undefined> {
