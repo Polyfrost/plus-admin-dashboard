@@ -194,7 +194,7 @@ function Body({ issue, act, phone }: { issue: IssueDetail; act?: DrawerDialog; p
             {!canManage && (
                 <p className="flex items-center gap-1.5 border-t pt-3.5 text-xs text-muted-foreground">
                     <Lock className="size-3 shrink-0" />
-                    {access.readOnly ? "Read only: changes need View issues or Support developer." : "Read only: changes need Manage issues or a maintainer role on this project."}
+                    Read only: changes need Manage issues or a maintainer role on this project.
                 </p>
             )}
             {canManage && (

@@ -15,7 +15,7 @@ export interface Change {
 }
 
 export const REACH_LABELS: Record<ReachMode, string> = {
-    oneclient_active: "OneClient (not counted yet)",
+    oneclient_active: "OneClient active users",
     polyplus_active: "PolyPlus active users",
     manual: "Set by hand",
 };
