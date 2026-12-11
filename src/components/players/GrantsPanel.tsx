@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Gift, Undo2 } from "lucide-react";
+import { Bell, Gift, Shirt, Undo2 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/lib/session";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Badge, ErrorBanner, Field, PayloadPreview, Table, inputClass } from "@/components/store/shared";
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Counting, plural, useImpact } from "@/components/impact";
 
 interface ResolvedPlayer {
     id: string;
@@ -28,6 +29,8 @@ interface Receipt {
 
 const MAX_PLAYERS = 500;
 const MAX_COSMETICS = 100;
+const ALERT_PLAYERS = 10;
+const ALERT_GRANTS = 50;
 
 export function GrantsPanel() {
     const session = useSession();
@@ -87,6 +90,24 @@ export function GrantsPanel() {
                 } ${receipt.players.length} player${receipt.players.length === 1 ? "" : "s"}`,
             ),
     });
+
+    const impact = useImpact(
+        "revokeAdminGrantBulk",
+        [queries, picked],
+        async () => {
+            const resolved = await Promise.all(
+                queries.map(
+                    (query) =>
+                        adminRequest(session, "GET", `/v1/admin/grants/player/${encodeURIComponent(query)}`) as Promise<ResolvedPlayer>,
+                ),
+            );
+            return { body: { players: resolved.map((player) => player.id), cosmetic_ids: picked } };
+        },
+        confirming,
+    );
+    const owners = impact.number("players");
+    const grants = impact.number("items");
+    const alerts = owners !== undefined && grants !== undefined && (owners >= ALERT_PLAYERS || grants >= ALERT_GRANTS);
 
     const tooManyPlayers = queries.length > MAX_PLAYERS;
     const ready = queries.length > 0 && picked.length > 0 && !tooManyPlayers && picked.length <= MAX_COSMETICS && !run.isPending;
@@ -191,14 +212,43 @@ export function GrantsPanel() {
             <ConfirmDialog
                 open={confirming}
                 onCancel={() => setConfirming(false)}
-                title={`Remove ${picked.length} cosmetic${picked.length === 1 ? "" : "s"} from ${queries.length} player${queries.length === 1 ? "" : "s"}?`}
-                description="Paid purchases are taken too, and anything equipped is unequipped."
+                title={`Remove ${plural(picked.length, "cosmetic", "cosmetics")} from ${plural(owners ?? queries.length, "player", "players")}?`}
+                description={
+                    impact.counting
+                        ? "Checking how many players own them."
+                        : grants !== undefined
+                          ? `${plural(grants, "grant", "grants")} in all.`
+                          : "Paid purchases are taken too, and anything equipped is unequipped."
+                }
                 action="Remove"
+                pending={impact.counting}
+                footLeft={
+                    alerts && (
+                        <>
+                            <Bell />
+                            Admins get an alert
+                        </>
+                    )
+                }
                 onConfirm={() => {
                     setConfirming(false);
                     run.mutate("Removed");
                 }}
-            />
+            >
+                {impact.counting ? (
+                    <Counting label="Counting grants…" />
+                ) : (
+                    <div className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-lg border">
+                        {picked.map((id) => (
+                            <div key={id} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                <Shirt className="size-3.5 shrink-0" />
+                                <span className="grow truncate">{names.get(id) ?? `#${id}`}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {impact.failed && <p className="text-xs text-muted-foreground">Couldn't count the grants right now.</p>}
+            </ConfirmDialog>
         </div>
     );
 }

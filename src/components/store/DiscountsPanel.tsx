@@ -47,6 +47,7 @@ import {
     formatDate,
     useStoreSearch,
 } from "./kit";
+import { plural } from "@/components/impact";
 
 export interface Targets {
     collections: number[];
@@ -469,6 +470,19 @@ function DiscountRow({
                         description="Its redemption history goes with it. Disabling keeps it."
                         onConfirm={onDelete}
                         pending={pending}
+                        impact={{
+                            operation: "deleteDiscount",
+                            key: discount.id,
+                            input: () => ({ id: discount.id }),
+                            counting: "Counting how often it was used.",
+                            describe: (impact) => {
+                                const uses = impact.number("uses");
+                                if (uses === undefined) return undefined;
+                                const codes = impact.number("creator_codes") ?? 0;
+                                const linked = codes > 0 ? `, and ${plural(codes, "creator code points", "creator codes point")} at it` : "";
+                                return `It was used ${plural(uses, "time", "times")}${linked}. Its redemption history goes with it. Disabling keeps it.`;
+                            },
+                        }}
                     />
                 </div>
             </td>

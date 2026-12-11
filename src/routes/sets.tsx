@@ -36,6 +36,7 @@ import {
     type SetInfo,
     type WindowStatus,
 } from "@/lib/sets-api";
+import { CountFailed, plural, useImpact } from "@/components/impact";
 
 type Tab = "details" | "effect";
 
@@ -279,19 +280,30 @@ function Sets() {
 
 function DeleteSetDialog({ target, onClose, onDeleted }: { target: SetInfo; onClose: () => void; onDeleted: () => void }) {
     const remove = useDeleteSet();
+    const impact = useImpact("deleteCosmeticSet", target.id, () => ({ body: { id: target.id } }), true);
+    const discoveries = impact.number("discoveries");
     return (
         <AlertDialog open onOpenChange={(open) => !open && onClose()}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete {target.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>This also wipes every player's discovery of this set. It can't be undone.</AlertDialogDescription>
+                    <AlertDialogDescription>
+                        {impact.counting
+                            ? "Counting who found it."
+                            : discoveries === undefined
+                              ? "This also wipes every player's discovery of this set. It can't be undone."
+                              : discoveries === 0
+                                ? "Nobody has found it yet. It can't be undone."
+                                : `This also wipes the discovery of it for ${plural(discoveries, "player", "players")}. It can't be undone.`}
+                    </AlertDialogDescription>
                 </AlertDialogHeader>
+                {impact.failed && <CountFailed label="Couldn't count who found it." onRetry={impact.retry} />}
                 <ErrorBanner error={remove.error} />
                 <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                         variant="destructive"
-                        disabled={remove.isPending}
+                        disabled={remove.isPending || impact.counting || impact.failed}
                         onClick={(event) => {
                             event.preventDefault();
                             remove.mutate(target.id, {

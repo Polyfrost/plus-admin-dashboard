@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Badge, DeleteButton, ErrorBanner, IconAction, Table, inputClass } from "@/components/store/shared";
 import { Chip, Count, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, plural, useImpact } from "@/components/impact";
 import { EVENT_KINDS } from "@/components/events/kinds";
 import { EventDialog } from "@/components/events/EventDialog";
 import { ClaimsSheet } from "@/components/events/ClaimsSheet";
@@ -60,6 +61,15 @@ const dateRange = (event: EventView) =>
         event.ends_at,
     ).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 
+function deleteImpactText(players: number | undefined, claims: number | undefined): string {
+    if (players && claims && claims > players) {
+        return `${plural(players, "player", "players")} made ${plural(claims, "claim", "claims")}. Those go with it, and players keep what they received.`;
+    }
+    if (players) return `${plural(players, "player", "players")} claimed it. Their claims go with it, and they keep what they received.`;
+    if (claims) return `It has ${plural(claims, "claim", "claims")}. They go with it, and players keep what they received.`;
+    return "Its claims go with it. What players already received is kept.";
+}
+
 function Events() {
     const search = Route.useSearch();
     const navigate = Route.useNavigate();
@@ -74,6 +84,9 @@ function Events() {
     const canViewAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
     const [deleting, setDeleting] = useState<EventView | null>(null);
     const remove = useAdminMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/events/${id}` }));
+    const impact = useImpact("deleteEvent", deleting?.id ?? null, () => ({ id: deleting?.id }), deleting !== null);
+    const claims = impact.number("claims");
+    const players = impact.number("players");
 
     const now = Date.now();
     const all = events.data ?? [];
@@ -210,14 +223,21 @@ function Events() {
                 open={deleting !== null}
                 onCancel={() => setDeleting(null)}
                 title={`Delete ${deleting?.name ?? "event"}?`}
-                description="Its claims go with it. What players already received is kept."
+                description={
+                    impact.counting
+                        ? "Counting who claimed it."
+                        : deleteImpactText(players, claims)
+                }
                 action="Delete event"
+                pending={impact.counting || impact.failed}
                 onConfirm={() => {
                     const target = deleting!;
                     setDeleting(null);
                     remove.mutate(target.id, { onSuccess: () => toast.success(`Deleted ${target.name}`) });
                 }}
-            />
+            >
+                {impact.failed && <CountFailed label="Couldn't count who claimed it." onRetry={impact.retry} />}
+            </ConfirmDialog>
         </Page>
     );
 }

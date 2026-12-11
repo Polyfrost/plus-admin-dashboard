@@ -14,6 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { DeleteButton, PermissionPicker, ErrorBanner, Field, Pager, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Counting, plural, useImpact } from "@/components/impact";
+import { Tag } from "@/components/support/shared";
 
 interface Member {
     id: string;
@@ -93,6 +95,9 @@ export function RolesPanel() {
 function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: Role) => void; onDeleted: () => void }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const remove = useAdminMutation(() => ({ method: "DELETE", path: `/v1/roles/${role.id}` }));
+    const impact = useImpact("deleteRole", role.id, () => ({ id: role.id }), confirmDelete);
+    const members = impact.number("members");
+    const lost = impact.list("lost_permissions") ?? [];
     const isNew = role.id === 0;
     const labels = permissionLabels(BigInt(role.permissions));
 
@@ -138,9 +143,20 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
             <ConfirmDialog
                 open={confirmDelete}
                 onCancel={() => setConfirmDelete(false)}
-                title={`Delete ${role.name}?`}
-                description="Everyone holding it loses it, along with its permissions."
+                title={`Delete the ${role.name} role?`}
+                description={
+                    impact.counting
+                        ? "Counting who has it."
+                        : members === undefined
+                          ? "Everyone holding it loses it, along with its permissions."
+                          : members === 0
+                            ? "Nobody has it."
+                            : lost.length
+                              ? `${plural(members, "member has", "members have")} it. These are the bits they lose:`
+                              : `${plural(members, "member has", "members have")} it. None of them lose a permission.`
+                }
                 action="Delete role"
+                pending={impact.counting}
                 onConfirm={() => {
                     setConfirmDelete(false);
                     remove.mutate(undefined, {
@@ -150,7 +166,24 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
                         },
                     });
                 }}
-            />
+            >
+                {impact.counting ? (
+                    <Counting label="Counting members…" />
+                ) : (
+                    !!members &&
+                    lost.length > 0 && (
+                        <div className="flex flex-col divide-y rounded-lg border">
+                            {lost.map((name) => (
+                                <div key={name} className="flex items-center gap-2 px-3 py-[7px] text-sm">
+                                    <Tag tone="outline" square>
+                                        {name}
+                                    </Tag>
+                                </div>
+                            ))}
+                        </div>
+                    )
+                )}
+            </ConfirmDialog>
         </Card>
     );
 }

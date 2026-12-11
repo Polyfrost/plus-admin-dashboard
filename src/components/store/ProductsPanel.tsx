@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
     Badge,
+    DeleteButton,
     ErrorBanner,
     Field,
     OptionSelect,
@@ -66,7 +67,6 @@ import {
     toLocalInput,
 } from "./shared";
 import {
-    ConfirmDelete,
     EmptyList,
     FilterSelect,
     FormDialog,
@@ -79,6 +79,8 @@ import {
     useStoreSearch,
 } from "./kit";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, Counting, plural, useImpact } from "@/components/impact";
 
 /** A bundle, or a cosmetic unit sold on its own. */
 type Product =
@@ -632,6 +634,9 @@ function UnlistDialog({ product, onClose, onDone }: { product: Product; onClose:
         path: `/v1/admin/${product.kind}/${product.id}/unlist`,
     }));
     const name = productName(product);
+    const bundle = product.kind === "bundles";
+    const impact = useImpact("unlistProduct", [product.kind, product.id], () => ({ kind: product.kind, id: product.id }), bundle);
+    const subscriptions = impact.number("active_subscriptions");
     return (
         <AlertDialog open onOpenChange={(next) => !next && !unlist.isPending && onClose()}>
             <AlertDialogContent>
@@ -641,14 +646,19 @@ function UnlistDialog({ product, onClose, onDone }: { product: Product; onClose:
                         This deletes its PayNow product and takes it off sale. Players who own it keep it, and the{" "}
                         {product.kind === "bundles" ? "bundle" : "cosmetic"} stays in the library. Pricing it again later
                         creates a new PayNow product.
+                        {bundle &&
+                            (impact.counting
+                                ? " Counting its subscriptions."
+                                : subscriptions !== undefined && ` It has ${plural(subscriptions, "active subscription", "active subscriptions")}.`)}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
+                {impact.failed && <CountFailed label="Couldn't count its subscriptions." onRetry={impact.retry} />}
                 <ErrorBanner error={unlist.error} />
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={unlist.isPending}>Cancel</AlertDialogCancel>
                     <Button
                         variant="destructive"
-                        disabled={unlist.isPending}
+                        disabled={unlist.isPending || impact.counting || impact.failed}
                         onClick={() =>
                             unlist.mutate(undefined, {
                                 onSuccess: () => {
@@ -677,11 +687,15 @@ function ProductTools({
 }) {
     const canUnlist = has(useRequiredMe().permissions, Perm.MANAGE_STORE) && isSold(product);
     const [unlisting, setUnlisting] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const remove = useAdminMutation<number>((id) => ({
         method: "POST",
         path: "/bundles/manage/delete",
         body: { bundle_id: id },
     }));
+    const impact = useImpact("deleteBundle", product.id, () => ({ body: { bundle_id: product.id } }), deleting && product.kind === "bundles");
+    const buyers = impact.number("buyers");
+    const bundled = impact.number("cosmetics");
     // Every variant has its own cover, so a group re-renders each in turn.
     const makeCover = useCoverMaker();
     const [covers, setCovers] = useState<CoverRun | null>(null);
@@ -743,21 +757,33 @@ function ProductTools({
                 </>
             ) : (
                 <div className="flex items-center gap-2 text-sm">
-                    <ConfirmDelete
-                        label="Delete bundle"
-                        title={`Delete the bundle "${product.bundle.name}"?`}
-                        description="Turns the bundle off so nobody can buy it. Players who bought it keep its cosmetics. Its PayNow product stays until you unlist it."
-                        pending={remove.isPending}
-                        onConfirm={() =>
+                    <DeleteButton label="Delete bundle" pending={remove.isPending} onDelete={() => setDeleting(true)} />
+                    <ConfirmDialog
+                        open={deleting}
+                        onCancel={() => setDeleting(false)}
+                        title={`Delete ${product.bundle.name}?`}
+                        description={
+                            impact.counting
+                                ? "Checking how many players own it."
+                                : buyers !== undefined && bundled !== undefined
+                                  ? `Nobody can buy it after this. ${plural(buyers, "player", "players")} bought it and keep its ${plural(bundled, "cosmetic", "cosmetics")}. Its PayNow product stays until you unlist it.`
+                                  : "Turns the bundle off so nobody can buy it. Players who bought it keep its cosmetics. Its PayNow product stays until you unlist it."
+                        }
+                        action="Delete bundle"
+                        pending={impact.counting}
+                        onConfirm={() => {
+                            setDeleting(false);
                             remove.mutate(product.id, {
                                 onSuccess: () => {
                                     toast.success(`Deleted "${product.bundle.name}"`);
                                     onDeleted();
                                 },
                                 onError: (error) => toast.error(errorMessage(error)),
-                            })
-                        }
-                    />
+                            });
+                        }}
+                    >
+                        {impact.counting && <Counting label="Counting owners…" />}
+                    </ConfirmDialog>
                     <span className="text-muted-foreground">Delete this bundle</span>
                 </div>
             )}

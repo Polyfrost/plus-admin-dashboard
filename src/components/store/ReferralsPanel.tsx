@@ -18,6 +18,7 @@ import {
     errorMessage,
     useStoreSearch,
 } from "./kit";
+import { plural } from "@/components/impact";
 
 interface Referral {
     code: string;
@@ -126,6 +127,17 @@ export function ReferralsPanel() {
                                         title={`Delete the code ${referral.code}?`}
                                         description="Its orders keep the code, but tracked links pointing at it are unlinked. Disabling it is usually better."
                                         pending={remove.isPending}
+                                        impact={{
+                                            operation: "deleteReferral",
+                                            key: referral.code,
+                                            input: () => ({ code: referral.code }),
+                                            counting: "Counting its orders.",
+                                            describe: (impact) => {
+                                                const orders = impact.number("orders");
+                                                if (orders === undefined) return undefined;
+                                                return `It's on ${plural(orders, "order", "orders")}. ${orders === 1 ? "That order keeps" : "Those orders keep"} the code, but tracked links pointing at it are unlinked. Disabling it is usually better.`;
+                                            },
+                                        }}
                                         onConfirm={() =>
                                             remove.mutate(referral.code, {
                                                 onSuccess: () => toast.success(`Deleted ${referral.code}`),

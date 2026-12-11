@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkProvider } from "@/lib/store-api";
 import {
@@ -28,6 +28,7 @@ import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
+import { CountFailed, Counting, formatCount, plural, useImpact } from "@/components/impact";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -200,6 +201,9 @@ function Visibility({ unit }: { unit: CosmeticUnit }) {
     const apply = (enabled: boolean) =>
         mutation.mutate(enabled, { onSuccess: () => toast.success(`${unit.name} ${enabled ? "enabled" : "disabled"}`) });
     const multi = unit.variants.length > 1;
+    const impact = useImpact("updateCosmetic", unit.first.id, () => ({ body: { cosmetic_id: unit.first.id, enabled: false } }), confirming);
+    const owners = impact.number("owners");
+    const keeps = unit.type === "nameplate" ? "Anyone who already owns it can still equip it." : "Owners keep it.";
     return (
         <div className="flex flex-col gap-2 rounded-xl border p-4">
             <Toggle
@@ -226,10 +230,19 @@ function Visibility({ unit }: { unit: CosmeticUnit }) {
                 onConfirm={() => apply(false)}
                 title={`Disable ${unit.name}?`}
                 description={`${multi ? "Every variant leaves" : "It leaves"} the store and the client. ${
-                    unit.type === "nameplate" ? "Anyone who already owns it can still equip it." : "Owners keep it."
+                    impact.counting
+                        ? "Counting owners."
+                        : owners === undefined
+                          ? keeps
+                          : owners === 0
+                            ? "Nobody owns it yet."
+                            : `${plural(owners, "player owns", "players own")} it. ${keeps}`
                 } You can enable it again any time.`}
                 action="Disable"
-            />
+                pending={impact.counting || impact.failed}
+            >
+                {impact.failed && <CountFailed label="Couldn't count owners." onRetry={impact.retry} />}
+            </ConfirmDialog>
         </div>
     );
 }
@@ -998,6 +1011,8 @@ function DangerRow({ title, text, children }: { title: string; text: string; chi
 function DeleteDialog({ target, onClose, onDeleted }: { target: Deleting; onClose: () => void; onDeleted: () => void }) {
     const [typed, setTyped] = useState("");
     const remove = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/delete", body: target.body }));
+    const impact = useImpact("deleteCosmetic", target.body, () => ({ body: target.body }), true);
+    const owners = impact.number("owners");
     const matches = typed.trim() === target.name.trim();
 
     return (
@@ -1017,20 +1032,32 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Deleting; onClos
                     className="flex flex-col gap-4"
                 >
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Delete {target.name} for good?</AlertDialogTitle>
+                        <AlertDialogTitle>Delete {target.name}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This can't be undone. Players who own it lose it and it's unequipped everywhere.
+                            {impact.counting ? "Checking how many players own it." : "This can't be undone."}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {impact.counting ? (
+                        <Counting label="Counting owners…" />
+                    ) : owners !== undefined ? (
+                        <div className="flex items-start gap-2 text-sm">
+                            <Users className="mt-0.5 size-3.5 shrink-0" />
+                            <span>
+                                <b className="font-semibold">{formatCount(owners)}</b> {owners === 1 ? "owner loses" : "owners lose"} {target.name}
+                            </span>
+                        </div>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">Players who own it lose it and it's unequipped everywhere.</p>
+                    )}
                     <Field label={<>Type <strong className="font-semibold">{target.name}</strong> to confirm</>}>
                         <input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus autoComplete="off" className={inputClass} />
                     </Field>
                     <ErrorBanner error={remove.error} />
                     <AlertDialogFooter>
                         <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-                        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending}>
+                        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending || impact.counting}>
                             <Trash2 />
-                            {remove.isPending ? "Deleting…" : "Delete permanently"}
+                            {remove.isPending ? "Deleting…" : target.scope === "variant" ? "Delete variant" : "Delete cosmetic"}
                         </Button>
                     </AlertDialogFooter>
                 </form>
