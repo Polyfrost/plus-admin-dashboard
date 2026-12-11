@@ -4,6 +4,7 @@ import { ago } from "@/lib/support/format";
 import { useTicket } from "@/components/support/ticket/context";
 import { Block, Fields, Hint, Row, projectName, useProjects } from "@/components/support/ticket/sidebar/common";
 import { ActionsSection } from "@/components/support/ticket/sidebar/ActionsSection";
+import { DataExports } from "@/components/support/ticket/sidebar/DataExports";
 import { askedIds, canPass } from "@/components/support/ticket/sidebar/escalation";
 import { PassToDialog } from "@/components/support/ticket/sidebar/PassToDialog";
 import { LinkedIssues } from "@/components/support/ticket/sidebar/LinkedIssues";
@@ -100,6 +101,7 @@ export function TicketSidebar({ phone = false }: { phone?: boolean }) {
                 <div className={shell}>
                     {!(phone && readOnly) && <OwnerSection />}
                     {ticket.contact && <PlayerSection />}
+                    <DataExports />
                     <ScreeningSection />
                     <TicketFields />
                     <ActionsSection />
