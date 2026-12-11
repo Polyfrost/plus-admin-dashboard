@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, Check, Gauge, Hourglass, Lock, LockOpen, Pencil, Shield, ShieldAlert, ShieldPlus, SlidersHorizontal, Timer } from "lucide-react";
+import { Bot, Check, Gauge, History, Hourglass, Lock, LockOpen, Pencil, Shield, ShieldAlert, ShieldPlus, SlidersHorizontal, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSupportAccess } from "@/lib/support/access";
@@ -7,6 +7,7 @@ import { SupportError } from "@/lib/support/api";
 import { CATEGORIES, categoryLabel } from "@/lib/support/copy";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorNote, NotBuilt, QueryState, Spinner } from "@/components/support/shared";
 import { ChangeList, SaveDialog } from "@/components/support/settings/agent/common";
 import {
@@ -14,9 +15,9 @@ import {
     useAgentStatus,
     useConfirmLegal,
     useSaveAgent,
-    useSaveServerSettings,
-    useServerSettings,
+    useSaveWaitSettings,
     useSettingFocus,
+    useWaitSettings,
     type AgentConfig,
     type AgentStatus,
 } from "@/components/support/settings/agent/data";
@@ -617,33 +618,74 @@ function MoreSafety({ config, admin, focused }: { config: AgentConfig; admin: bo
     );
 }
 
+function hourLabel(hour: number): string {
+    return `${String(hour).padStart(2, "0")}:00`;
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+
 function Waits({ config, canEdit, focused }: { config: AgentConfig; canEdit: boolean; focused: string | null }) {
     const form = useNumbers(config, [LINK_APPROVAL]);
-    const server = useServerSettings(canEdit);
-    const saveServer = useSaveServerSettings();
+    const server = useWaitSettings();
+    const saveServer = useSaveWaitSettings();
     const saveAgent = useSaveAgent();
-    const current = server.data?.support?.queue?.max_per_contact;
+    const support = server.data;
+    const current = support?.queue?.max_per_contact;
     const [queue, setQueue] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
     const queueText = queue ?? (current === undefined ? "" : String(current));
     const queueDirty = queue !== null && queue !== String(current ?? "");
     const queueValue = Number(queueText);
     const queueBad = queueDirty && (!queueText || queueValue < 1 || queueValue > 1000);
-    const dirty = form.changed.length > 0 || queueDirty;
+    const nextCurrent = support?.escalation?.next_after_hours;
+    const [next, setNext] = useState<string | null>(null);
+    const nextText = next ?? (nextCurrent === undefined ? "" : String(nextCurrent));
+    const nextDirty = next !== null && next !== String(nextCurrent ?? "");
+    const nextValue = Number(nextText);
+    const nextBad = nextDirty && (!nextText || !Number.isInteger(nextValue) || nextValue < 1 || nextValue > 720);
+    const overdueCurrent = support?.escalation_overdue_secs === undefined ? undefined : Math.round(support.escalation_overdue_secs / 3600);
+    const [overdue, setOverdue] = useState<string | null>(null);
+    const overdueText = overdue ?? (overdueCurrent === undefined ? "" : String(overdueCurrent));
+    const overdueDirty = overdue !== null && overdue !== String(overdueCurrent ?? "");
+    const overdueValue = Number(overdueText);
+    const overdueBad = overdueDirty && (!overdueText || !Number.isInteger(overdueValue) || overdueValue < 1 || overdueValue > 720);
+    const coverCurrent = support?.cover_hours_utc;
+    const [cover, setCover] = useState<[number, number] | null>(null);
+    const coverValue = cover ?? coverCurrent ?? null;
+    const coverDirty = !!cover && !!coverCurrent && (cover[0] !== coverCurrent[0] || cover[1] !== coverCurrent[1]);
+    const serverDirty = queueDirty || nextDirty || overdueDirty || coverDirty;
+    const dirty = form.changed.length > 0 || serverDirty;
+    const invalid = form.invalid || queueBad || nextBad || overdueBad;
     const busy = saveServer.isPending || saveAgent.isPending;
+    const loadError = server.error ? "Couldn't load this setting." : undefined;
 
     const confirm = async (reason: string) => {
         try {
             if (form.changed.length) await saveAgent.mutateAsync({ patch: form.patch(), reason });
-            if (queueDirty) await saveServer.mutateAsync({ patch: { support: { queue: { max_per_contact: queueValue } } }, reason });
+            if (serverDirty) {
+                await saveServer.mutateAsync({
+                    patch: {
+                        ...(queueDirty && { queue: { max_per_contact: queueValue } }),
+                        ...(nextDirty && { escalation: { next_after_hours: nextValue } }),
+                        ...(overdueDirty && { escalation_overdue_secs: overdueValue * 3600 }),
+                        ...(coverDirty && cover && { cover_hours_utc: cover }),
+                    },
+                    reason,
+                });
+            }
             setOpen(false);
             form.reset();
             setQueue(null);
+            setNext(null);
+            setOverdue(null);
+            setCover(null);
             toast.success("Saved. The change is in History.");
         } catch {
             return;
         }
     };
+
+    const coverText = (value: readonly [number, number] | null | undefined) => (value ? `${hourLabel(value[0])} to ${hourLabel(value[1])} UTC` : "");
 
     return (
         <Card>
@@ -660,23 +702,88 @@ function Waits({ config, canEdit, focused }: { config: AgentConfig; canEdit: boo
                     invalid={queueBad}
                     setting="support.queue"
                     highlight={focused === "support.queue"}
-                    help={current === undefined ? (server.error ? "Couldn't load the queue size." : undefined) : `Past ${queueText || current}, extras are dropped.`}
+                    help={current === undefined ? loadError : `Past ${queueText || current}, extras are dropped.`}
                 />
+                <NumField
+                    id="waits-next-maintainer"
+                    label="Next maintainer after"
+                    suffix="hours"
+                    value={nextText}
+                    onChange={setNext}
+                    disabled={!canEdit || nextCurrent === undefined}
+                    invalid={nextBad}
+                    setting="support.escalation"
+                    highlight={focused === "support.escalation"}
+                    help={
+                        nextCurrent === undefined
+                            ? loadError
+                            : "No maintainer note or reply by then: the next maintainer who isn't away is asked too."
+                    }
+                />
+                <NumField
+                    id="waits-escalation-overdue"
+                    label="Escalation overdue after"
+                    suffix="hours"
+                    value={overdueText}
+                    onChange={setOverdue}
+                    disabled={!canEdit || overdueCurrent === undefined}
+                    invalid={overdueBad}
+                    setting="support.escalation_overdue_secs"
+                    highlight={focused === "support.escalation_overdue_secs"}
+                    help={overdueCurrent === undefined ? loadError : "Then it goes to the panel feed as overdue."}
+                />
+                <div
+                    data-setting="support.cover_hours_utc"
+                    className={cn(
+                        "flex min-w-0 flex-col gap-1.5 rounded-md sm:col-span-2",
+                        focused === "support.cover_hours_utc" && "ring-2 ring-primary ring-offset-4 ring-offset-card",
+                    )}
+                >
+                    <span id="waits-cover-label" className="text-sm font-medium">
+                        Cover hours
+                    </span>
+                    <div className="flex items-center gap-2" role="group" aria-labelledby="waits-cover-label">
+                        {([0, 1] as const).map((index) => (
+                            <span key={index} className="contents">
+                                {index === 1 && <span className="text-sm text-muted-foreground">to</span>}
+                                <Select
+                                    value={coverValue ? String(coverValue[index]) : ""}
+                                    onValueChange={(value) => {
+                                        if (!coverValue) return;
+                                        const nextCover: [number, number] = [coverValue[0], coverValue[1]];
+                                        nextCover[index] = Number(value);
+                                        setCover(nextCover);
+                                    }}
+                                    disabled={!canEdit || !coverCurrent}
+                                >
+                                    <SelectTrigger size="sm" className="w-[92px]" aria-label={index === 0 ? "Cover starts" : "Cover ends"}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {HOURS.map((hour) => (
+                                            <SelectItem key={hour} value={String(hour)}>
+                                                {hourLabel(hour)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </span>
+                        ))}
+                        <span className="text-sm text-muted-foreground">UTC</span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                        {coverCurrent ? "Outside these hours, the expected wait adds that fewer people are on." : loadError}
+                    </span>
+                </div>
             </div>
-            {canEdit && dirty && (
+            {canEdit && (
                 <div className="mt-3 flex items-center justify-end gap-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                            form.reset();
-                            setQueue(null);
-                        }}
-                    >
-                        Reset
-                    </Button>
-                    <Button size="sm" disabled={form.invalid || queueBad} onClick={() => setOpen(true)}>
-                        Save waits
+                    <span className="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <History className="size-3" />
+                        Changes go to History
+                    </span>
+                    <Button size="sm" disabled={!dirty || invalid} onClick={() => setOpen(true)}>
+                        Save
                     </Button>
                 </div>
             )}
@@ -692,6 +799,11 @@ function Waits({ config, canEdit, focused }: { config: AgentConfig; canEdit: boo
                     rows={[
                         ...form.rows(),
                         ...(queueDirty ? [{ label: "Message queue", before: `${current ?? ""} per player`, after: `${queueText} per player` }] : []),
+                        ...(nextDirty ? [{ label: "Next maintainer after", before: `${nextCurrent ?? ""} hours`, after: `${nextText} hours` }] : []),
+                        ...(overdueDirty
+                            ? [{ label: "Escalation overdue after", before: `${overdueCurrent ?? ""} hours`, after: `${overdueText} hours` }]
+                            : []),
+                        ...(coverDirty ? [{ label: "Cover hours", before: coverText(coverCurrent), after: coverText(cover) }] : []),
                     ]}
                 />
             </SaveDialog>

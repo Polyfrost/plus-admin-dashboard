@@ -12,14 +12,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { ErrorNote, InsetDialog, Spinner } from "@/components/support/shared";
 import { StaffAvatar } from "@/components/support/queue/TicketRows";
 import { useStaff } from "@/components/support/queue/data";
+import { useWaitSettings } from "@/components/support/settings/agent/data";
 import { useTicket } from "@/components/support/ticket/context";
 import { TkBadge } from "@/components/support/ticket/ui";
 import { useAction, useNow, useProjects } from "@/components/support/ticket/sidebar/common";
 import { escalationSteps, nameOf, useStaffNames } from "@/components/support/ticket/sidebar/escalation";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
 import { shortDay } from "@/components/support/ticket/sidebar/ui";
-
-const CLOCK_HOURS = 24;
 
 type Target = { kind: "user"; id: number } | { kind: "project"; id: string };
 
@@ -72,6 +71,7 @@ export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     const action = useAction();
     const projects = useProjects();
     const staff = useStaff(open && access.view);
+    const waits = useWaitSettings(open && access.view);
     const names = useStaffNames(ticket, open && access.view);
     const now = useNow();
     const [target, setTarget] = useState<Target | null>(null);
@@ -93,6 +93,7 @@ export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         return map;
     }, [projects.data]);
     const awayOf = (id: number) => awayText(members, awayUntil, id, now);
+    const clockHours = waits.data?.escalation.next_after_hours;
 
     const asked = useMemo(() => askedTimes(ticket), [ticket]);
 
@@ -326,7 +327,7 @@ export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             {clockFor && (
                 <span className="-mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Clock className="size-3.5" />
-                    The {CLOCK_HOURS} h clock starts again for {clockFor}.
+                    {clockHours ? `The ${clockHours} h clock starts again for ${clockFor}.` : `The clock starts again for ${clockFor}.`}
                 </span>
             )}
             {failed && (

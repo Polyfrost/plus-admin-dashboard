@@ -108,7 +108,13 @@ export interface HistoryPage {
 }
 
 export interface ServerSettings {
-    support?: { queue?: { max_per_contact?: number }; feed_all_tickets?: boolean };
+    support?: {
+        queue?: { max_per_contact?: number };
+        feed_all_tickets?: boolean;
+        escalation?: { next_after_hours?: number };
+        escalation_overdue_secs?: number;
+        cover_hours_utc?: [number, number];
+    };
     support_kb?: { fresh_since?: string | null };
     [section: string]: unknown;
 }
@@ -214,6 +220,29 @@ export function useSaveServerSettings() {
     return useSupportMutation<{ patch: Patch; reason?: string }, ServerSettings>(
         (session, { patch, reason }) => patchServerSettings(session, patch, reason),
         [["server-settings"], ["history"], ["kb"]],
+    );
+}
+
+export interface WaitSettings {
+    queue: { max_per_contact: number };
+    escalation: { next_after_hours: number };
+    escalation_overdue_secs: number;
+    cover_hours_utc: [number, number];
+}
+
+export type WaitSettingsPatch = Partial<WaitSettings>;
+
+export const WAITS_PATH = "/admin/support/settings/waits";
+
+export function useWaitSettings(enabled = true) {
+    return useSupportQuery<WaitSettings>(["wait-settings"], enabled ? WAITS_PATH : null, { staleTime: 30_000 });
+}
+
+export function useSaveWaitSettings() {
+    return useSupportMutation<{ patch: WaitSettingsPatch; reason?: string }, WaitSettings>(
+        (session, { patch, reason }) =>
+            supportRequest<WaitSettings>(session, "PATCH", `${WAITS_PATH}${query({ reason: reason?.trim() })}`, patch),
+        [["wait-settings"], ["server-settings"], ["history"]],
     );
 }
 

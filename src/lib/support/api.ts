@@ -41,7 +41,7 @@ export function errorText(error: unknown): string {
     return "Something went wrong. Try again.";
 }
 
-export type Method = "GET" | "POST" | "PUT" | "DELETE";
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function supportRequest<T>(
     session: Session,
