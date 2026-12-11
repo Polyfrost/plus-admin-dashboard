@@ -154,9 +154,18 @@ export interface IssueEnvironments {
 
 export type FingerprintSource = "tickets" | "github_body" | "maintainer";
 
+export interface FingerprintUser {
+    id: number;
+    username: string | null;
+}
+
 export interface IssueFingerprint {
     fingerprint: string;
     source: FingerprintSource | string;
+    added_by?: FingerprintUser | null;
+    removed?: boolean;
+    removed_at?: string | null;
+    removed_by?: FingerprintUser | null;
     exception: string | null;
     frames: string[];
     tickets: number;

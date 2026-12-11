@@ -31,6 +31,35 @@ function sourceOf(source: string) {
     return SOURCES[source] ?? SOURCES.maintainer;
 }
 
+function sourceLabel(print: IssueFingerprint): string {
+    const source = sourceOf(print.source);
+    if (source === SOURCES.maintainer && print.added_by?.username) return `Added by ${print.added_by.username}`;
+    return source.label;
+}
+
+function shortDay(iso: string | null | undefined): string {
+    if (!iso) return "";
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function RemovedRow({ print }: { print: IssueFingerprint }) {
+    const who = print.removed_by?.username;
+    const when = shortDay(print.removed_at);
+    const by = [who ? `removed by ${who}` : "removed", when].filter(Boolean).join(", ");
+    return (
+        <div className="flex min-w-0 flex-col gap-1 border-b px-3 py-2.5 text-muted-foreground last:border-b-0">
+            <div className="flex min-w-0 items-center gap-2">
+                <Hash value={print.fingerprint} className="line-through" />
+                <span className="min-w-0 truncate text-[13px] font-medium">{print.exception ?? "Unknown exception"}</span>
+                <Tag square tone="gray">
+                    Removed
+                </Tag>
+            </div>
+            <span className="text-xs leading-4">Not this bug · {by}. New tickets and edits to the issue won't add it back.</span>
+        </div>
+    );
+}
+
 function Hash({ value, className }: { value: string; className?: string }) {
     return (
         <span title={value} className={cn("shrink-0 rounded-[5px] bg-muted px-1.5 py-px font-mono text-xs leading-4", className)}>
@@ -116,7 +145,7 @@ function FullRow({
             </div>
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <Tag square tone={source.tone}>
-                    {source.label}
+                    {sourceLabel(print)}
                 </Tag>
                 <span className="tabular-nums">{print.tickets === 1 ? "1 ticket has it" : `${print.tickets.toLocaleString()} tickets have it`}</span>
             </div>
@@ -143,7 +172,7 @@ function ShortRow({ print }: { print: IssueFingerprint }) {
                 <span className="min-w-0 truncate text-[13px] font-medium">{print.exception ?? "Unknown exception"}</span>
                 <span className="ml-auto flex shrink-0 items-center gap-2">
                     <Tag square tone={source.tone}>
-                        {source.label}
+                        {sourceLabel(print)}
                     </Tag>
                     <span className="text-xs text-muted-foreground tabular-nums">{plural(print.tickets, "ticket")}</span>
                     {details && <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-180")} />}
@@ -172,7 +201,7 @@ function AddDialog({ issue, open, onOpenChange }: { issue: IssueDetail; open: bo
     const [pasted, setPasted] = useState("");
     const crashes = useCrashPicks(issue.id, open);
     const add = useIssueMutation((session, fingerprint: string) => addFingerprint(session, issue.id, fingerprint));
-    const have = new Set((issue.fingerprints ?? []).map((print) => print.fingerprint));
+    const have = new Set((issue.fingerprints ?? []).filter((print) => !print.removed).map((print) => print.fingerprint));
     const picks = (crashes.data?.pages ?? []).flatMap((page) => page.items).filter((crash) => !have.has(crash.fingerprint.toLowerCase()));
     const typed = pasted.trim().toLowerCase();
     const badPaste = typed.length > 0 && !HASH.test(typed);
@@ -299,7 +328,7 @@ export function FingerprintsBlock({ issue, canManage }: { issue: IssueDetail; ca
     const [adding, setAdding] = useState(false);
     const remove = useIssueMutation((session, fingerprint: string) => removeFingerprint(session, issue.id, fingerprint));
     if (issue.fingerprints === undefined) return null;
-    const prints = issue.fingerprints;
+    const prints = canManage ? issue.fingerprints : issue.fingerprints.filter((print) => !print.removed);
     const title = (
         <span className="flex items-center gap-1.5">
             <Fingerprint className="size-3.5" />
@@ -333,7 +362,9 @@ export function FingerprintsBlock({ issue, canManage }: { issue: IssueDetail; ca
             ) : (
                 <div className="flex min-w-0 flex-col rounded-[10px] border">
                     {prints.map((print) =>
-                        canManage ? (
+                        print.removed ? (
+                            <RemovedRow key={print.fingerprint} print={print} />
+                        ) : canManage ? (
                             <FullRow
                                 key={print.fingerprint}
                                 print={print}
