@@ -177,6 +177,7 @@ function PhoneStatusBody({ status, form }: { status: StaffStatus | undefined; fo
             {warn && <p className="text-xs text-muted-foreground">{claimedGoBack(claimed)}.</p>}
             <ErrorNote error={form.error} />
             <PhonePush status={status} />
+            <ConnectClientCard collapsible />
             <MyActivity />
         </>
     );

@@ -28,6 +28,7 @@ import {
     LoaderCircle,
     LogOut,
     MessagesSquare,
+    Plug,
     ScrollText,
     Shield,
     Shirt,
@@ -49,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
 import { MyImpersonationBanner } from "@/components/moderation/impersonations";
 import { MyActivityDialog } from "@/components/audit/History";
+import { ConnectClientDialog } from "@/components/support/me/ConnectClientCard";
 import {
     Sidebar,
     SidebarContent,
@@ -191,6 +193,7 @@ function AppSidebar() {
     const badges = useSupportNavBadges(me.permissions);
     const away = useAwayDot(me.permissions);
     const [activity, setActivity] = useState(false);
+    const [clients, setClients] = useState(false);
     const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
         .map((page) => page.to)
         .filter((to) => pathname.startsWith(to))
@@ -299,6 +302,10 @@ function AppSidebar() {
                                     <History />
                                     My activity
                                 </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setClients(true)}>
+                                    <Plug />
+                                    Connect a client
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onSelect={async () => {
                                         await signOut(session).catch(() => {});
@@ -311,6 +318,7 @@ function AppSidebar() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                         <MyActivityDialog open={activity} onOpenChange={setActivity} />
+                        <ConnectClientDialog open={clients} onOpenChange={setClients} />
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>
