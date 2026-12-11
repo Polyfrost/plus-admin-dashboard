@@ -1,13 +1,16 @@
+import { useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Flag, Lock, MessageSquareX, MessagesSquare, Trash2, Users } from "lucide-react";
 import { adminRequest } from "@/lib/store-api";
 import { useSession } from "@/lib/session";
-import { Page, PageHeader } from "@/components/page";
-import { Badge, Block, ErrorBanner, Fact, Muted, Table } from "@/components/store/shared";
-import { EmptyList, FilterSelect, ListSkeleton, Toolbar, formatDate, friendlyError } from "@/components/store/kit";
-import { MoreButton, useCursorList, useNames } from "@/components/chat/shared";
-import { NamedPlayer, PlayerFilter, useResolvedPlayer } from "@/components/moderation/shared";
+import { usePageCrumb } from "@/lib/support/crumbs";
+import { cn } from "@/lib/utils";
+import { ErrorBanner, Muted } from "@/components/store/shared";
+import { EmptyList, FilterSelect, ListSkeleton, friendlyError } from "@/components/store/kit";
+import { MoreButton, formatTime, useCursorList, useNames } from "@/components/chat/shared";
+import { PlayerFilter, useResolvedPlayer } from "@/components/moderation/shared";
+import { PlayerAvatar, Tag } from "@/components/support/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const REASONS = [
@@ -27,6 +30,8 @@ const GROUP_KINDS: Record<string, string> = {
     party: "Party chat",
     support: "Support chat",
 };
+
+const SHOWN_AROUND_PICKED = 3;
 
 interface DiscordUser {
     id: string;
@@ -60,6 +65,7 @@ interface ReportedMessage {
     deleted_at: string | null;
     content: string;
     edits: EditVersion[];
+    is_context?: boolean;
 }
 
 interface ReportDetail extends ReportSummary {
@@ -85,9 +91,43 @@ export const Route = createFileRoute("/reports")({
     },
 });
 
+function whenText(iso: string) {
+    const date = new Date(iso);
+    const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (date.toDateString() === new Date().toDateString()) return `Today ${time}`;
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return `${date.toLocaleDateString([], { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} ${time}`;
+}
+
+const shortWhen = (iso: string) =>
+    new Date(iso).toDateString() === new Date().toDateString()
+        ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : whenText(iso);
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+function whereText(report: ReportSummary) {
+    if (report.lfg_card_id) return "LFG card";
+    if (report.group_id != null) return `Chat #${report.group_id}`;
+    return "Profile";
+}
+
 function Reports() {
     const { id } = Route.useSearch();
-    return <Page>{id ? <ReportView id={id} /> : <ReportList />}</Page>;
+    return (
+        <div className="grid min-h-[calc(100svh-3rem)] md:grid-cols-[310px_minmax(0,1fr)]">
+            <div className={cn("flex min-h-0 flex-col md:border-r", id && "hidden md:flex")}>
+                <ReportList />
+            </div>
+            <div className={cn("min-w-0", !id && "hidden md:block")}>
+                {id ? (
+                    <ReportView key={id} id={id} />
+                ) : (
+                    <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">Pick a report to read it.</div>
+                )}
+            </div>
+        </div>
+    );
 }
 
 function ReportList() {
@@ -104,24 +144,26 @@ function ReportList() {
 
     return (
         <>
-            <PageHeader title="Reports" description="Reports players sent from the game, newest first. Each one keeps a copy of the reported messages." />
-            <Toolbar>
-                <FilterSelect
-                    label="Reason"
-                    value={search.reason}
-                    onChange={(reason) => navigate({ search: (prev) => ({ ...prev, reason }), replace: true, resetScroll: false })}
-                    options={REASONS}
-                    all="All reasons"
-                />
-                <PlayerFilter
-                    label="Reported player"
-                    value={search.target}
-                    onChange={(next) => navigate({ search: (prev) => ({ ...prev, target: next }), replace: true, resetScroll: false })}
-                />
-            </Toolbar>
-            <ErrorBanner error={target.error} />
+            <div className="flex flex-col gap-2.5 border-b p-4">
+                <h1 className="text-lg font-semibold">Reports</h1>
+                <div className="flex flex-wrap gap-1.5">
+                    <FilterSelect
+                        label="Reason"
+                        value={search.reason}
+                        onChange={(reason) => navigate({ search: (prev) => ({ ...prev, reason }), replace: true, resetScroll: false })}
+                        options={REASONS}
+                        all="All reasons"
+                    />
+                    <PlayerFilter
+                        label="Reported player"
+                        value={search.target}
+                        onChange={(next) => navigate({ search: (prev) => ({ ...prev, target: next }), replace: true, resetScroll: false })}
+                    />
+                </div>
+                <ErrorBanner error={target.error} />
+            </div>
             {target.ready && (
-                <ReportTable
+                <ReportRows
                     key={query}
                     path={`/v1/admin/reports${query && `?${query}`}`}
                     filtered={filtered}
@@ -132,74 +174,140 @@ function ReportList() {
     );
 }
 
-function ReportTable({ path, filtered, onReset }: { path: string; filtered: boolean; onReset: () => void }) {
+function ReportRows({ path, filtered, onReset }: { path: string; filtered: boolean; onReset: () => void }) {
     const session = useSession();
+    const { id } = Route.useSearch();
     const list = useCursorList<ReportSummary>(session, ["reports", session.env], path);
-
-    if (list.isPending) return <ListSkeleton />;
-    if (!list.data) return <ErrorBanner error={friendlyError(list.error, "reports")} />;
-    const pages = list.data.pages;
-    if (!pages.some((page) => page.items.length)) return <EmptyList filtered={filtered} noun="reports" onReset={onReset} />;
-
-    return (
-        <>
-            <Table headers={["Report", "Reason", "Reported", "Sent by", "Messages", "Sent"]} empty={false}>
-                {pages.map((page, index) => (
-                    <ReportRows key={index} items={page.items} />
-                ))}
-            </Table>
-            <ErrorBanner error={list.error} />
-            <MoreButton list={list} />
-        </>
-    );
-}
-
-function ReportRows({ items }: { items: ReportSummary[] }) {
-    const session = useSession();
+    const items = list.data?.pages.flatMap((page) => page.items) ?? [];
     const name = useNames(
         session,
         ["reports", session.env],
         items.flatMap((report) => [report.reporter, report.target].filter((uuid): uuid is string => !!uuid)),
     );
 
+    if (list.isPending) {
+        return (
+            <div className="p-4">
+                <ListSkeleton />
+            </div>
+        );
+    }
+    if (!list.data) {
+        return (
+            <div className="p-4">
+                <ErrorBanner error={friendlyError(list.error, "reports")} />
+            </div>
+        );
+    }
+    if (!items.length) {
+        return (
+            <div className="p-4">
+                <EmptyList filtered={filtered} noun="reports" onReset={onReset} />
+            </div>
+        );
+    }
+
     return (
-        <>
+        <div className="flex flex-col">
             {items.map((report) => (
-                <tr key={report.id}>
-                    <td>
-                        <Link
-                            to="/reports"
-                            search={(prev) => ({ ...prev, id: report.id })}
-                            className="font-medium text-primary hover:underline"
-                        >
-                            #{report.id}
-                        </Link>
-                        {report.note && (
-                            <div className="max-w-xs truncate text-xs text-muted-foreground" title={report.note}>
-                                {report.note}
-                            </div>
-                        )}
-                    </td>
-                    <td>{reasonLabel(report.reason)}</td>
-                    <td>
-                        <Target report={report} name={name} />
-                    </td>
-                    <td>
-                        <NamedPlayer uuid={report.reporter} name={name} />
-                    </td>
-                    <td className="tabular-nums">{report.message_count || <Muted>None</Muted>}</td>
-                    <td className="whitespace-nowrap">{formatDate(report.created_at)}</td>
-                </tr>
+                <Link
+                    key={report.id}
+                    to="/reports"
+                    search={(prev) => ({ ...prev, id: report.id })}
+                    className={cn("flex flex-col gap-1 border-b px-4 py-2.5 hover:bg-muted/50", report.id === id && "bg-muted")}
+                >
+                    <span className="flex items-baseline gap-2">
+                        <span className="grow truncate text-sm font-medium">{reasonLabel(report.reason)}</span>
+                        <span className="text-xs text-muted-foreground">{formatTime(report.created_at)}</span>
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <Who uuid={report.reporter} name={name} />
+                        <ChevronRight className="size-3 shrink-0" />
+                        <TargetWho report={report} name={name} />
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">{whereText(report)}</span>
+                </Link>
             ))}
-        </>
+            <div className="p-3">
+                <ErrorBanner error={list.error} />
+            </div>
+            <MoreButton list={list} />
+        </div>
     );
 }
 
-function Target({ report, name }: { report: ReportSummary; name: (uuid: string) => string }) {
-    if (report.target) return <NamedPlayer uuid={report.target} name={name} />;
-    if (report.target_discord_user) return <>Discord user {report.target_discord_user.name}</>;
-    if (report.lfg_card_id) return <Muted>A Looking for group card</Muted>;
-    return <Muted>No single player</Muted>;
+function ProfileLink({ uuid, className, children }: { uuid: string; className?: string; children: ReactNode }) {
+    return (
+        <Link to="/players" search={{ tab: "lookup", uuid }} className={cn("hover:text-foreground hover:underline", className)}>
+            {children}
+        </Link>
+    );
+}
+
+function Who({
+    uuid,
+    name,
+    size = "sm",
+    link = false,
+}: {
+    uuid: string | null;
+    name: (uuid: string) => string;
+    size?: "sm" | "md";
+    link?: boolean;
+}) {
+    const label = uuid ? name(uuid) : "Unknown player";
+    return (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+            <PlayerAvatar name={label} uuid={uuid} size={size} className={size === "sm" ? "size-4" : "size-5"} />
+            {link && uuid ? (
+                <ProfileLink uuid={uuid} className="truncate">
+                    {label}
+                </ProfileLink>
+            ) : (
+                <span className="truncate">{label}</span>
+            )}
+        </span>
+    );
+}
+
+function TargetWho({
+    report,
+    name,
+    size = "sm",
+    link = false,
+}: {
+    report: ReportSummary;
+    name: (uuid: string) => string;
+    size?: "sm" | "md";
+    link?: boolean;
+}) {
+    if (!report.target && report.target_discord_user) {
+        return (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+                <PlayerAvatar name={report.target_discord_user.name} discordOnly size={size} className={size === "sm" ? "size-4" : "size-5"} />
+                <span className="truncate">Discord user {report.target_discord_user.name}</span>
+            </span>
+        );
+    }
+    if (!report.target && hasSeveralAuthors(report)) {
+        return (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Users className={cn("shrink-0", size === "sm" ? "size-4" : "size-5")} />
+                <span className="truncate">{"messages" in report ? "several players" : "Several players"}</span>
+            </span>
+        );
+    }
+    return <Who uuid={report.target} name={name} size={size} link={link} />;
+}
+
+function hasSeveralAuthors(report: ReportSummary | ReportDetail) {
+    if (!("messages" in report)) return report.message_count > 1;
+    const authors = new Set(
+        report.messages
+            .filter((message) => !message.is_context)
+            .map((message) => message.sender ?? (message.external_author ? `discord:${message.external_author.id}` : null)),
+    );
+    return authors.size > 1;
 }
 
 function ReportView({ id }: { id: number }) {
@@ -212,6 +320,7 @@ function ReportView({ id }: { id: number }) {
         retry: false,
     });
     const data = report.data;
+    usePageCrumb(data ? reasonLabel(data.reason) : null);
     const name = useNames(
         session,
         ["reports", session.env],
@@ -223,108 +332,202 @@ function ReportView({ id }: { id: number }) {
     );
 
     return (
-        <>
+        <div className="flex flex-col gap-3 px-5 py-4">
             <Link
                 to="/reports"
                 search={(prev) => ({ ...prev, id: undefined })}
-                className="-mb-2 flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground md:hidden"
             >
                 <ArrowLeft className="size-4" />
                 All reports
             </Link>
-            <PageHeader title={`Report #${id}`} description="Opening a report adds an entry to the staff access log." />
             {report.isPending ? (
                 <div className="flex flex-col gap-4" role="status" aria-label="Loading the report">
-                    <Skeleton className="h-24" />
+                    <Skeleton className="h-14" />
                     <Skeleton className="h-64" />
                 </div>
             ) : !data ? (
                 <ErrorBanner error={friendlyError(report.error, "this report")} />
             ) : (
-                <>
-                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <Fact label="Reason">{reasonLabel(data.reason)}</Fact>
-                        <Fact label="Reported">
-                            <Target report={data} name={name} />
-                        </Fact>
-                        <Fact label="Sent by">
-                            <NamedPlayer uuid={data.reporter} name={name} />
-                        </Fact>
-                        <Fact label="Sent">{formatDate(data.created_at)}</Fact>
-                        {data.group && (
-                            <Fact label="Chat">
-                                {data.group.name ?? GROUP_KINDS[data.group.kind] ?? data.group.kind}
-                                <span className="block text-xs text-muted-foreground">
-                                    {data.group.name && `${GROUP_KINDS[data.group.kind] ?? data.group.kind} · `}#{data.group.id}
-                                </span>
-                            </Fact>
-                        )}
-                        {data.lfg_card_id && (
-                            <Fact label="Looking for group card">
-                                <span className="font-mono text-xs select-all">{data.lfg_card_id}</span>
-                            </Fact>
-                        )}
-                    </dl>
-                    <Block title="Note">
-                        {data.note ? (
-                            <p className="rounded-lg border bg-card px-4 py-3 text-sm whitespace-pre-wrap">{data.note}</p>
-                        ) : (
-                            <p className="text-sm text-muted-foreground">The player didn't add a note.</p>
-                        )}
-                    </Block>
-                    <Block title="Messages" count={data.messages.length} note="Copied when the report was sent, with every earlier version of edited ones.">
-                        {data.messages.length === 0 ? (
-                            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                                This report has no messages.
-                            </p>
-                        ) : (
-                            <ul className="flex flex-col gap-2">
-                                {data.messages.map((message) => (
-                                    <li key={message.message_id}>
-                                        <MessageCard message={message} name={name} />
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </Block>
-                </>
+                <ReportBody report={data} name={name} />
+            )}
+        </div>
+    );
+}
+
+function ReportBody({ report, name }: { report: ReportDetail; name: (uuid: string) => string }) {
+    const picked = report.messages.filter((message) => !message.is_context).length;
+    const context = report.messages.length - picked;
+    const chat = report.group && (report.group.name ?? GROUP_KINDS[report.group.kind] ?? report.group.kind);
+
+    return (
+        <>
+            <div className="flex flex-col gap-1">
+                <h1 className="text-xl font-semibold">{reasonLabel(report.reason)}</h1>
+                <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                    <Who uuid={report.reporter} name={name} size="md" link />
+                    <span>reported</span>
+                    <TargetWho report={report} name={name} size="md" link />
+                    <span>
+                        {report.messages.length
+                            ? `· ${whenText(report.created_at)} · ${plural(picked, "message picked", "messages picked")}`
+                            : `· ${report.lfg_card_id ? "LFG card" : "Profile"} · ${shortWhen(report.created_at)}`}
+                    </span>
+                </div>
+            </div>
+            <dl className="grid grid-cols-[70px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="text-muted-foreground">Note</dt>
+                <dd className="break-words whitespace-pre-wrap">{report.note || <Muted>None</Muted>}</dd>
+                {chat && (
+                    <>
+                        <dt className="text-muted-foreground">Chat</dt>
+                        <dd>{chat}</dd>
+                    </>
+                )}
+                {report.lfg_card_id && (
+                    <>
+                        <dt className="text-muted-foreground">LFG card</dt>
+                        <dd className="font-mono text-xs break-all select-all">{report.lfg_card_id}</dd>
+                    </>
+                )}
+            </dl>
+            {report.messages.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-6 text-center">
+                    <span className="grid size-8 place-items-center rounded-md bg-muted">
+                        <MessagesSquare className="size-4" />
+                    </span>
+                    <div>
+                        <div className="text-sm font-medium">No messages picked</div>
+                        <div className="text-sm text-muted-foreground">
+                            Reports on an LFG card or a profile with no messages picked have no context.
+                        </div>
+                    </div>
+                </div>
+            ) : (
+                <MessageList messages={report.messages} name={name} />
+            )}
+            {context > 0 && (
+                <span className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <Lock className="mt-0.5 size-3 shrink-0" />
+                    {context === 1
+                        ? "1 context row is kept with this report and outlives later deletes."
+                        : `${context} context rows are kept with this report and outlive later deletes.`}{" "}
+                    Reports keep up to 100, nearest to the picked messages first.
+                </span>
             )}
         </>
     );
 }
 
-function MessageCard({ message, name }: { message: ReportedMessage; name: (uuid: string) => string }) {
+function MessageList({ messages, name }: { messages: ReportedMessage[]; name: (uuid: string) => string }) {
+    const [showEarlier, setShowEarlier] = useState(false);
+    const [showLater, setShowLater] = useState(false);
+    const pickedAt = messages.flatMap((message, index) => (message.is_context ? [] : [index]));
+    const first = pickedAt.length ? pickedAt[0] : 0;
+    const last = pickedAt.length ? pickedAt[pickedAt.length - 1] : messages.length - 1;
+    const from = showEarlier ? 0 : Math.max(0, first - SHOWN_AROUND_PICKED);
+    const to = showLater ? messages.length : Math.min(messages.length, last + SHOWN_AROUND_PICKED + 1);
+    const hiddenEarlier = from;
+    const hiddenLater = messages.length - to;
+
     return (
-        <article className="flex flex-col gap-2 rounded-lg border bg-card px-4 py-3 text-sm">
-            <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-medium">
-                    {message.sender ? (
-                        <NamedPlayer uuid={message.sender} name={name} />
-                    ) : message.external_author ? (
-                        `Discord user ${message.external_author.name}`
-                    ) : (
-                        <Muted>Unknown sender</Muted>
-                    )}
-                </span>
-                <span className="text-xs text-muted-foreground">{formatDate(message.sent_at)}</span>
-                {message.edited_at && <Badge tone="blue">Edited {formatDate(message.edited_at)}</Badge>}
-                {message.deleted_at && <Badge tone="red">Deleted {formatDate(message.deleted_at)}</Badge>}
-                <span className="ml-auto font-mono text-xs text-muted-foreground">#{message.message_id}</span>
-            </header>
-            {message.content ? <p className="whitespace-pre-wrap break-words">{message.content}</p> : <Muted>No text</Muted>}
-            {message.edits.length > 0 && (
-                <div className="flex flex-col gap-2 border-t pt-2">
-                    <span className="text-xs font-medium text-muted-foreground">Earlier versions, oldest first</span>
-                    <ol className="flex flex-col gap-2">
-                        {message.edits.map((edit, index) => (
-                            <li key={index} className="rounded-md bg-muted/40 px-3 py-2">
-                                <p className="whitespace-pre-wrap break-words">{edit.content || <Muted>No text</Muted>}</p>
-                                <span className="text-xs text-muted-foreground">Replaced {formatDate(edit.replaced_at)}</span>
-                            </li>
-                        ))}
-                    </ol>
-                </div>
+        <div className="flex flex-col overflow-hidden rounded-lg border">
+            {hiddenEarlier > 0 && (
+                <MoreRow onClick={() => setShowEarlier(true)}>{plural(hiddenEarlier, "earlier context message", "earlier context messages")}</MoreRow>
             )}
-        </article>
+            {messages.slice(from, to).map((message) => (
+                <MessageRow key={message.message_id} message={message} name={name} />
+            ))}
+            {hiddenLater > 0 && (
+                <MoreRow onClick={() => setShowLater(true)}>{plural(hiddenLater, "later context message", "later context messages")}</MoreRow>
+            )}
+        </div>
+    );
+}
+
+function MoreRow({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="flex items-center justify-center gap-1.5 border-t px-3.5 py-[7px] text-xs text-muted-foreground first:border-t-0 hover:bg-muted/50 hover:text-foreground"
+        >
+            <ChevronDown className="size-3" />
+            {children}
+        </button>
+    );
+}
+
+function MessageRow({ message, name }: { message: ReportedMessage; name: (uuid: string) => string }) {
+    const context = !!message.is_context;
+    const tombstone = !!message.deleted_at && !message.content;
+    const author = message.sender
+        ? name(message.sender)
+        : message.external_author
+          ? `Discord user ${message.external_author.name}`
+          : "Unknown player";
+
+    return (
+        <div
+            className={cn(
+                "flex gap-2.5 border-t px-3.5 py-1.5 first:border-t-0",
+                !context && "bg-[color-mix(in_oklab,var(--destructive)_7%,transparent)]",
+            )}
+        >
+            <div className={cn("flex min-w-0 flex-1 items-start gap-2.5", context && "opacity-50")}>
+                {tombstone ? (
+                    <span className="grid size-6 shrink-0 place-items-center rounded-[4px] bg-muted" aria-hidden>
+                        <MessageSquareX className="size-3" />
+                    </span>
+                ) : message.external_author && !message.sender ? (
+                    <PlayerAvatar name={message.external_author.name} discordOnly size="md" />
+                ) : (
+                    <PlayerAvatar name={author} uuid={message.sender} size="md" />
+                )}
+                <div className="flex min-w-0 grow flex-col gap-[3px]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        {message.sender ? (
+                            <ProfileLink uuid={message.sender} className="text-[13px] font-medium">
+                                {author}
+                            </ProfileLink>
+                        ) : (
+                            <b className="text-[13px] font-medium">{author}</b>
+                        )}
+                        <span className="text-muted-foreground">{whenText(message.sent_at)}</span>
+                        {!context && (
+                            <Tag tone="red" square icon={<Flag />}>
+                                Reported
+                            </Tag>
+                        )}
+                        {context && (
+                            <Tag tone="gray" square>
+                                Context
+                            </Tag>
+                        )}
+                        {message.deleted_at && !tombstone && (
+                            <Tag tone="outline" square icon={<Trash2 />}>
+                                Deleted {shortWhen(message.deleted_at)}
+                            </Tag>
+                        )}
+                        {message.edited_at && <span className="text-muted-foreground">(edited)</span>}
+                    </div>
+                    <div className="text-sm break-words whitespace-pre-wrap">
+                        {tombstone ? (
+                            <span className="text-muted-foreground italic">Deleted message. Its text was erased 30 days after it was deleted.</span>
+                        ) : (
+                            message.content
+                        )}
+                    </div>
+                    {message.edits.map((edit, index) => (
+                        <div
+                            key={index}
+                            className="mt-0.5 max-w-full border-l-2 py-0.5 pl-2 text-xs text-muted-foreground break-words whitespace-pre-wrap"
+                        >
+                            Earlier version, {shortWhen(index === 0 ? message.sent_at : message.edits[index - 1].replaced_at)}: {edit.content}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
     );
 }
