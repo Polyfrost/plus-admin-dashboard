@@ -174,6 +174,7 @@ export const NAV = [
             { to: "/access", label: "Access", icon: "shield", perm: Perm.MANAGE_ROLES | Perm.MANAGE_API_TOKENS },
             { to: "/staff-access", label: "Staff access log", icon: "history", perm: Perm.ADMINISTRATOR },
             { to: "/settings", label: "Server settings", icon: "sliders", perm: Perm.ADMINISTRATOR },
+            { to: "/audit", label: "Audit log", icon: "audit", perm: Perm.ADMINISTRATOR },
         ],
     },
 ] as const;
