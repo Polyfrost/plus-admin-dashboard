@@ -75,7 +75,7 @@ export type ExampleSource = "seed" | "not_a_question" | "review";
 
 export type InstallAction = "downloaded" | "installed" | "removed";
 
-export type ReviewSource = "sample" | "flag" | "thumbs_down" | "reopen";
+export type ReviewSource = "sample" | "flag" | "thumbs_down" | "reopen" | "canary";
 
 export type FlagKind = "wrong" | "tone" | "unsafe";
 
@@ -1054,6 +1054,7 @@ export interface Review {
     reviewed_by_name?: string | null;
     created_at: string;
     reviewed_at: string | null;
+    regression_case_id?: string | null;
 }
 
 export interface KbGapRow {

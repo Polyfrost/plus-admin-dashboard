@@ -1,3 +1,4 @@
+import { resolutionLabel } from "@/lib/support/copy";
 import type { FlagKind, Review, ReviewSource, ReviewVerdict } from "@/lib/support/types";
 
 export type ReviewItem = Review & {
@@ -72,6 +73,7 @@ export const SOURCE_LABELS: Record<ReviewSource, string> = {
     flag: "Flagged",
     thumbs_down: "Thumbs down",
     reopen: "Reopened",
+    canary: "Canary",
 };
 
 export const FLAG_LABELS: Record<FlagKind, string> = {
@@ -93,13 +95,15 @@ export function sourceText(item: ReviewItem): string {
     return SOURCE_LABELS[item.source];
 }
 
-export function sourceTone(item: ReviewItem): "red" | "amber" | "gray" {
+export function sourceTone(item: ReviewItem): "red" | "amber" | "gray" | "blue" {
     if (item.source === "flag") return "red";
     if (item.source === "sample") return "gray";
+    if (item.source === "canary") return "blue";
     return "amber";
 }
 
 export function resolvedText(item: ReviewItem): string | null {
     if (!item.resolution) return null;
-    return item.resolution_detail ? `${item.resolution} · ${item.resolution_detail}` : item.resolution;
+    const label = resolutionLabel(item.resolution);
+    return item.resolution_detail ? `${label} · ${item.resolution_detail}` : label;
 }

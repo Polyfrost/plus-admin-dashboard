@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, Bot, CircleCheck, CircleX, ExternalLink, Flag, Lock, ShieldAlert } from "lucide-react";
+import { ArrowDown, Bot, CircleCheck, CircleX, ExternalLink, Flag, FlaskConical, Lock, Plus, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { query, supportRequest, ticketPath, useSupportMutation, useSupportQuery } from "@/lib/support/api";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ErrorNote, PlayerAvatar, Spinner, Tag } from "@/components/support/shared";
 import { FIX_KINDS, VERDICT_LABELS, resolvedText, sourceText, sourceTone, type ReviewItem } from "@/components/support/review/types";
 import { PhoneSheet } from "@/components/support/tools/mobile";
+import { RegressionDialog, canAddCase } from "@/components/support/review/RegressionDialog";
 
 const NONE = "__none";
 
@@ -258,6 +259,8 @@ export function ReviewDetail({
     const [kind, setKind] = useState(initial.kind);
     const [text, setText] = useState(initial.text);
     const [sheet, setSheet] = useState(false);
+    const [caseId, setCaseId] = useState<string | null>(item.regression_case_id ?? null);
+    const [adding, setAdding] = useState(false);
 
     useEffect(() => {
         const note = splitNote(item.fix_note);
@@ -266,15 +269,61 @@ export function ReviewDetail({
         setText(note.text);
     }, [item.id, item.verdict, item.fix_note]);
 
+    useEffect(() => {
+        setCaseId(item.regression_case_id ?? null);
+    }, [item.id, item.regression_case_id]);
+
+    const removeCase = useSupportMutation<string>(
+        (session, id) => supportRequest(session, "DELETE", `/admin/support/regression-cases/${id}`),
+        [["reviews"]],
+    );
+
     const save = useSupportMutation<{ verdict: ReviewVerdict; fix_note?: string }, ReviewItem>(
         (session, body) => supportRequest<ReviewItem>(session, "PUT", `/admin/support/reviews/${item.id}`, body),
         [["reviews"]],
     );
 
+    const fixNote = () => {
+        const parts = [kind === NONE ? "" : kind, text.trim()].filter(Boolean);
+        return parts.length ? parts.join(": ") : undefined;
+    };
+
+    const regression = caseId ? (
+        <span className="flex items-center gap-1.5">
+            <Tag tone="violet" square icon={<FlaskConical />}>
+                In the regression set
+            </Tag>
+            <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={removeCase.isPending}
+                onClick={() =>
+                    removeCase.mutate(caseId, {
+                        onSuccess: () => {
+                            setCaseId(null);
+                            toast.success("Removed from the regression set.");
+                        },
+                        onError: () => toast.error("Couldn't remove it from the regression set."),
+                    })
+                }
+            >
+                {removeCase.isPending && <Spinner />}
+                Remove
+            </Button>
+        </span>
+    ) : (
+        <span title={canAddCase(verdict) ? undefined : "Mark it wrong or harmful first."}>
+            <Button type="button" variant="outline" size="sm" disabled={!canAddCase(verdict)} onClick={() => setAdding(true)}>
+                <Plus />
+                Add to regression set
+            </Button>
+        </span>
+    );
+
     const submit = () => {
         if (!verdict) return;
-        const parts = [kind === NONE ? "" : kind, text.trim()].filter(Boolean);
-        const fix_note = parts.length ? parts.join(": ") : undefined;
+        const fix_note = fixNote();
         save.mutate(
             { verdict, fix_note },
             {
@@ -370,6 +419,7 @@ export function ReviewDetail({
                     }
                 >
                     <VerdictOptions verdict={verdict} onPick={setVerdict} className="flex flex-col gap-1.5" />
+                    <div className="flex">{regression}</div>
                     <div className="flex min-w-0 flex-col gap-1.5">
                         <Label className="leading-5" htmlFor={`phone-fix-note-${item.id}`}>What changed</Label>
                         <Input
@@ -428,6 +478,7 @@ export function ReviewDetail({
                     </div>
                     <ErrorNote error={save.error} className="mt-3" />
                     <div className="mt-3.5 flex flex-wrap justify-end gap-2">
+                        <span className="mr-auto">{regression}</span>
                         <Button type="button" variant="ghost" size="sm" onClick={onNext}>
                             Skip
                         </Button>
@@ -439,6 +490,16 @@ export function ReviewDetail({
                 </form>
             ) : (
                 <p className="text-xs text-muted-foreground max-md:hidden">Marking a verdict needs Manage support.</p>
+            )}
+            {canReview && (
+                <RegressionDialog
+                    item={item}
+                    verdict={verdict}
+                    fixNote={fixNote()}
+                    open={adding}
+                    onOpenChange={setAdding}
+                    onAdded={setCaseId}
+                />
             )}
         </article>
     );
