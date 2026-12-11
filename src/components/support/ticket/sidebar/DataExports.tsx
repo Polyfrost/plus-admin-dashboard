@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 const MAX_REASON = 500;
 
-type Shown = DataExport["status"] | "expired";
+type Shown = DataExport["status"];
 
 function shownStatus(item: DataExport, now: number): Shown {
     if (item.status === "ready" && item.expires_at && new Date(item.expires_at).getTime() <= now) return "expired";
@@ -159,9 +159,11 @@ export function DataExports() {
                     {items.map((item) => {
                         const status = shownStatus(item, now);
                         const size = item.size_bytes !== null ? bytes(item.size_bytes) : null;
-                        const by = nameOf(names, item.requested_by, "an admin");
+                        const by = item.requested_by_name ?? nameOf(names, item.requested_by, "an admin");
                         const title =
-                            (status === "ready" || status === "expired") && size ? `${when(item.created_at)} · ${size}` : `${when(item.created_at)} · by ${by}`;
+                            (status === "ready" || status === "expired") && size
+                                ? `${when(item.created_at)} · ${size} · by ${by}`
+                                : `${when(item.created_at)} · by ${by}`;
                         return (
                             <div key={item.id} className="flex flex-col gap-1 border-t py-2.5">
                                 <div className="flex min-w-0 items-center gap-2">
@@ -169,13 +171,14 @@ export function DataExports() {
                                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
                                     <StatusTag status={status} />
                                 </div>
+                                {status !== "running" && item.reason && <span className="line-clamp-2 text-xs text-muted-foreground">Reason: {item.reason}</span>}
                                 <span className="text-xs text-muted-foreground">
                                     {status === "running"
                                         ? item.reason
                                         : status === "ready"
                                           ? `The download link works for one hour. The file is deleted ${shortDay(item.expires_at)}, 7 days after it was ready.`
                                           : status === "failed"
-                                            ? "The export failed. Nothing was kept."
+                                            ? `${item.failure_reason?.trim() || "The export failed."} Nothing was kept.`
                                             : `The file was deleted ${shortDay(item.expires_at)}, 7 days after it was ready.`}
                                 </span>
                                 {status === "ready" && (
@@ -184,7 +187,11 @@ export function DataExports() {
                                             {fetching === item.id ? <Spinner /> : <Download />}
                                             Download
                                         </Button>
-                                        {item.downloaded_at && <span className="text-xs text-muted-foreground">Downloaded {atClock(item.downloaded_at)}</span>}
+                                        {item.downloaded_at && (
+                                            <span className="text-xs text-muted-foreground">
+                                                Downloaded{item.downloaded_by?.username ? ` by ${item.downloaded_by.username}` : ""} {atClock(item.downloaded_at)}
+                                            </span>
+                                        )}
                                     </div>
                                 )}
                                 {status === "failed" && (

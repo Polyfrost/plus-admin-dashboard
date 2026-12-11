@@ -170,12 +170,13 @@ export interface WaitEstimate {
     computed_at: string | null;
 }
 
-export type DataExportStatus = "running" | "ready" | "failed";
+export type DataExportStatus = "running" | "ready" | "failed" | "expired";
 
 export interface DataExport {
     id: string;
     contact_id: string;
     requested_by: number | null;
+    requested_by_name?: string | null;
     reason: string;
     status: DataExportStatus;
     size_bytes: number | null;
@@ -183,6 +184,8 @@ export interface DataExport {
     ready_at: string | null;
     expires_at: string | null;
     downloaded_at: string | null;
+    downloaded_by?: { id: number; username: string | null } | null;
+    failure_reason?: string | null;
     url: string | null;
     url_expires_at: string | null;
 }
