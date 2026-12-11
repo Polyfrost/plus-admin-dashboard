@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createRootRouteWithContext, Link, Outlet, useLocation, useRouterState } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
@@ -6,10 +6,19 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+    ArrowLeft,
     CalendarDays,
     Gift,
     ChartColumn,
     ChevronsUpDown,
+    CircleDot,
+    FlaskConical,
+    Inbox,
+    LifeBuoy,
+    Settings2,
+    Siren,
+    Workflow,
+    Zap,
     Layers,
     Link2,
     LoaderCircle,
@@ -25,6 +34,11 @@ import {
 import { ENV_OPTIONS, meKey, signOut, useMe, useSession } from "@/lib/session";
 import { finishMicrosoftSignIn, isMicrosoftCallback } from "@/lib/microsoft";
 import { NAV, hasAny, toHex } from "@/lib/permissions";
+import { supportAccess } from "@/lib/support/access";
+import { useSupportQuery, ticketPath } from "@/lib/support/api";
+import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
+import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStatus";
+import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
 import {
     Sidebar,
@@ -35,6 +49,7 @@ import {
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarProvider,
@@ -50,6 +65,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
 interface AppRouterContext {
@@ -72,6 +88,15 @@ const ICONS: Record<string, LucideIcon> = {
     chart: ChartColumn,
     shield: Shield,
     sliders: SlidersHorizontal,
+    lifebuoy: LifeBuoy,
+    inbox: Inbox,
+    siren: Siren,
+    issue: CircleDot,
+    flask: FlaskConical,
+    zap: Zap,
+    workflow: Workflow,
+    bars: ChartColumn,
+    cog: Settings2,
 };
 
 function RootRoute() {
@@ -82,6 +107,7 @@ function RootRoute() {
     const [callback, setCallback] = useState(isMicrosoftCallback);
     const [signInError, setSignInError] = useState<string | null>(null);
     const signedIn = !!me.data;
+    const bare = useRouterState({ select: (state) => state.location.pathname === "/connect" });
 
     useEffect(() => {
         if (signedIn) return;
@@ -115,11 +141,20 @@ function RootRoute() {
         );
     }
 
+    if (bare) {
+        return (
+            <>
+                <Outlet />
+                <DevTools />
+            </>
+        );
+    }
+
     return (
         <>
             <SidebarProvider>
                 <AppSidebar />
-                <SidebarInset>
+                <SidebarInset className="min-w-0">
                     <TopBar />
                     <main className="flex-1">
                         <Outlet />
@@ -138,6 +173,8 @@ function AppSidebar() {
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const envLabel = ENV_OPTIONS.find((option) => option.value === session.env)?.label ?? session.env;
     const topRole = me.roles.find((role) => role.color !== null) ?? me.roles[0];
+    const badges = useSupportNavBadges(me.permissions);
+    const away = useAwayDot(me.permissions);
 
     return (
         <Sidebar collapsible="icon">
@@ -168,6 +205,7 @@ function AppSidebar() {
                             <SidebarMenu>
                                 {pages.map((page) => {
                                     const Icon = ICONS[page.icon];
+                                    const badge = badges[page.to];
                                     return (
                                         <SidebarMenuItem key={page.to}>
                                             <SidebarMenuButton
@@ -180,6 +218,17 @@ function AppSidebar() {
                                                     <span>{page.label}</span>
                                                 </Link>
                                             </SidebarMenuButton>
+                                            {badge && (
+                                                <SidebarMenuBadge
+                                                    className={
+                                                        badge.hot
+                                                            ? "right-2 rounded-[6px] bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"
+                                                            : "right-2 rounded-[6px] text-sidebar-foreground"
+                                                    }
+                                                >
+                                                    {badge.text}
+                                                </SidebarMenuBadge>
+                                            )}
                                         </SidebarMenuItem>
                                     );
                                 })}
@@ -196,9 +245,12 @@ function AppSidebar() {
                                 <SidebarMenuButton size="lg">
                                     <div
                                         aria-hidden
-                                        className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent text-sm font-semibold uppercase"
+                                        className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sm font-semibold uppercase"
                                     >
                                         {(me.username ?? me.id).slice(0, 2)}
+                                        {away && (
+                                            <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar bg-amber-400" />
+                                        )}
                                     </div>
                                     <div className="grid flex-1 text-left leading-tight">
                                         <span className="truncate font-medium">{me.username ?? me.id.slice(0, 8)}</span>
@@ -242,28 +294,110 @@ function AppSidebar() {
     );
 }
 
+const SETTINGS_TABS: Record<string, string> = {
+    agent: "Agent",
+    limits: "Limits and safety",
+    rollout: "Rollout",
+    projects: "Projects",
+    knowledge: "Knowledge",
+    "release-notes": "Release notes",
+    discord: "Discord",
+    history: "History",
+};
+
+function useExtraCrumbs(pathname: string, permissions: bigint): string[] {
+    const tab = useLocation({
+        select: (location) => {
+            const value = (location.search as Record<string, unknown>).tab;
+            return typeof value === "string" ? value : null;
+        },
+    });
+    const ticketId = pathname.match(/^\/support\/tickets\/([^/]+)\/?$/)?.[1] ?? null;
+    const incidentId = pathname.match(/^\/support\/incidents\/([^/]+)\/?$/)?.[1] ?? null;
+    const ticket = useSupportQuery<{ number?: number }>(["ticket", ticketId], ticketId ? ticketPath(ticketId) : null, {
+        enabled: false,
+    });
+    const incident = useSupportQuery<{ title?: string }>(
+        ["incident", incidentId],
+        incidentId ? `/admin/support/incidents/${incidentId}` : null,
+        { enabled: false },
+    );
+    if (ticketId) return ticket.data?.number !== undefined ? [`#${ticket.data.number}`] : [];
+    if (incidentId) return incident.data?.title ? [incident.data.title] : [];
+    if (pathname.startsWith("/support/settings")) return [SETTINGS_TABS[tab ?? "agent"] ?? "Agent"];
+    if (pathname.startsWith("/support/issues") && tab === "needs-you") return ["Needs you"];
+    if (/^\/support\/tickets\/?$/.test(pathname) && tab === "review" && supportAccess(permissions).view) return ["Review"];
+    return [];
+}
+
+function phoneTitle(pathname: string, crumbs: string[]): string | undefined {
+    if (/^\/support\/incidents\/[^/]+\/?$/.test(pathname)) return "Incident";
+    if (pathname.startsWith("/support/settings")) return "Support settings";
+    return crumbs[crumbs.length - 1];
+}
+
 function TopBar() {
+    const me = useMe().data!;
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const section = NAV.find((s) => s.pages.some((page) => pathname.startsWith(page.to)));
     const page = section?.pages.find((p) => pathname.startsWith(p.to));
+    const allowed = !!page && hasAny(me.permissions, page.perm);
+    const devOnly = supportAccess(me.permissions).devOnly;
+    const extra = useExtraCrumbs(pathname, me.permissions);
+    const pageCrumb = useCurrentPageCrumb();
+    const pageBack = useCurrentPageBack();
+    const isMyStatus = /^\/support\/me\/?$/.test(pathname);
+    const back =
+        page && allowed && pathname.replace(/\/+$/, "") !== page.to && pathname.startsWith(`${page.to}/`) ? page.to : null;
+    const crumbs: string[] = [];
+    if (isMyStatus) crumbs.push("Support", "My status");
+    else if (section) {
+        crumbs.push(section.label);
+        if (page && allowed) {
+            if (page.to === "/support/tickets" && devOnly && extra.length) crumbs.push("Escalated to you");
+            else crumbs.push(page.label);
+            crumbs.push(...(pageCrumb ? [pageCrumb] : extra));
+        }
+    }
 
     return (
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-            <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-                {section && <span>{section.label}</span>}
-                {page && (
-                    <>
-                        <span className="mx-2" aria-hidden>
-                            /
+        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1.5 border-b bg-background/80 pr-2.5 pl-2 backdrop-blur md:gap-2 md:px-4">
+            {pageBack ? (
+                <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Back" onClick={pageBack}>
+                    <ArrowLeft />
+                </Button>
+            ) : (
+                back && (
+                    <Button variant="ghost" size="icon-sm" className="md:hidden" asChild>
+                        <Link to={back} aria-label="Back">
+                            <ArrowLeft />
+                        </Link>
+                    </Button>
+                )
+            )}
+            <SidebarTrigger className={cn("md:-ml-1", (back || pageBack) && "max-md:hidden")} />
+            <Separator orientation="vertical" className="mr-1 max-md:hidden data-vertical:self-center data-[orientation=vertical]:h-4" />
+            <span className="min-w-0 truncate text-[15px] font-semibold md:hidden">{phoneTitle(pathname, crumbs)}</span>
+            <nav
+                aria-label="Breadcrumb"
+                className="flex min-w-0 items-center text-sm whitespace-nowrap text-muted-foreground max-md:hidden"
+            >
+                {crumbs.map((crumb, index) =>
+                    index === crumbs.length - 1 ? (
+                        <span key={index} className="truncate text-foreground" aria-current="page">
+                            {crumb}
                         </span>
-                        <span className="text-foreground" aria-current="page">
-                            {page.label}
+                    ) : (
+                        <span key={index} className="contents">
+                            <span>{crumb}</span>
+                            <span className="mx-2" aria-hidden>
+                                /
+                            </span>
                         </span>
-                    </>
+                    ),
                 )}
             </nav>
+            <div id="topbar-actions" className="ml-auto flex items-center gap-0.5 md:gap-2" />
         </header>
     );
 }
