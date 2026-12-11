@@ -28,6 +28,7 @@ import { FileCard, shortDay } from "@/components/support/ticket/sidebar/ui";
 import { AdaptiveDialog } from "@/components/support/tools/mobile";
 import { SegTabs } from "@/components/support/tools/ui";
 import { maintains } from "@/components/support/test-builds/model";
+import { StaffAvatar } from "@/components/support/ticket/ui";
 import { plural } from "@/components/issues/drawer/text";
 
 const MAX_BYTES = 150 * 1024 * 1024;
@@ -466,7 +467,10 @@ function SendForm({
                 className="min-h-0 resize-none text-[13px] leading-[18px] md:text-[13px]"
             />
             <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">Sent as {name} · Polyfrost team</span>
+                <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <StaffAvatar name={name} size={20} className="size-4 rounded-[4px] text-[8px]" />
+                    <span className="truncate">Sent as {name} · Polyfrost team</span>
+                </span>
                 <span className={cn("ml-auto text-xs tabular-nums", questionLength > MAX_QUESTION ? "font-medium text-destructive" : "text-muted-foreground")}>
                     {questionLength} / {MAX_QUESTION}
                 </span>

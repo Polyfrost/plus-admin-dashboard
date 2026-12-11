@@ -6,13 +6,14 @@ import { UNSCORED } from "@/components/issues/parts";
 const SIGNAL_LABELS: Record<string, string> = {
     severity: "Severity",
     data_loss: "Data loss",
-    kind: "Kind",
-    players: "Players",
-    tickets_7d: "Tickets, last 7 days",
+    kind: "Type",
+    players: "Players affected",
+    tickets_7d: "Tickets, 7 days",
     trend: "Trend",
     incident: "Incident",
-    reach: "Reach",
-    repro: "Repro steps",
+    reach: "Project reach",
+    upvotes: "Upvotes",
+    repro: "Has a repro",
     regression: "Regression",
     age: "Age",
     idle: "Idle",
@@ -91,6 +92,57 @@ export function BreakdownTable({ entries, score, compact = false }: { entries: B
                     The rows add up to {points(total)}. The score may be mid-update.
                 </p>
             )}
+        </div>
+    );
+}
+
+export function oneDecimal(value: number): string {
+    const text = (Math.round(value * 10) / 10).toFixed(1);
+    return text.startsWith("-") ? `−${text.slice(1)}` : text;
+}
+
+export function breakdownTotal(entries: BreakdownEntry[]): number {
+    return Math.round(entries.reduce((sum, entry) => sum + Math.round(entry.points * 10) / 10, 0) * 10) / 10;
+}
+
+export function DrawerBreakdown({ entries, score }: { entries: BreakdownEntry[]; score: number }) {
+    const off = Math.abs(breakdownTotal(entries) - score) > 0.05;
+    const head = "h-8 border-b px-2 text-xs font-medium text-muted-foreground first:pl-3 last:pr-3";
+    const cell = "border-b px-2 py-1.5 leading-[18px] first:pl-3 last:pr-3";
+    return (
+        <div className="min-w-0 overflow-hidden rounded-[10px] border">
+            <table className="w-full table-fixed border-collapse text-[13px]">
+                <colgroup>
+                    <col className="w-[118px]" />
+                    <col />
+                    <col className="w-[56px]" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th className={cn(head, "text-left")}>Signal</th>
+                        <th className={cn(head, "text-left")}>Input</th>
+                        <th className={cn(head, "text-right")}>Points</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {entries.map((entry, index) => {
+                        const zero = Math.abs(entry.points) < 0.05;
+                        const capped = isCapped(entry) && typeof entry.cap === "number";
+                        const sub = [entry.source ? readable(entry.source) : null, capped ? `Capped at ${points(entry.cap!)}` : null].filter(Boolean).join(" · ");
+                        return (
+                            <tr key={`${entry.signal}-${index}`} className="align-middle last:[&>td]:border-b-0">
+                                <td className={cn(cell, zero && "text-muted-foreground")}>{signalLabel(entry.signal)}</td>
+                                <td className={cn(cell, "break-words")}>
+                                    <span className={cn("block", zero && !sub && "text-muted-foreground")}>{entry.input}</span>
+                                    {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
+                                </td>
+                                <td className={cn(cell, "text-right whitespace-nowrap tabular-nums", zero ? "text-muted-foreground" : "font-medium")}>{oneDecimal(entry.points)}</td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+            {off && <p className="border-t px-3 py-2 text-xs text-amber-700 dark:text-amber-400">The rows add up to {points(breakdownTotal(entries))}. The score may be mid-update.</p>}
         </div>
     );
 }

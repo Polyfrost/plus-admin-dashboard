@@ -52,6 +52,7 @@ import { ItemRow, RING, shortDay } from "@/components/support/ticket/sidebar/ui"
 import { maintains } from "@/components/support/test-builds/model";
 import { BAND_LABELS, BandChip, DataLossChip, GuessTag, KIND_LABELS, PR_LABELS, SEVERITY_LABELS, issueRef } from "@/components/issues/parts";
 import { plural, provenanceText } from "@/components/issues/drawer/text";
+import { oneDecimal } from "@/components/issues/drawer/Breakdown";
 
 export type DrawerDialog = "severity" | "priority" | "fix" | "send";
 
@@ -161,61 +162,59 @@ export function PriorityBlock({
     const clear = useIssueMutation((session, id: string) => clearPriority(session, id));
     const manual = issue.manual_band !== null;
     const closed = issue.state === "closed";
+    const sub = [
+        manual ? `Set by ${issue.manual_by_name ?? "someone"}` : "Computed",
+        manual && issue.computed_band ? `${BAND_LABELS[issue.computed_band]} from the score` : null,
+        issue.pinned ? (issue.pinned_at ? `pinned ${ago(issue.pinned_at)}` : "pinned") : null,
+    ]
+        .filter(Boolean)
+        .join(" · ");
 
     return (
-        <Block title="Priority">
-            <Fields>
-                <Row label="Band">
+        <section className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2 rounded-[10px] border bg-card px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                     <BandChip band={issue.band} pinned={issue.pinned} manual={manual} muted={closed} />
-                    {manual && <Muted>Set by {issue.manual_by_name ?? "someone"}</Muted>}
-                </Row>
-                <Row label="Score">
-                    {issue.score === null ? (
-                        <Muted>Not scored yet</Muted>
-                    ) : (
-                        <span className={cn("font-medium tabular-nums", closed && "text-muted-foreground")}>{issue.score.toLocaleString()}</span>
-                    )}
-                    {manual && issue.computed_band && <Muted>{BAND_LABELS[issue.computed_band]} from the score</Muted>}
-                </Row>
-                {issue.pinned && (
-                    <Row label="Pinned">
-                        <span>{issue.pinned_at ? `${ago(issue.pinned_at)}` : "Yes"}</span>
-                        <Muted>sorts first</Muted>
-                    </Row>
-                )}
-            </Fields>
-            {closed && <Hint>Closed issues keep the score and band they had when they closed.</Hint>}
-            {canManage && (
-                <div className="flex flex-wrap gap-1.5">
-                    <Button size="xs" variant="outline" disabled={pin.pending} onClick={pin.toggle}>
-                        {pin.pending ? <Spinner /> : issue.pinned ? <PinOff /> : <Pin />}
-                        {issue.pinned ? "Unpin" : "Pin"}
-                    </Button>
-                    <Button size="xs" variant="outline" className={cn(dialog === "priority" && RING)} onClick={() => onOpen("priority")}>
-                        <Gauge />
-                        Set priority
-                    </Button>
-                    {manual && (
-                        <Button
-                            size="xs"
-                            variant="outline"
-                            disabled={clear.isPending}
-                            onClick={() =>
-                                clear.mutate(issue.id, {
-                                    onSuccess: () =>
-                                        toast.success(issue.computed_band ? `Back to ${BAND_LABELS[issue.computed_band]} from the score.` : "Manual priority cleared."),
-                                })
-                            }
-                        >
-                            {clear.isPending ? <Spinner /> : <Undo2 />}
-                            Clear
-                        </Button>
-                    )}
+                    <span className={cn("text-[22px] leading-7 font-semibold tabular-nums", closed && "text-muted-foreground")}>
+                        {issue.score === null ? "Not scored yet" : oneDecimal(issue.score)}
+                    </span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={sub}>
+                        {sub}
+                    </span>
                 </div>
-            )}
+                {canManage && (
+                    <div className="flex flex-wrap gap-1.5">
+                        <Button size="xs" variant="outline" disabled={pin.pending} onClick={pin.toggle}>
+                            {pin.pending ? <Spinner /> : issue.pinned ? <PinOff /> : <Pin />}
+                            {issue.pinned ? "Unpin" : "Pin"}
+                        </Button>
+                        <Button size="xs" variant="outline" className={cn(dialog === "priority" && RING)} onClick={() => onOpen("priority")}>
+                            Set priority
+                            <ChevronDown />
+                        </Button>
+                        {manual && (
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={clear.isPending}
+                                onClick={() =>
+                                    clear.mutate(issue.id, {
+                                        onSuccess: () =>
+                                            toast.success(issue.computed_band ? `Back to ${BAND_LABELS[issue.computed_band]} from the score.` : "Manual priority cleared."),
+                                    })
+                                }
+                            >
+                                {clear.isPending ? <Spinner /> : <Undo2 />}
+                                Clear
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
+            {closed && <Hint>Closed issues keep the score and band they had when they closed.</Hint>}
             <ErrorNote error={pin.error} />
             <ErrorNote error={clear.error} />
-        </Block>
+        </section>
     );
 }
 

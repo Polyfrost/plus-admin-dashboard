@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { ExternalLink, Github, Lock, XIcon } from "lucide-react";
+import { ExternalLink, Github, Lock, Sparkles, XIcon } from "lucide-react";
 import { canManageIssue, useIssue, useIssueAccess, useIssueEvents, type IssueDetail } from "@/lib/issues-api";
 import { SupportError } from "@/lib/support/api";
 import { isTyping } from "@/lib/support/shortcuts";
@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, QueryState, Spinner, Tag, useInsetLeft } from "@/components/support/shared";
 import { Block, Hint } from "@/components/support/ticket/sidebar/common";
 import { PhoneSheetProvider } from "@/components/support/ticket/sidebar/ui";
-import { AiSummaryTag, issueRef } from "@/components/issues/parts";
-import { BreakdownTable } from "@/components/issues/drawer/Breakdown";
+import { issueRef } from "@/components/issues/parts";
+import { DrawerBreakdown, breakdownTotal, oneDecimal } from "@/components/issues/drawer/Breakdown";
 import { EventLog } from "@/components/issues/drawer/EventLog";
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { FixVersionDialog, PriorityDialog, SeverityDialog } from "@/components/issues/drawer/dialogs";
@@ -31,7 +31,7 @@ import {
     type DrawerDialog,
 } from "@/components/issues/drawer/sections";
 
-const WIDTH = 560;
+const WIDTH = 780;
 const LONG_BODY = 2400;
 
 const POPUP_SHADOW =
@@ -83,26 +83,25 @@ function History({ id }: { id: string }) {
 
 function Header({ issue, pending }: { issue: IssueDetail | undefined; pending: boolean }) {
     return (
-        <div className="relative flex shrink-0 flex-col gap-1 p-4 pb-3">
-            <div className="flex min-h-5 min-w-0 items-center gap-1.5 pr-8 text-xs text-muted-foreground">
-                <Github className="size-3.5 shrink-0" />
-                <span className="truncate" title={issue ? `${issue.repo}#${issue.number}` : undefined}>
-                    {issue ? `${issue.repo}#${issue.number}` : "Issue"}
-                </span>
-                {issue && (
-                    <Tag tone={issue.state === "open" ? "green" : "violet"} dot>
-                        {issue.state === "open" ? "Open" : "Closed"}
-                    </Tag>
-                )}
-            </div>
-            <DialogPrimitive.Title className="pr-7 text-base leading-6 font-medium break-words">{issue?.title ?? (pending ? "Loading issue" : "Issue not available")}</DialogPrimitive.Title>
+        <div className="relative flex shrink-0 flex-col gap-1.5 p-4 pb-3">
+            <DialogPrimitive.Title className="pr-8 text-base leading-6 font-medium break-words">{issue?.title ?? (pending ? "Loading issue" : "Issue not available")}</DialogPrimitive.Title>
             <DialogPrimitive.Description className="sr-only">{issue ? `${issueRef(issue)} details` : "Issue details"}</DialogPrimitive.Description>
             {issue && (
-                <div className="flex flex-wrap gap-1.5 pt-1.5">
-                    <Button size="xs" variant="outline" asChild>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Github className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono text-xs text-muted-foreground" title={`${issue.repo}#${issue.number}`}>
+                        {issue.repo}#{issue.number}
+                    </span>
+                    <Tag square tone={issue.state === "open" ? "green" : "violet"}>
+                        {issue.state === "open" ? "Open" : "Closed"}
+                    </Tag>
+                    <Tag square tone="gray">
+                        {issue.source === "support" ? "Support" : "External"}
+                    </Tag>
+                    <Button size="xs" variant="outline" className="ml-auto" asChild>
                         <a href={issue.url} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink />
                             Open on GitHub
+                            <ExternalLink />
                         </a>
                     </Button>
                 </div>
@@ -172,29 +171,45 @@ function Body({ issue, act, phone }: { issue: IssueDetail; act?: DrawerDialog; p
     return (
         <div className={cn("flex min-w-0 flex-col overflow-x-hidden px-4", phone ? "gap-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "gap-3.5 pb-4")}>
             {issue.summary && (
-                <Block
-                    title={
-                        <span className="flex items-center gap-1.5">
+                <div className="flex min-w-0 items-start gap-2 text-[13px] leading-5">
+                    {issue.summary_ai !== false ? (
+                        <Tag square tone="violet" icon={<Sparkles />} className="mt-px">
+                            AI summary
+                        </Tag>
+                    ) : (
+                        <Tag square tone="gray" className="mt-px">
                             Summary
-                            {issue.summary_ai !== false && <AiSummaryTag />}
-                        </span>
-                    }
-                >
-                    <p className="text-[13px] leading-5 break-words">{issue.summary}</p>
-                </Block>
+                        </Tag>
+                    )}
+                    <p className="min-w-0 break-words text-muted-foreground">{issue.summary}</p>
+                </div>
             )}
-            <SeverityBlock issue={issue} canManage={canManage} dialog={dialog} onOpen={setDialog} />
-            <PriorityBlock issue={issue} canManage={canManage} dialog={dialog} onOpen={setDialog} pin={pin} />
-            <SignalsBlock issue={issue} canManage={canManage} />
-            <Block title="Score breakdown">
-                {issue.breakdown.length > 0 && issue.score !== null ? <BreakdownTable entries={issue.breakdown} score={issue.score} /> : <Hint>Not scored yet.</Hint>}
-            </Block>
-            <SupportBlock issue={issue} canFix={canFix} canSend={send.canSend} dialog={dialog} onOpen={setDialog} />
-            <EnvironmentsBlock issue={issue} />
-            <FingerprintsBlock issue={issue} canManage={canManage} />
-            <WorkaroundBlock issue={issue} canManage={canManage} />
-            <PrsBlock issue={issue} />
-            <DetailsBlock issue={issue} />
+            <div className="@container min-w-0">
+                <div className="grid min-w-0 grid-cols-1 items-start gap-3.5 @min-[700px]:grid-cols-[372px_minmax(0,1fr)] @min-[700px]:gap-4">
+                    <div className={cn("flex min-w-0 flex-col", phone ? "gap-3" : "gap-3.5")}>
+                        <PriorityBlock issue={issue} canManage={canManage} dialog={dialog} onOpen={setDialog} pin={pin} />
+                        <Block
+                            title="Score breakdown"
+                            actions={
+                                issue.breakdown.length > 0 &&
+                                issue.score !== null && <span className="text-xs text-muted-foreground">Adds up to {oneDecimal(breakdownTotal(issue.breakdown))}</span>
+                            }
+                        >
+                            {issue.breakdown.length > 0 && issue.score !== null ? <DrawerBreakdown entries={issue.breakdown} score={issue.score} /> : <Hint>Not scored yet.</Hint>}
+                        </Block>
+                        <SeverityBlock issue={issue} canManage={canManage} dialog={dialog} onOpen={setDialog} />
+                        <SignalsBlock issue={issue} canManage={canManage} />
+                    </div>
+                    <div className={cn("flex min-w-0 flex-col border-t pt-3.5 @min-[700px]:border-t-0 @min-[700px]:pt-0", phone ? "gap-3" : "gap-3.5")}>
+                        <EnvironmentsBlock issue={issue} />
+                        <SupportBlock issue={issue} canFix={canFix} canSend={send.canSend} dialog={dialog} onOpen={setDialog} />
+                        <FingerprintsBlock issue={issue} canManage={canManage} />
+                        <WorkaroundBlock issue={issue} canManage={canManage} />
+                        <PrsBlock issue={issue} />
+                        <DetailsBlock issue={issue} />
+                    </div>
+                </div>
+            </div>
             <Block title="Description">
                 <Description body={issue.body} />
             </Block>
