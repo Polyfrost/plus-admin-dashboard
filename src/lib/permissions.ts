@@ -24,6 +24,8 @@ export const PERMISSIONS = [
     { key: "SUPPORT_DEV", label: "Support developer", description: "Maintainers: tickets escalated to their projects or linked to their issues, and test builds." },
     { key: "SUPPORT_AGENT", label: "Support agent", description: "The support agent's own account. Don't give this to people." },
     { key: "VIEW_REPORTS", label: "View reports", bit: 24, description: "Player reports, and appeal tickets in support." },
+    { key: "VIEW_ISSUES", label: "View issues", bit: 25, description: "Read GitHub issues across every repo you can see, and save views." },
+    { key: "MANAGE_ISSUES", label: "Manage issues", bit: 26, description: "Change severity, pin issues, set priority, edit any saved view and the scoring." },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -116,12 +118,6 @@ export const NAV = [
                 perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT,
             },
             {
-                to: "/support/issues",
-                label: "Issues",
-                icon: "issue",
-                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
-            },
-            {
                 to: "/support/crashes",
                 label: "Crashes",
                 icon: "fingerprint",
@@ -147,6 +143,18 @@ export const NAV = [
                 icon: "cog",
                 perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.MANAGE_SUPPORT_RULES,
             },
+        ],
+    },
+    {
+        label: "Issues",
+        pages: [
+            {
+                to: "/issues",
+                label: "Issues",
+                icon: "issue",
+                perm: Perm.VIEW_ISSUES | Perm.SUPPORT_DEV | Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT,
+            },
+            { to: "/issues/scoring", label: "Scoring", icon: "gauge", perm: Perm.MANAGE_ISSUES },
         ],
     },
     {

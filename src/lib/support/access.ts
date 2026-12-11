@@ -39,16 +39,17 @@ export function supportAccess(
     };
 }
 
-export function useMyStatus() {
-    return useSupportQuery<StaffStatus>(["me", "status"], "/admin/support/me/status", {
+export function useMyStatus(enabled = true) {
+    return useSupportQuery<StaffStatus>(["me", "status"], enabled ? "/admin/support/me/status" : null, {
         staleTime: 60_000,
     });
 }
 
 export function useSupportAccess(): SupportAccess {
     const me = useMe().data;
-    const status = useMyStatus().data;
-    return supportAccess(me?.permissions ?? 0n, status?.user_id ?? null, me?.username ?? null);
+    const permissions = me?.permissions ?? 0n;
+    const status = useMyStatus(hasAny(permissions, Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV)).data;
+    return supportAccess(permissions, status?.user_id ?? null, me?.username ?? null);
 }
 
 export function isMe(access: SupportAccess, id: number | null | undefined, name?: string | null): boolean {
