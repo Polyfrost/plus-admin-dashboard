@@ -8,7 +8,7 @@ import {
     TOKEN_PREFIX,
     VIAS,
     auditPath,
-    signInPath,
+    isUuidLike,
     useAuditRows,
     viaLabel,
     type AuditFilters,
@@ -39,10 +39,13 @@ export const Route = createFileRoute("/audit")({
         tool: text(search.tool),
         from: day(search.from),
         to: day(search.to),
+        impersonation: typeof search.impersonation === "string" && isUuidLike(search.impersonation) ? search.impersonation : undefined,
     }),
 });
 
-const FILTER_KEYS = ["actor", "via", "route", "target", "outcome", "tool", "from", "to"] as const;
+const TYPED_TARGET = /^[a-z_]+:\S+$/i;
+
+const FILTER_KEYS = ["actor", "via", "route", "target", "outcome", "tool", "from", "to", "impersonation"] as const;
 
 function nothingText(filters: AuditFilters, actorName: string | undefined): string {
     const parts = ["Nothing"];
@@ -51,6 +54,7 @@ function nothingText(filters: AuditFilters, actorName: string | undefined): stri
     if (filters.via) parts.push(`from ${viaLabel(filters.via)}`);
     if (filters.tool) parts.push(`through ${filters.tool}`);
     if (filters.route) parts.push(`on ${filters.route}`);
+    if (filters.impersonation) parts.push("during this sign-in");
     const verb = { ok: "went through", denied: "was denied", failed: "failed" } as const;
     parts.push(filters.outcome ? verb[filters.outcome] : "was logged");
     return `${parts.join(" ")}${rangeSuffix(filters.from, filters.to)}.`;
@@ -69,7 +73,7 @@ function AuditLog() {
         setTarget(search.target ?? "");
     }
 
-    const log = useAuditRows(session, auditPath(search), signInPath(search), search);
+    const log = useAuditRows(session, auditPath(search));
     const names = useAuditNames(session, log.rows, [search.actor]);
     const filtered = FILTER_KEYS.some((key) => search[key]);
     const actorName = search.actor?.startsWith(TOKEN_PREFIX) ? search.actor : search.actor ? names(search.actor) : undefined;
@@ -93,7 +97,9 @@ function AuditLog() {
 
     const applyTarget = async (raw: string) => {
         const value = raw.trim();
-        if (!value || isUuid(value) || /^\d+$/.test(value)) return apply({ target: value ? (isUuid(value) ? normalizeUuid(value) : value) : undefined });
+        if (!value || isUuid(value) || /^\d+$/.test(value) || TYPED_TARGET.test(value)) {
+            return apply({ target: value ? (isUuid(value) ? normalizeUuid(value) : value) : undefined });
+        }
         try {
             apply({ target: await resolvePlayer(send, value) });
         } catch {
@@ -153,6 +159,15 @@ function AuditLog() {
                     onChange={(next) => apply({ outcome: next ?? undefined })}
                 />
                 <TextFilterChip label="Route" value={search.route} placeholder="Exact route" onChange={(next) => apply({ route: next })} />
+                {search.impersonation && (
+                    <TextFilterChip
+                        label="Sign-in"
+                        value={search.impersonation}
+                        shown={search.impersonation.slice(0, 8)}
+                        placeholder="Sign-in ID"
+                        onChange={(next) => apply({ impersonation: next && isUuidLike(next) ? next : undefined })}
+                    />
+                )}
                 <DateRangeFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} />
                 {!log.isPending && !log.error && <span className="ml-auto text-xs text-muted-foreground">{countText}</span>}
             </div>
@@ -189,13 +204,7 @@ function AuditLog() {
                 )
             ) : (
                 <>
-                    <AuditTable
-                        rows={log.rows}
-                        names={names}
-                        signInTargets={log.signInTargets}
-                        events={log.events}
-                        onFilter={(patch) => apply(patch)}
-                    />
+                    <AuditTable rows={log.rows} names={names} onFilter={(patch) => apply(patch)} />
                     {log.hasMore && (
                         <Button variant="outline" size="sm" className="self-center" onClick={log.loadMore} disabled={log.loadingMore}>
                             {log.loadingMore ? "Loading…" : "Load more"}

@@ -85,23 +85,24 @@ export function useEndImpersonation() {
     const session = useSession();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ id }: { id: string; name: string }) => adminRequest(session, "DELETE", `/v1/admin/impersonations/${id}`),
-        onSuccess: (_, { name }) =>
-            toast.success(`You're no longer signed in as ${name}`, {
+        mutationFn: ({ id }: { id: string; name: string; staff?: string }) => adminRequest(session, "DELETE", `/v1/admin/impersonations/${id}`),
+        onSuccess: (_, { name, staff }) =>
+            toast.success(staff ? `${staff} is no longer signed in as ${name}` : `You're no longer signed in as ${name}`, {
                 description: "The token stopped working and its connections closed. The end time is in the access log.",
             }),
         onError: (error) => toast.error("Couldn't end the sign-in", { description: errorMessage(error) }),
         onSettled: () => {
             void queryClient.invalidateQueries({ queryKey: [KEY] });
             void queryClient.invalidateQueries({ queryKey: ["staff-access"] });
+            void queryClient.invalidateQueries({ queryKey: ["audit"] });
         },
     });
 }
 
-export function EndNowButton({ id, name }: { id: string; name: string }) {
+export function EndNowButton({ id, name, staff }: { id: string; name: string; staff?: string }) {
     const end = useEndImpersonation();
     return (
-        <Button variant="outline" size="xs" onClick={() => end.mutate({ id, name })} disabled={end.isPending}>
+        <Button variant="outline" size="xs" onClick={() => end.mutate({ id, name, staff })} disabled={end.isPending}>
             <Power />
             End now
         </Button>
@@ -109,6 +110,7 @@ export function EndNowButton({ id, name }: { id: string; name: string }) {
 }
 
 export function ActiveImpersonations() {
+    const me = useRequiredMe();
     const active = useActiveImpersonations();
     if (active.error) return <ErrorBanner error={friendlyError(active.error, "active sign-ins")} />;
     if (!active.data?.length) return null;
@@ -154,7 +156,11 @@ export function ActiveImpersonations() {
                                     </td>
                                     <td className="px-4 py-2 whitespace-nowrap">{timeOnly(row.expires_at)}</td>
                                     <td className="py-2 pr-6 pl-4 text-right">
-                                        <EndNowButton id={row.id} name={playerLabel(row.target)} />
+                                        <EndNowButton
+                                            id={row.id}
+                                            name={playerLabel(row.target)}
+                                            staff={row.staff?.uuid === me.id ? undefined : playerLabel(row.staff)}
+                                        />
                                     </td>
                                 </tr>
                             ))}

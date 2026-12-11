@@ -132,7 +132,7 @@ export function PlayerProfile({
                 </TabsContent>
                 {canHistory && (
                     <TabsContent value="history" className="pt-3">
-                        <AuditHistory target={player.uuid} name={player.username ?? "this player"} noun="player" player />
+                        <AuditHistory target={player.uuid} name={player.username ?? "this player"} noun="player" />
                     </TabsContent>
                 )}
             </Tabs>

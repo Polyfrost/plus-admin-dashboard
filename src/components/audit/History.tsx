@@ -6,6 +6,7 @@ import { isUuid, normalizeUuid, resolvePlayer, usePlayerSend } from "@/lib/playe
 import { useOauthGrants } from "@/lib/support/oauth";
 import {
     OUTCOMES,
+    PLAYER_KIND,
     TOKEN_PREFIX,
     VIAS,
     actionLabel,
@@ -14,7 +15,7 @@ import {
     myAuditPath,
     shortTime,
     dayLabel,
-    signInPath,
+    targetText,
     useAuditRows,
     useCursorPages,
     type AuditEvent,
@@ -39,13 +40,13 @@ export function useCanSeeHistory() {
 
 type HistoryFilters = Pick<AuditFilters, "actor" | "via" | "outcome" | "from" | "to">;
 
-export function AuditHistory({ target, name, noun, player }: { target: string; name: string; noun: string; player?: boolean }) {
+export function AuditHistory({ target, name, noun }: { target: string; name: string; noun: string }) {
     const session = useSession();
     const send = usePlayerSend();
     const [filters, setFilters] = useState<HistoryFilters>({});
     const [actorError, setActorError] = useState<Error | null>(null);
     const query: AuditFilters = { ...filters, target };
-    const log = useAuditRows(session, auditPath(query), player ? signInPath(query) : null, filters);
+    const log = useAuditRows(session, auditPath(query));
     const names = useAuditNames(session, log.rows, [filters.actor]);
     const filtered = Object.values(filters).some(Boolean);
     const set = (patch: Partial<HistoryFilters>) => {
@@ -120,7 +121,7 @@ export function AuditHistory({ target, name, noun, player }: { target: string; n
                 )
             ) : (
                 <>
-                    <AuditTable rows={log.rows} names={names} signInTargets={log.signInTargets} events={log.events} showDay />
+                    <AuditTable rows={log.rows} names={names} self={target} showDay />
                     {log.hasMore && (
                         <Button variant="outline" size="sm" className="self-center" onClick={log.loadMore} disabled={log.loadingMore}>
                             {log.loadingMore ? "Loading…" : "Load more"}
@@ -150,7 +151,7 @@ export function MyActivity({ heading = true }: { heading?: boolean }) {
     const [range, setRange] = useState<{ from?: string; to?: string }>({});
     const list = useCursorPages<AuditEvent>(session, ["audit", "mine"], myAuditPath({ client, outcome, tool, from: range.from, to: range.to }));
     const events = list.data?.pages.flatMap((page) => page.items) ?? [];
-    const uuids = events.flatMap((event) => targetPlayers(event.target));
+    const uuids = events.flatMap((event) => event.targets.filter((target) => target.kind === PLAYER_KIND && !target.label).map((target) => target.id));
     const names = useNames(session, ["audit", session.env], uuids);
     const grants = useOauthGrants();
     const owned = (grants.data ?? []).map((grant) => grant.client.name);
@@ -213,7 +214,7 @@ export function MyActivity({ heading = true }: { heading?: boolean }) {
                                 <span className="truncate text-sm">{actionLabel(event)}</span>
                                 <span className="truncate text-muted-foreground">{targetSummary(event, names)}</span>
                             </div>
-                            <OutcomeTag status={event.status} />
+                            <OutcomeTag outcome={event.outcome} status={event.status} />
                             <span className="w-[150px] shrink-0 truncate text-right text-muted-foreground">
                                 {dayLabel(event.created_at) === "Today" ? shortTime(event.created_at) : `${dayLabel(event.created_at)} ${shortTime(event.created_at)}`} ·{" "}
                                 {clientLabel(event)}
@@ -232,18 +233,7 @@ export function MyActivity({ heading = true }: { heading?: boolean }) {
     );
 }
 
-function targetPlayers(target: unknown): string[] {
-    if (!target || typeof target !== "object") return [];
-    return Object.values(target as Record<string, unknown>)
-        .flatMap((value) => (Array.isArray(value) ? value : [value]))
-        .filter((value): value is string => typeof value === "string" && isUuid(value));
-}
-
 function targetSummary(event: AuditEvent, names: (uuid: string) => string): string {
-    if (!event.target || typeof event.target !== "object") return event.route;
-    const values = Object.values(event.target as Record<string, unknown>).flatMap((value) => (Array.isArray(value) ? value : [value]));
-    const shown = values
-        .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
-        .map((value) => (typeof value === "string" && isUuid(value) ? names(value) : `#${value}`));
+    const shown = event.targets.map((target) => (target.kind === PLAYER_KIND ? (target.label ?? names(target.id)) : targetText(target)));
     return shown.length ? shown.slice(0, 3).join(", ") : event.route;
 }

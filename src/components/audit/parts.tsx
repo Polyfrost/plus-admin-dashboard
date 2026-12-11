@@ -12,23 +12,27 @@ import {
     VenetianMask,
     X,
 } from "lucide-react";
-import type { Session } from "@/lib/session";
+import { useSession, type Session } from "@/lib/session";
 import {
+    PLAYER_KIND,
     SIGN_IN_LENGTH_MS,
     TOKEN_PREFIX,
     actionLabel,
+    auditPath,
     dayKey,
     dayLabel,
     daysAgo,
-    nounFor,
-    outcomeOf,
+    rowKey,
     shortTime,
-    targetIds,
+    targetText,
+    useAuditRows,
     isUuidLike,
+    type AccessEvent,
     type AuditEvent,
-    type LogRow,
-    type SignInEntry,
-    type SignInSession,
+    type AuditPerson,
+    type AuditRow,
+    type AuditTarget,
+    type Outcome as OutcomeValue,
     type Via,
 } from "@/lib/audit";
 import { cn } from "@/lib/utils";
@@ -39,22 +43,26 @@ import { ModeBadge } from "@/components/moderation/impersonations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Names = (uuid: string) => string;
+type Who = Pick<AuditEvent, "actor_uuid" | "actor_username" | "api_token_id" | "api_token_label">;
+type AuditItem = Extract<AuditRow, { kind: "audit" }>;
+type AccessItem = Extract<AuditRow, { kind: "access" }>;
 
-export function useAuditNames(session: Session, rows: LogRow[], extra: (string | undefined)[] = []) {
+export function useAuditNames(session: Session, rows: AuditRow[], extra: (string | undefined)[] = []) {
     const ids: string[] = [];
     for (const row of rows) {
-        if (row.kind === "event") {
-            for (const [, value] of targetIds(row.event.target)) if (isUuidLike(value)) ids.push(value);
-        } else {
-            if (row.entry.staff) ids.push(row.entry.staff);
-            if (row.entry.target) ids.push(row.entry.target);
-        }
+        for (const target of row.targets) if (target.kind === PLAYER_KIND && !target.label && isUuidLike(target.id)) ids.push(target.id);
+        if (row.actor_uuid && !row.actor_username) ids.push(row.actor_uuid);
+        if (row.kind === "audit" && row.impersonating && !row.impersonating.username) ids.push(row.impersonating.uuid);
     }
     for (const value of extra) if (value && isUuidLike(value)) ids.push(value);
     return useNames(session, ["audit", session.env], ids);
 }
+
+const personName = (person: AuditPerson, names: Names) => person.username ?? names(person.uuid);
+const playerName = (target: AuditTarget, names: Names) => target.label ?? names(target.id);
 
 function Person({ name, uuid, link }: { name: string; uuid?: string | null; link?: boolean }) {
     return (
@@ -117,11 +125,11 @@ function eventSourceSub(event: AuditEvent): string | undefined {
     return undefined;
 }
 
-export function OutcomeTag({ status }: { status: number }) {
-    const outcome = outcomeOf(status);
+export function OutcomeTag({ outcome, status }: { outcome: OutcomeValue; status?: number }) {
     if (outcome === "ok") return <Tag tone="green" square>OK</Tag>;
-    if (outcome === "denied") return <Tag tone="amber" square>Denied · {status}</Tag>;
-    return <Tag tone="red" square>Failed · {status}</Tag>;
+    const code = status ? ` · ${status}` : "";
+    if (outcome === "denied") return <Tag tone="amber" square>Denied{code}</Tag>;
+    return <Tag tone="red" square>Failed{code}</Tag>;
 }
 
 function Outcome({ top, sub }: { top: ReactNode; sub?: string }) {
@@ -144,38 +152,44 @@ function AccessLogTag() {
     );
 }
 
-function Actor({ event }: { event: AuditEvent }) {
-    if (event.actor_uuid) return <Staff name={event.actor_username ?? event.actor_uuid.slice(0, 8)} />;
-    if (event.api_token_id !== null) {
+function Actor({ who, names }: { who: Who; names: Names }) {
+    if (who.actor_uuid) return <Staff name={who.actor_username ?? names(who.actor_uuid)} />;
+    if (who.api_token_id !== null) {
         return (
             <span className="inline-flex min-w-0 items-center gap-2">
                 <KeyRound className="size-3.5 shrink-0" />
-                <span className="truncate">{event.api_token_label ?? `Token #${event.api_token_id}`}</span>
+                <span className="truncate">{who.api_token_label ?? `Token #${who.api_token_id}`}</span>
             </span>
         );
     }
     return <span className="text-muted-foreground">Unknown</span>;
 }
 
-function SignedInAs({ name }: { name: string }) {
+function SignedInAs({ name }: { name: string | undefined }) {
     return (
         <span className="flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400">
             <VenetianMask className="size-3" />
-            {name === "" ? "Signed in as a player" : `Signed in as ${name}`}
+            {name ? `Signed in as ${name}` : "Signed in as a player"}
         </span>
     );
 }
 
-export function TargetText({ event, names }: { event: AuditEvent; names: Names }) {
-    const ids = targetIds(event.target);
-    if (!ids.length) return <span className="text-muted-foreground">None</span>;
-    const players = ids.filter(([, value]) => isUuidLike(value));
-    const others = ids.filter(([, value]) => !isUuidLike(value) && !/^\{.*\}$/.test(value));
-    const rest = others.map(([key, value]) => `${nounFor(key, event.route)} ${value}`);
+export function Targets({ targets, names, self }: { targets: AuditTarget[]; names: Names; self?: string }) {
+    const isSelf = (target: AuditTarget) => !!self && `${target.kind}:${target.id}`.toLowerCase() === self.toLowerCase();
+    const shown = targets.filter((target) => !isSelf(target));
+    if (!shown.length) {
+        const own = targets.find(isSelf);
+        if (own) return <span className="truncate text-muted-foreground">{own.kind === PLAYER_KIND ? playerName(own, names) : targetText(own)}</span>;
+        return <span className="text-muted-foreground">None</span>;
+    }
+    const players = shown.filter((target) => target.kind === PLAYER_KIND);
+    const rest = shown.filter((target) => target.kind !== PLAYER_KIND).map(targetText);
     if (players.length) {
-        const [, uuid] = players[0];
+        const first = players[0];
         const more = players.length > 1 ? `+${players.length - 1} more` : undefined;
-        return <TwoLine top={<Person name={names(uuid)} uuid={uuid} />} bottom={[more, ...rest].filter(Boolean).join(" · ") || undefined} />;
+        return (
+            <TwoLine top={<Person name={playerName(first, names)} uuid={first.id} />} bottom={[more, ...rest].filter(Boolean).join(" · ") || undefined} />
+        );
     }
     return <TwoLine top={rest[0]} bottom={rest.slice(1).join(" · ") || undefined} />;
 }
@@ -190,16 +204,16 @@ function Time({ iso, showDay }: { iso: string; showDay?: boolean }) {
     );
 }
 
-function signInState(entry: SignInEntry, session: SignInSession | undefined) {
-    const ended = session?.ended_at ?? entry.ended_at ?? null;
-    const expires = session?.expires_at ?? new Date(new Date(entry.at).getTime() + SIGN_IN_LENGTH_MS).toISOString();
-    if (ended) return { kind: "ended" as const, at: ended, by: session?.ended_by?.username ?? null, expires };
-    if (new Date(expires).getTime() <= Date.now()) return { kind: "expired" as const, at: expires, by: null, expires };
+function signInState(row: AccessEvent) {
+    const expires = row.expires_at ?? new Date(new Date(row.created_at).getTime() + SIGN_IN_LENGTH_MS).toISOString();
+    if (row.ended_at) return { kind: "ended" as const, at: row.ended_at, by: row.ended_by?.username ?? null, expires };
+    if (!row.active || new Date(expires).getTime() <= Date.now()) return { kind: "expired" as const, at: expires, by: null, expires };
     return { kind: "active" as const, at: expires, by: null, expires };
 }
 
-function SignInOutcome({ entry, session }: { entry: SignInEntry; session: SignInSession | undefined }) {
-    const state = signInState(entry, session);
+function AccessOutcome({ row }: { row: AccessEvent }) {
+    if (row.scope !== "impersonation") return <OutcomeTag outcome={row.outcome} />;
+    const state = signInState(row);
     if (state.kind === "active") {
         return (
             <Outcome
@@ -230,47 +244,40 @@ const MODE_TEXT = { read_only: "Read only", full: "Allow changes" } as const;
 export function AuditTable({
     rows,
     names,
-    signInTargets,
-    events,
     showDay,
+    self,
     onFilter,
 }: {
-    rows: LogRow[];
+    rows: AuditRow[];
     names: Names;
-    signInTargets: Map<string, string>;
-    events: AuditEvent[];
     showDay?: boolean;
+    self?: string;
     onFilter?: (patch: { actor?: string; route?: string }) => void;
 }) {
     const [open, setOpen] = useState<string | null>(null);
-    const tracksSignIns = events.some((event) => "impersonation_id" in event);
 
     return (
         <Table headers={["Action", "Actor", "Source", "Target", "Outcome", "Time"]} empty={false}>
             {rows.map((row) => {
-                const expanded = open === row.key;
-                const toggle = () => setOpen(expanded ? null : row.key);
+                const key = rowKey(row);
+                const expanded = open === key;
+                const toggle = () => setOpen(expanded ? null : key);
                 return (
-                    <Fragment key={row.key}>
+                    <Fragment key={key}>
                         <tr className={cn("cursor-pointer", expanded && "bg-primary/[0.09] hover:bg-primary/[0.09]")} onClick={toggle}>
-                            {row.kind === "event" ? (
-                                <EventCells event={row.event} names={names} signInTargets={signInTargets} showDay={showDay} expanded={expanded} onToggle={toggle} />
+                            {row.kind === "audit" ? (
+                                <EventCells event={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} />
                             ) : (
-                                <SignInCells row={row} names={names} showDay={showDay} expanded={expanded} onToggle={toggle} />
+                                <AccessCells row={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} />
                             )}
                         </tr>
                         {expanded && (
                             <tr className="bg-primary/[0.04] hover:bg-primary/[0.04]">
                                 <td colSpan={6} className="px-4 py-3.5">
-                                    {row.kind === "event" ? (
-                                        <EventDetails event={row.event} names={names} signInTargets={signInTargets} onFilter={onFilter} />
+                                    {row.kind === "audit" ? (
+                                        <EventDetails event={row} names={names} onFilter={onFilter} />
                                     ) : (
-                                        <SignInDetails
-                                            row={row}
-                                            names={names}
-                                            changes={events.filter((event) => row.entry.impersonation_id && event.impersonation_id === row.entry.impersonation_id)}
-                                            tracksSignIns={tracksSignIns}
-                                        />
+                                        <AccessDetails row={row} names={names} />
                                     )}
                                 </td>
                             </tr>
@@ -302,20 +309,19 @@ function ExpandButton({ expanded, onToggle, label }: { expanded: boolean; onTogg
 function EventCells({
     event,
     names,
-    signInTargets,
+    self,
     showDay,
     expanded,
     onToggle,
 }: {
-    event: AuditEvent;
+    event: AuditItem;
     names: Names;
-    signInTargets: Map<string, string>;
+    self?: string;
     showDay?: boolean;
     expanded: boolean;
     onToggle: () => void;
 }) {
     const label = actionLabel(event);
-    const asPlayer = event.impersonation_id ? signInTargets.get(event.impersonation_id) : undefined;
     return (
         <>
             <td className="max-w-md">
@@ -327,21 +333,21 @@ function EventCells({
             <td className="max-w-44">
                 {event.impersonation_id ? (
                     <div className="flex min-w-0 flex-col gap-px">
-                        <Actor event={event} />
-                        <SignedInAs name={asPlayer ? names(asPlayer) : ""} />
+                        <Actor who={event} names={names} />
+                        <SignedInAs name={event.impersonating ? personName(event.impersonating, names) : undefined} />
                     </div>
                 ) : (
-                    <Actor event={event} />
+                    <Actor who={event} names={names} />
                 )}
             </td>
             <td className="max-w-72">
                 <Source via={event.via} sub={eventSourceSub(event)} />
             </td>
             <td className="max-w-40">
-                <TargetText event={event} names={names} />
+                <Targets targets={event.targets} names={names} self={self} />
             </td>
             <td>
-                <Outcome top={<OutcomeTag status={event.status} />} sub={confirmedText(event)} />
+                <Outcome top={<OutcomeTag outcome={event.outcome} status={event.status} />} sub={confirmedText(event)} />
             </td>
             <td className="text-muted-foreground">
                 <Time iso={event.created_at} showDay={showDay} />
@@ -350,59 +356,56 @@ function EventCells({
     );
 }
 
-function SignInCells({
+function accessSub(row: AccessEvent): string {
+    if (row.scope !== "impersonation") return row.reason ?? "";
+    return [MODE_TEXT[row.mode ?? "read_only"], row.reason].filter(Boolean).join(" · ");
+}
+
+function AccessCells({
     row,
     names,
+    self,
     showDay,
     expanded,
     onToggle,
 }: {
-    row: Extract<LogRow, { kind: "signin" }>;
+    row: AccessItem;
     names: Names;
+    self?: string;
     showDay?: boolean;
     expanded: boolean;
     onToggle: () => void;
 }) {
-    const { entry, session } = row;
-    const mode = session?.mode ?? entry.mode ?? "read_only";
-    const via = session?.via ?? "panel";
     return (
         <>
             <td className="max-w-md">
                 <div className="flex min-w-0 items-start gap-1.5">
-                    <ExpandButton expanded={expanded} onToggle={onToggle} label="Signed in as a player" />
+                    <ExpandButton expanded={expanded} onToggle={onToggle} label={row.action} />
                     <TwoLine
                         top={
                             <>
                                 <AccessLogTag />
-                                <span className="truncate font-medium">Signed in as a player</span>
+                                <span className="truncate font-medium">{row.action}</span>
                             </>
                         }
-                        bottom={[MODE_TEXT[mode], entry.reason].filter(Boolean).join(" · ")}
+                        bottom={accessSub(row) || undefined}
                     />
                 </div>
             </td>
             <td className="max-w-44">
-                {entry.staff ? (
-                    <Staff name={names(entry.staff)} />
-                ) : entry.api_token ? (
-                    <span className="inline-flex items-center gap-2">
-                        <KeyRound className="size-3.5" />
-                        {entry.api_token}
-                    </span>
-                ) : (
-                    <span className="text-muted-foreground">Unknown</span>
-                )}
+                <Actor who={row} names={names} />
             </td>
             <td>
-                <Source via={via} sub={via === "mcp" ? "MCP" : undefined} />
+                <Source via={row.via ?? "panel"} />
             </td>
-            <td className="max-w-40">{entry.target ? <Person name={names(entry.target)} uuid={entry.target} /> : <span className="text-muted-foreground">None</span>}</td>
+            <td className="max-w-40">
+                <Targets targets={row.targets} names={names} self={self} />
+            </td>
             <td>
-                <SignInOutcome entry={entry} session={session} />
+                <AccessOutcome row={row} />
             </td>
             <td className="text-muted-foreground">
-                <Time iso={entry.at} showDay={showDay} />
+                <Time iso={row.created_at} showDay={showDay} />
             </td>
         </>
     );
@@ -440,28 +443,28 @@ function confirmedDetail(event: AuditEvent): string | undefined {
 function EventDetails({
     event,
     names,
-    signInTargets,
     onFilter,
 }: {
     event: AuditEvent;
     names: Names;
-    signInTargets: Map<string, string>;
     onFilter?: (patch: { actor?: string; route?: string }) => void;
 }) {
     const actorKey = event.actor_uuid ?? (event.api_token_id !== null ? `${TOKEN_PREFIX}${event.api_token_id}` : undefined);
-    const asPlayer = event.impersonation_id ? signInTargets.get(event.impersonation_id) : undefined;
+    const asPlayer = event.impersonating;
     const items: [string, ReactNode][] = [
-        ["Actor", <Actor event={event} />],
-        ...(event.impersonation_id ? [["Signed in as", asPlayer ? <Person name={names(asPlayer)} uuid={asPlayer} link /> : "A player"] as [string, ReactNode]] : []),
+        ["Actor", <Actor who={event} names={names} />],
+        ...(event.impersonation_id
+            ? [["Signed in as", asPlayer ? <Person name={personName(asPlayer, names)} uuid={asPlayer.uuid} link /> : "A player"] as [string, ReactNode]]
+            : []),
         ["Source", sourceText(event)],
         ...(event.tool ? [["Tool", <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{event.tool}</code>] as [string, ReactNode]] : []),
         ["Route", <span className="font-mono text-xs [overflow-wrap:anywhere]">{`${event.method} ${event.route}`}</span>],
-        ["Target", <TargetText event={event} names={names} />],
+        ["Target", <Targets targets={event.targets} names={names} />],
         ...(confirmedDetail(event) ? [["Confirmed", confirmedDetail(event)] as [string, ReactNode]] : []),
         [
             "Outcome",
             <span className="inline-flex items-center gap-2">
-                <OutcomeTag status={event.status} />
+                <OutcomeTag outcome={event.outcome} status={event.status} />
                 <span className="text-xs text-muted-foreground">{event.status}</span>
             </span>,
         ],
@@ -495,28 +498,34 @@ function EventDetails({
     );
 }
 
-function SignInDetails({
-    row,
-    names,
-    changes,
-    tracksSignIns,
-}: {
-    row: Extract<LogRow, { kind: "signin" }>;
-    names: Names;
-    changes: AuditEvent[];
-    tracksSignIns: boolean;
-}) {
-    const { entry, session } = row;
-    const mode = session?.mode ?? entry.mode ?? "read_only";
-    const state = signInState(entry, session);
-    const fullReason = session?.full_reason ?? entry.full_reason;
+function AccessDetails({ row, names }: { row: AccessEvent; names: Names }) {
+    const player = row.targets.find((target) => target.kind === PLAYER_KIND);
+    const others = row.targets.filter((target) => target.kind !== PLAYER_KIND);
+    const staff: [string, ReactNode] = ["Staff", <Actor who={row} names={names} />];
+    const playerFact: [string, ReactNode] = ["Player", player ? <Person name={playerName(player, names)} uuid={player.id} link /> : "None"];
+    if (row.scope !== "impersonation") {
+        const items: [string, ReactNode][] = [
+            staff,
+            playerFact,
+            ...(others.length ? [["Target", others.map(targetText).join(" · ")] as [string, ReactNode]] : []),
+            ["Reason", row.reason ?? "None given"],
+            ["When", `${dayLabel(row.created_at)} ${shortTime(row.created_at)}`],
+        ];
+        return (
+            <div onClick={(click) => click.stopPropagation()}>
+                <Facts items={items} />
+            </div>
+        );
+    }
+    const mode = row.mode ?? "read_only";
+    const state = signInState(row);
     const items: [string, ReactNode][] = [
-        ["Staff", entry.staff ? <Staff name={names(entry.staff)} /> : (entry.api_token ?? "Unknown")],
-        ["Player", entry.target ? <Person name={names(entry.target)} uuid={entry.target} link /> : "None"],
+        staff,
+        playerFact,
         ["Mode", <ModeBadge mode={mode} />],
-        ["Reason", entry.reason ?? "None given"],
-        ...(fullReason ? [["Reason for changes", fullReason] as [string, ReactNode]] : []),
-        ["Started", `${dayLabel(entry.at)} ${shortTime(entry.at)} from ${session?.via === "mcp" ? "an MCP client" : "the panel"}`],
+        ["Reason", row.reason ?? "None given"],
+        ...(row.full_reason ? [["Reason for changes", row.full_reason] as [string, ReactNode]] : []),
+        ["Started", `${dayLabel(row.created_at)} ${shortTime(row.created_at)} from ${row.via === "mcp" ? "an MCP client" : "the panel"}`],
         ["Token expiry", shortTime(state.expires)],
         [
             "Ended",
@@ -532,26 +541,42 @@ function SignInDetails({
     return (
         <div className="flex flex-col gap-3" onClick={(click) => click.stopPropagation()}>
             <Facts items={items} />
-            {(changes.length > 0 || (tracksSignIns && mode === "full")) && (
-                <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">Changes made while signed in</span>
-                    {changes.length ? (
-                        <div className="flex flex-col divide-y rounded-lg border">
-                            {changes.map((event) => (
-                                <div key={event.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                                    <History className="size-3.5 shrink-0" />
-                                    <span className="grow truncate">{actionLabel(event)}</span>
-                                    <span className="truncate font-mono text-xs text-muted-foreground">
-                                        {event.method} {event.route}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground tabular-nums">{shortTime(event.created_at)}</span>
-                                </div>
-                            ))}
+            {row.impersonation_id && <SignInChanges id={row.impersonation_id} />}
+        </div>
+    );
+}
+
+function SignInChanges({ id }: { id: string }) {
+    const session = useSession();
+    const log = useAuditRows(session, auditPath({ impersonation: id }));
+    const changes = log.rows.filter((row): row is AuditItem => row.kind === "audit");
+    return (
+        <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Changes made while signed in</span>
+            {log.isPending ? (
+                <Skeleton className="h-9 w-full rounded-lg" />
+            ) : log.error && !changes.length ? (
+                <span className="text-xs text-muted-foreground">The changes didn't load.</span>
+            ) : changes.length ? (
+                <div className="flex flex-col divide-y rounded-lg border">
+                    {changes.map((event) => (
+                        <div key={event.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                            <History className="size-3.5 shrink-0" />
+                            <span className="grow truncate">{actionLabel(event)}</span>
+                            <span className="truncate font-mono text-xs text-muted-foreground">
+                                {event.method} {event.route}
+                            </span>
+                            <span className="text-xs text-muted-foreground tabular-nums">{shortTime(event.created_at)}</span>
                         </div>
-                    ) : (
-                        <span className="text-xs text-muted-foreground">No changes logged.</span>
-                    )}
+                    ))}
                 </div>
+            ) : (
+                <span className="text-xs text-muted-foreground">No changes logged.</span>
+            )}
+            {log.hasMore && (
+                <Button variant="outline" size="xs" className="self-start" onClick={log.loadMore} disabled={log.loadingMore}>
+                    {log.loadingMore ? "Loading…" : "Load more"}
+                </Button>
             )}
         </div>
     );
