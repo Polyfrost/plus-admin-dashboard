@@ -110,7 +110,12 @@ export const NAV = [
                 icon: "lifebuoy",
                 perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
             },
-            { to: "/support/feed", label: "Feed", icon: "inbox", perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT },
+            {
+                to: "/support/feed",
+                label: "Feed",
+                icon: "inbox",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV | Perm.MANAGE_ISSUES,
+            },
             {
                 to: "/support/incidents",
                 label: "Incidents",

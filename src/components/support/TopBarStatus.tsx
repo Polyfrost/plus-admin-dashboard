@@ -126,7 +126,7 @@ export function useSupportNavBadges(permissions: bigint): Record<string, NavBadg
         staff ? "/admin/support/incidents?status=active" : null,
         NAV_OPTIONS,
     );
-    const feed = useSupportQuery<FeedItem[] | Page<FeedItem>>(["feed"], staff ? "/admin/support/feed" : null, NAV_OPTIONS);
+    const feed = useSupportQuery<FeedItem[] | Page<FeedItem>>(["feed"], access.feed ? "/admin/support/feed" : null, NAV_OPTIONS);
     const needsYou = useSupportQuery<NeedsYouItem[] | Page<NeedsYouItem>>(
         ["needs-you"],
         staff || access.dev ? "/admin/support/needs-you" : null,
