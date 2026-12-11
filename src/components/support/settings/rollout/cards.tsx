@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Lock, Rocket, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -7,11 +7,22 @@ import { SupportError } from "@/lib/support/api";
 import type { SettingsHistoryRow } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { NotBuilt } from "@/components/support/shared";
+import { ErrorNote, NotBuilt, Spinner } from "@/components/support/shared";
 import type { AgentConfig } from "@/components/support/settings/agent/data";
 import { catName, findDrops } from "@/components/support/settings/agent/CategoryModes";
 import { Alert, Card, Head, MTable, Pill, isToday, shortDate } from "@/components/support/settings/agent/ui";
 import { usePickArm, type Arm, type PersonaResults, type PreLaunchEval, type Regression, type Rollout } from "@/components/support/settings/rollout/data";
+import {
+    LIMIT_TEXT,
+    StartCanaryDialog,
+    canaryError,
+    endedText,
+    share,
+    useCanary,
+    useCanaryAction,
+    versionName,
+    type RunningCanary,
+} from "@/components/support/settings/rollout/canary";
 
 const LIMIT_NAMES: Record<string, string> = {
     thumbs_down: "thumbs-down",
@@ -121,11 +132,13 @@ export function LaunchCard({
     rollout,
     history,
     personaStarted,
+    admin,
 }: {
     config: AgentConfig;
     rollout: Rollout | undefined;
     history: SettingsHistoryRow[];
     personaStarted: string | null;
+    admin: boolean;
 }) {
     const pre = rollout?.pre_launch_eval ?? null;
     const persona = rollout?.persona_test ?? null;
@@ -216,8 +229,147 @@ export function LaunchCard({
                 >
                     Runs the replay eval on every prompt, model, tool or guardrail change. A change that scores lower doesn't go live.
                 </Step>
+                <CanaryStep admin={admin} />
             </div>
         </Card>
+    );
+}
+
+function canaryStatus(running: RunningCanary): string {
+    if (running.crossed) return `crossed ${LIMIT_TEXT[running.crossed] ?? "a limit"}`;
+    if (!running.judged) return "limits checked from 30 resolved";
+    return "within limits";
+}
+
+function promoteHint(running: RunningCanary): string | null {
+    if (running.can_promote) return null;
+    if (running.crossed) return "It crossed a limit, so it can't be promoted.";
+    const waiting = new Date(running.promote_from).getTime() > Date.now();
+    const short = running.canary.resolved < running.promote_resolved;
+    if (waiting && short) return `Promote opens on ${shortDate(running.promote_from)} with ${running.promote_resolved} resolved.`;
+    if (waiting) return `Promote opens on ${shortDate(running.promote_from)}.`;
+    if (short) return `Promote opens at ${running.promote_resolved} resolved.`;
+    return null;
+}
+
+function CanaryStep({ admin }: { admin: boolean }) {
+    const canary = useCanary();
+    const action = useCanaryAction();
+    const [starting, setStarting] = useState(false);
+    const state = canary.data;
+    const running = state?.running ?? null;
+
+    const run = (kind: "promote" | "stop") =>
+        action.mutate(kind, {
+            onSuccess: (next) =>
+                toast.success(
+                    kind === "promote"
+                        ? `Promoted. Everyone gets ${versionName(next.live_prompt_version, next.live_model)} from their next turn.`
+                        : `Canary stopped. Everyone is back on ${versionName(next.live_prompt_version, next.live_model)}.`,
+                ),
+            onError: (error) => toast.error(canaryError(error, kind === "promote" ? "Couldn't promote the canary." : "Couldn't stop the canary.")),
+        });
+
+    if (canary.error instanceof SupportError && canary.error.notBuilt) {
+        return (
+            <Step state="todo" number={5} title="Canary">
+                <NotBuilt what="The canary" />
+            </Step>
+        );
+    }
+
+    if (canary.isPending) {
+        return (
+            <Step state="todo" number={5} title="Canary">
+                <span role="status" className="flex items-center gap-1.5">
+                    <Spinner className="size-3" />
+                    Loading the canary…
+                </span>
+            </Step>
+        );
+    }
+
+    if (!state) {
+        return (
+            <Step state="todo" number={5} title="Canary">
+                <span className="flex flex-wrap items-center gap-2">
+                    <ErrorNote error={canary.error} />
+                    <Button variant="outline" size="xs" disabled={canary.isFetching} onClick={() => void canary.refetch()}>
+                        {canary.isFetching && <Spinner />}
+                        Try again
+                    </Button>
+                </span>
+            </Step>
+        );
+    }
+
+    if (running) {
+        const hint = promoteHint(running);
+        const model = running.model ? ` with ${running.model}` : "";
+        return (
+            <Step
+                state="now"
+                number={5}
+                title="Canary"
+                badge={
+                    <Pill tone={running.crossed ? "red" : "blue"}>
+                        Day {running.day} of {running.max_days}
+                    </Pill>
+                }
+                when={`Started ${shortDate(running.started_at)}`}
+            >
+                <span>
+                    Canary: prompt {running.prompt_version}
+                    {model} on {running.share}% of players · day {running.day} of {running.max_days} · {running.canary.resolved} resolved ·{" "}
+                    {canaryStatus(running)}
+                </span>
+                <span className="mt-1 block text-xs">
+                    Thumbs down {share(running.canary.thumbs_down)} vs {share(running.live.thumbs_down)} live · Flagged {share(running.canary.flags)} vs{" "}
+                    {share(running.live.flags)} · Reopened {share(running.canary.reopens)} vs {share(running.live.reopens)}
+                </span>
+                {admin && (
+                    <span className="mt-2 flex flex-wrap items-center gap-2">
+                        <Button size="xs" disabled={!running.can_promote || action.isPending} onClick={() => run("promote")}>
+                            {action.isPending && action.variables === "promote" && <Spinner />}
+                            Promote
+                        </Button>
+                        <Button variant="outline" size="xs" disabled={action.isPending} onClick={() => run("stop")}>
+                            {action.isPending && action.variables === "stop" && <Spinner />}
+                            Stop
+                        </Button>
+                        {hint && <span className="text-xs">{hint}</span>}
+                    </span>
+                )}
+            </Step>
+        );
+    }
+
+    const ended = state?.last_ended ?? null;
+    return (
+        <Step
+            state="todo"
+            number={5}
+            title="Canary"
+            badge={<Pill tone="gray">Off</Pill>}
+            when={ended ? `Ended ${shortDate(ended.ended_at)}` : undefined}
+        >
+            <span>
+                {ended
+                    ? `${endedText(ended)} ${capital(versionName(state?.live_prompt_version ?? null, state?.live_model ?? null))} is live.`
+                    : "A prompt or model change runs on 10% of players first. Promote it once it has run 3 days and has 100 resolved tickets."}
+            </span>
+            {admin && state && (
+                <span className="mt-2 flex">
+                    <Button variant="outline" size="xs" onClick={() => setStarting(true)}>
+                        Start canary
+                    </Button>
+                </span>
+            )}
+            {canary.error && !(canary.error instanceof SupportError && canary.error.notBuilt) && (
+                <span className="mt-1 block text-xs text-destructive">Couldn't load the canary.</span>
+            )}
+            <StartCanaryDialog open={starting} onOpenChange={setStarting} state={state} />
+        </Step>
     );
 }
 

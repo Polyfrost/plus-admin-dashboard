@@ -23,7 +23,7 @@ function Rollout({ config }: { config: AgentConfig }) {
     return (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[520px_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-3">
-                <LaunchCard config={config} rollout={data} history={modes.data?.items ?? []} personaStarted={personaStarted} />
+                <LaunchCard config={config} rollout={data} history={modes.data?.items ?? []} personaStarted={personaStarted} admin={access.admin} />
                 <BlockedAlert regression={data?.regression} />
             </div>
             <div className="flex min-w-0 flex-col gap-3">
