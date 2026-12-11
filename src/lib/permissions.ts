@@ -17,12 +17,22 @@ export const PERMISSIONS = [
     { key: "MANAGE_EVENTS", label: "Manage events", description: "Daily reward events, gift codes and who claimed them." },
     { key: "ACT_AS_DELEGATE", label: "Act as delegate", description: "Read and answer the chats of players who delegated them to you." },
     { key: "EQUIP_ANY_COSMETIC", label: "Equip any cosmetic", description: "Wear every cosmetic without owning it, unreleased ones included. Not implied by Administrator." },
+    { key: "VIEW_SUPPORT", label: "View support", description: "Read support tickets, macros, rules and stats." },
+    { key: "MANAGE_SUPPORT", label: "Manage support", description: "Answer and work support tickets. Includes everything View support can read." },
+    { key: "MANAGE_SUPPORT_RULES", label: "Manage support rules", description: "Turn rules to automatic replies and edit support projects." },
+    { key: "ASSIGN_SUPPORT", label: "Assign support", description: "Assign tickets to others, and release or take over someone else's ticket." },
+    { key: "SUPPORT_DEV", label: "Support developer", description: "Maintainers: tickets escalated to their projects or linked to their issues, and test builds." },
+    { key: "SUPPORT_AGENT", label: "Support agent", description: "The support agent's own account. Don't give this to people." },
+    { key: "VIEW_REPORTS", label: "View reports", bit: 24, description: "Player reports, and appeal tickets in support." },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
 export const Perm = Object.fromEntries(
-    PERMISSIONS.map((permission, bit) => [permission.key, 1n << BigInt(bit)]),
+    PERMISSIONS.map((permission, index) => [
+        permission.key,
+        1n << BigInt("bit" in permission ? permission.bit : index),
+    ]),
 ) as Record<PermissionKey, bigint>;
 
 /** Whether `granted` covers every flag in `required`. */
@@ -87,6 +97,50 @@ export const NAV = [
             { to: "/gift-codes", label: "Gift codes", icon: "gift", perm: Perm.MANAGE_EVENTS },
             { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
             { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
+        ],
+    },
+    {
+        label: "Support",
+        pages: [
+            {
+                to: "/support/tickets",
+                label: "Tickets",
+                icon: "lifebuoy",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
+            },
+            { to: "/support/feed", label: "Feed", icon: "inbox", perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT },
+            {
+                to: "/support/incidents",
+                label: "Incidents",
+                icon: "siren",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT,
+            },
+            {
+                to: "/support/issues",
+                label: "Issues",
+                icon: "issue",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
+            },
+            {
+                to: "/support/test-builds",
+                label: "Test builds",
+                icon: "flask",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
+            },
+            { to: "/support/macros", label: "Macros", icon: "zap", perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT },
+            {
+                to: "/support/rules",
+                label: "Rules",
+                icon: "workflow",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.MANAGE_SUPPORT_RULES,
+            },
+            { to: "/support/stats", label: "Stats", icon: "bars", perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT },
+            {
+                to: "/support/settings",
+                label: "Support settings",
+                icon: "cog",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.MANAGE_SUPPORT_RULES,
+            },
         ],
     },
     {
