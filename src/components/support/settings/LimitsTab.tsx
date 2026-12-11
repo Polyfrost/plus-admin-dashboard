@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Bot, Check, Gauge, Hourglass, Lock, LockOpen, Pencil, Shield, ShieldAlert, ShieldPlus, SlidersHorizontal, Timer } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { useSupportAccess } from "@/lib/support/access";
 import { SupportError } from "@/lib/support/api";
+import { CATEGORIES, categoryLabel } from "@/lib/support/copy";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorNote, NotBuilt, QueryState, Spinner } from "@/components/support/shared";
 import { ChangeList, SaveDialog } from "@/components/support/settings/agent/common";
 import {
@@ -220,7 +223,7 @@ function RightNow({ config, status, error }: { config: AgentConfig; status: Agen
                             </>
                         }
                         percent={(status.spend_today_usd / Math.max(0.01, status.budget_today_usd)) * 100}
-                        help={`Each plan's credit left over the days to its grant. Counts Frost's turns plus screening, the daily audit and issue guesses.${
+                        help={`Each plan's credit left, spread over the days to its grant and weighted by weekday. Counts Frost's turns plus screening, the daily audit and issue guesses.${
                             payer ? ` Paid from ${payer.organization}, the ${ORDINALS[paying] ?? `${paying + 1}th`} of ${status.key_pool.length}.` : ""
                         }`}
                     />
@@ -242,8 +245,45 @@ function RightNow({ config, status, error }: { config: AgentConfig; status: Agen
     );
 }
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function useWeekdayWeights(config: AgentConfig) {
+    const stored = config.pacing.weekday_weights;
+    const [draft, setDraft] = useState<string[] | null>(null);
+    const text = (index: number) => draft?.[index] ?? String(stored[index] ?? "");
+    const values = WEEKDAYS.map((_, index) => (text(index) === "" ? Number.NaN : Number(text(index))));
+    const bad = (index: number) => !Number.isFinite(values[index]) || values[index] <= 0 || values[index] > 10;
+    const changed = draft !== null && values.some((value, index) => value !== stored[index]);
+    return {
+        text,
+        set: (index: number, value: string) =>
+            setDraft((previous) => {
+                const next = previous ?? WEEKDAYS.map((_, day) => String(stored[day] ?? ""));
+                return next.map((entry, day) => (day === index ? value : entry));
+            }),
+        bad: (index: number) => changed && bad(index),
+        changed,
+        invalid: changed && WEEKDAYS.some((_, index) => bad(index)),
+        reset: () => setDraft(null),
+        patch: () => (changed ? { pacing: { weekday_weights: values } } : {}),
+        rows: () =>
+            changed
+                ? [{ label: "Weekday weights", before: stored.join(", "), after: WEEKDAYS.map((_, index) => text(index)).join(", ") }]
+                : [],
+    };
+}
+
 function CapsCard({ config, canEdit, focused }: { config: AgentConfig; canEdit: boolean; focused: string | null }) {
-    const form = useNumbers(config, CAPS_AND_PACING);
+    const numbers = useNumbers(config, CAPS_AND_PACING);
+    const weights = useWeekdayWeights(config);
+    const form = {
+        ...numbers,
+        invalid: numbers.invalid || weights.invalid,
+        reset: () => {
+            numbers.reset();
+            weights.reset();
+        },
+    };
     return (
         <Card setting="support_agent.caps" className={focused === "support_agent.caps" || focused === "support_agent.pacing" ? "ring-2 ring-primary" : undefined}>
             <Head icon={<SlidersHorizontal />} title="Caps" right={<ManageGate />} />
@@ -262,7 +302,39 @@ function CapsCard({ config, canEdit, focused }: { config: AgentConfig; canEdit: 
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <NumberFields form={form} specs={PACING} canEdit={canEdit} focused={focused} idPrefix="pacing" />
             </div>
-            <SaveNumbers form={form} label="Save caps" canEdit={canEdit} always />
+            <div
+                data-setting="support_agent.pacing.weekday_weights"
+                className={cn("mt-3 flex flex-col gap-1.5 rounded-md", focused === "support_agent.pacing.weekday_weights" && "ring-2 ring-primary ring-offset-4 ring-offset-card")}
+            >
+                <span className="text-sm font-medium">Weekday weights</span>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                    {WEEKDAYS.map((day, index) => (
+                        <NumField
+                            key={day}
+                            id={`pacing-weekday-${index}`}
+                            label={<span className="text-xs font-normal text-muted-foreground">{day}</span>}
+                            value={weights.text(index)}
+                            onChange={(value) => weights.set(index, value)}
+                            disabled={!canEdit}
+                            invalid={weights.bad(index)}
+                            decimal
+                        />
+                    ))}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                    Each day's share of the budget. 1 is an average day, so 1.2 gets a fifth more. Each one is above 0 and at most 10.
+                </span>
+            </div>
+            <SaveNumbers
+                form={form}
+                label="Save caps"
+                canEdit={canEdit}
+                always
+                extraPatch={weights.patch()}
+                extraRows={weights.rows()}
+                dirtyExtra={weights.changed}
+                onSaved={weights.reset}
+            />
         </Card>
     );
 }
@@ -320,7 +392,34 @@ function SafetyKeys({ config, admin, focused }: { config: AgentConfig; admin: bo
                     validate={phraseError}
                     highlight={isFocused("human_only_keywords")}
                     preview={6}
-                    description="Same lists in each supported language. Self-harm and threats also raise priority and alert admins."
+                    description="A player who writes one of these goes straight to staff. Keep the same entries in each supported language."
+                />
+                {config.human_only_categories && (
+                    <HumanOnlyCategories
+                        values={config.human_only_categories}
+                        admin={admin}
+                        highlight={isFocused("human_only_categories")}
+                    />
+                )}
+                <ListEditor
+                    title="Self-harm and threats"
+                    path="self_harm_keywords"
+                    values={config.self_harm_keywords}
+                    canEdit={admin}
+                    validate={phraseError}
+                    highlight={isFocused("self_harm_keywords")}
+                    preview={6}
+                    description="These go straight to staff too, and the ticket also gets high priority and alerts admins."
+                />
+                <ListEditor
+                    title="Data loss and account security"
+                    path="data_loss_keywords"
+                    values={config.data_loss_keywords}
+                    canEdit={admin}
+                    validate={phraseError}
+                    highlight={isFocused("data_loss_keywords")}
+                    preview={6}
+                    description="The ticket gets high priority. Frost asks once for the details staff need, then hands off."
                 />
                 <ListEditor
                     title="Money patterns"
@@ -343,6 +442,93 @@ function SafetyKeys({ config, admin, focused }: { config: AgentConfig; admin: bo
                 <Screening config={config} admin={admin} focused={focused} />
             </div>
         </Card>
+    );
+}
+
+function HumanOnlyCategories({ values, admin, highlight }: { values: string[]; admin: boolean; highlight: boolean }) {
+    const [draft, setDraft] = useState<string[] | null>(null);
+    const [confirming, setConfirming] = useState(false);
+    const save = useSaveAgent();
+    const options = [...CATEGORIES, ...values.filter((value) => !CATEGORIES.includes(value))];
+    const picked = options.filter((option) => (draft ?? values).includes(option));
+    const dirty = draft !== null && (picked.length !== values.length || picked.some((value) => !values.includes(value)));
+    const names = (items: string[]) => (items.length ? items.map(categoryLabel).join(", ") : "None");
+    const confirm = (reason: string) =>
+        save.mutate(
+            { patch: { human_only_categories: picked }, reason },
+            {
+                onSuccess: () => {
+                    setConfirming(false);
+                    setDraft(null);
+                    toast.success("Human-only categories saved.");
+                },
+            },
+        );
+    return (
+        <div
+            data-setting="support_agent.human_only_categories"
+            className={cn("flex min-w-0 flex-col gap-2 rounded-md", highlight && "ring-2 ring-primary ring-offset-4 ring-offset-card")}
+        >
+            <div className="flex items-center gap-2">
+                <span className="text-[13px] font-medium">Human-only categories</span>
+                <span className="text-xs text-muted-foreground">{values.length}</span>
+                {draft === null && (
+                    <Button variant="ghost" size="xs" className="ml-auto" disabled={!admin} onClick={() => setDraft(values)}>
+                        <Pencil />
+                        Edit
+                    </Button>
+                )}
+            </div>
+            {draft === null ? (
+                <div className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-input px-2 py-1.5">
+                    {values.length === 0 ? (
+                        <span className="px-1 text-xs text-muted-foreground">Empty</span>
+                    ) : (
+                        values.map((value) => (
+                            <span key={value} className="inline-flex h-[22px] max-w-full items-center truncate rounded-md bg-muted px-2 text-xs">
+                                {categoryLabel(value)}
+                            </span>
+                        ))
+                    )}
+                </div>
+            ) : (
+                <div className="flex flex-col gap-2 rounded-lg border p-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {options.map((option) => (
+                            <label key={option} className="flex items-center gap-2 text-[13px]">
+                                <Checkbox
+                                    checked={picked.includes(option)}
+                                    onCheckedChange={(checked) =>
+                                        setDraft(checked === true ? [...picked, option] : picked.filter((value) => value !== option))
+                                    }
+                                />
+                                {categoryLabel(option)}
+                            </label>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="ghost" onClick={() => setDraft(null)}>
+                            Cancel
+                        </Button>
+                        <Button onClick={() => setConfirming(true)} disabled={!dirty}>
+                            Save
+                        </Button>
+                    </div>
+                </div>
+            )}
+            <p className="text-xs text-muted-foreground">Tickets in these categories go straight to staff. Frost never answers them.</p>
+            <SaveDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title="Save human-only categories?"
+                description="Frost uses the new list from its next request."
+                busy={save.isPending}
+                error={save.error}
+                onConfirm={confirm}
+            >
+                <ChangeList rows={[{ label: "Human-only categories", before: names(values), after: names(picked) }]} />
+            </SaveDialog>
+        </div>
     );
 }
 

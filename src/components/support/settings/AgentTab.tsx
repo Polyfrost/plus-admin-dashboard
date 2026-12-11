@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, History, Lock, Power, Timer, UsersRound } from "lucide-react";
+import { ArrowDown, History, Inbox, Lock, Power, Timer, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSupportAccess } from "@/lib/support/access";
 import { CATEGORIES } from "@/lib/support/copy";
@@ -15,6 +15,8 @@ import {
     useHistory,
     useProjectList,
     useSaveAgent,
+    useSaveServerSettings,
+    useServerSettings,
     useSettingFocus,
     type AgentConfig,
 } from "@/components/support/settings/agent/data";
@@ -138,6 +140,7 @@ function AgentSettingsView({ config }: { config: AgentConfig }) {
                 <div className="flex min-w-0 flex-col gap-3">
                     <PersonaTest config={config} canEdit={canEdit} highlight={focused === "support_agent.persona_test"} />
                     <TimingCard config={config} canEdit={canEdit} focused={focused} />
+                    {access.admin && <FeedCard highlight={focused === "support.feed_all_tickets"} />}
                     <KillSwitchCard config={config} canEdit={canEdit} highlight={focused === "support_agent.enabled"} />
                 </div>
             </div>
@@ -195,6 +198,62 @@ function TimingCard({ config, canEdit, focused }: { config: AgentConfig; canEdit
                 <NumberFields form={form} specs={TIMING} canEdit={canEdit} focused={focused} idPrefix="timing" />
             </div>
             <SaveNumbers form={form} label="Save timing" canEdit={canEdit} />
+        </Card>
+    );
+}
+
+function FeedCard({ highlight }: { highlight: boolean }) {
+    const server = useServerSettings(true);
+    const save = useSaveServerSettings();
+    const [pending, setPending] = useState<boolean | null>(null);
+    const current = server.data?.support?.feed_all_tickets;
+    const confirm = (reason: string) => {
+        if (pending === null) return;
+        save.mutate(
+            { patch: { support: { feed_all_tickets: pending } }, reason },
+            {
+                onSuccess: () => {
+                    setPending(null);
+                    toast.success(pending ? "The feed shows every ticket Frost owns." : "The feed shows Frost's tickets only when they need a person.");
+                },
+            },
+        );
+    };
+    return (
+        <Card setting="support.feed_all_tickets" className={highlight ? "ring-2 ring-primary" : undefined}>
+            <Head
+                icon={<Inbox />}
+                title="Frost's tickets in the feed"
+                right={
+                    <Switch
+                        checked={current ?? false}
+                        disabled={current === undefined}
+                        onCheckedChange={(checked) => setPending(checked)}
+                        aria-label="Show all of Frost's tickets in the feed"
+                    />
+                }
+            />
+            <p className="mt-1.5 text-xs leading-4 text-muted-foreground">
+                {current
+                    ? "On. Every ticket Frost owns shows in the panel feed."
+                    : "Off. Frost's tickets show only when they need a person, like a handoff, a flag or a draft to check."}
+            </p>
+            {server.error ? <p className="mt-1.5 text-xs text-destructive">Couldn't load this setting.</p> : null}
+            <SaveDialog
+                open={pending !== null}
+                onOpenChange={(open) => {
+                    if (!open) setPending(null);
+                }}
+                title={pending ? "Show all of Frost's tickets in the feed?" : "Show only Frost's tickets that need a person?"}
+                description={
+                    pending
+                        ? "From now on, every open ticket Frost owns gets a feed item. The feed gets much busier."
+                        : "From now on, Frost's tickets get a feed item only when they need a person."
+                }
+                busy={save.isPending}
+                error={save.error}
+                onConfirm={confirm}
+            />
         </Card>
     );
 }

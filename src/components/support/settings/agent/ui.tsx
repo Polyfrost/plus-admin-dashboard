@@ -245,6 +245,7 @@ export function SuffixInput({
     suffix,
     disabled,
     invalid,
+    decimal,
 }: {
     id?: string;
     value: string;
@@ -252,6 +253,7 @@ export function SuffixInput({
     suffix?: string;
     disabled?: boolean;
     invalid?: boolean;
+    decimal?: boolean;
 }) {
     return (
         <label
@@ -264,11 +266,11 @@ export function SuffixInput({
         >
             <input
                 id={id}
-                inputMode="numeric"
+                inputMode={decimal ? "decimal" : "numeric"}
                 value={value}
                 disabled={disabled}
                 aria-invalid={invalid || undefined}
-                onChange={(event) => onChange(event.target.value.replace(/[^\d]/g, ""))}
+                onChange={(event) => onChange(event.target.value.replace(decimal ? /[^\d.]/g : /[^\d]/g, ""))}
                 className="h-full min-w-0 flex-1 bg-transparent tabular-nums outline-none disabled:cursor-not-allowed"
             />
             {suffix && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{suffix}</span>}
@@ -288,6 +290,7 @@ export function NumField({
     setting,
     highlight,
     className,
+    decimal,
 }: {
     id: string;
     label: ReactNode;
@@ -300,6 +303,7 @@ export function NumField({
     setting?: string;
     highlight?: boolean;
     className?: string;
+    decimal?: boolean;
 }) {
     return (
         <div
@@ -309,7 +313,7 @@ export function NumField({
             <label htmlFor={id} className="text-sm font-medium">
                 {label}
             </label>
-            <SuffixInput id={id} value={value} onChange={onChange} suffix={suffix} disabled={disabled} invalid={invalid} />
+            <SuffixInput id={id} value={value} onChange={onChange} suffix={suffix} disabled={disabled} invalid={invalid} decimal={decimal} />
             {help && <span className="text-xs text-muted-foreground">{help}</span>}
         </div>
     );

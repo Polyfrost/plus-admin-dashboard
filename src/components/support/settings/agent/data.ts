@@ -34,6 +34,7 @@ export interface AgentConfig {
         opus_off_percent: number;
         new_tickets_off_percent: number;
         hard_stop_percent: number;
+        weekday_weights: number[];
     };
     quiet_window_secs: number;
     watchdog_minutes: number;
@@ -46,6 +47,9 @@ export interface AgentConfig {
     link_approval_timeout_secs: number;
     human_keywords: string[];
     human_only_keywords: string[];
+    human_only_categories?: string[];
+    self_harm_keywords: string[];
+    data_loss_keywords: string[];
     money_patterns: string[];
     secret_patterns: string[];
     screening: {
@@ -104,7 +108,7 @@ export interface HistoryPage {
 }
 
 export interface ServerSettings {
-    support?: { queue?: { max_per_contact?: number } };
+    support?: { queue?: { max_per_contact?: number }; feed_all_tickets?: boolean };
     support_kb?: { fresh_since?: string | null };
     [section: string]: unknown;
 }
