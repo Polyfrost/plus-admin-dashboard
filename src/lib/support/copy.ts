@@ -219,6 +219,8 @@ export const HANDOFF_REASONS: Record<string, string> = {
     upset: "Player is upset with support",
     not_this_incident: "Not this incident",
     agent_off: "Agent off for this category",
+    self_harm: "Self-harm or threats",
+    human: "Asked for a person",
 };
 
 export function handoffLabel(reason: string | null | undefined): string {
@@ -252,6 +254,7 @@ export const ALERT_LABELS: Record<string, string> = {
     incident_fix_unreached: "An incident fix hasn't reached some players after 14 days",
     github_app_suspended: "The GitHub app was suspended",
     safety_threat: "A player may be in danger",
+    admin_alert: "Admin alert",
 };
 
 export function alertLabel(kind: string): string {

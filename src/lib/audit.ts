@@ -318,3 +318,41 @@ export function dayLabel(iso: string) {
     if (date.toDateString() === new Date().toDateString()) return "Today";
     return date.toLocaleDateString([], { month: "short", day: "numeric", ...(date.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
 }
+
+export function adminAlertText(data: Record<string, unknown>): string {
+    const text = (key: string) => (typeof data[key] === "string" && data[key] ? (data[key] as string) : undefined);
+    const count = (key: string) => (typeof data[key] === "number" ? (data[key] as number) : 0);
+    const who = text("actor_name") ?? (data.api_token_id != null ? "An API token" : "Someone");
+    const player = text("player_name") ?? "a player";
+    const role = text("role");
+    let what: string;
+    switch (text("action")) {
+        case "impersonation": {
+            const mode = text("mode") === "full" ? " with changes allowed" : text("mode") === "read_only" ? " to look only" : "";
+            const reason = text("reason");
+            what = `${who} signed in as ${player}${mode}.${reason ? ` Reason: ${reason}` : ""}`;
+            break;
+        }
+        case "role_given":
+            what = `${who} gave ${player} the ${role ?? "a"} role.`;
+            break;
+        case "role_powered": {
+            const members = count("members");
+            what = `${who} gave the ${role ?? "a"} role admin-level permissions. It has ${members} ${members === 1 ? "member" : "members"}.`;
+            break;
+        }
+        case "api_token":
+            what = `${who} created an API token with wide permissions${text("label") ? `: ${text("label")}` : ""}.`;
+            break;
+        case "settings":
+            what = `${who} changed server settings.`;
+            break;
+        case "bulk_revoke":
+            what = `${who} removed ${count("grants")} cosmetics from ${count("players")} players.`;
+            break;
+        default:
+            what = `${who} made a change that needs a look.`;
+    }
+    if (text("via") === "mcp") return `${what} Sent through ${text("client_name") ?? "an MCP client"}.`;
+    return what;
+}
