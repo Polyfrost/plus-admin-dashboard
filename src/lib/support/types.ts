@@ -796,6 +796,7 @@ export interface ProjectMaintainer {
     id: number;
     name: string | null;
     outside: boolean;
+    away_until?: string | null;
 }
 
 export type NewProject = Omit<

@@ -1,8 +1,11 @@
-import { Lock } from "lucide-react";
+import { useState } from "react";
+import { ArrowRightLeft, Lock } from "lucide-react";
 import { ago } from "@/lib/support/format";
 import { useTicket } from "@/components/support/ticket/context";
 import { Block, Fields, Hint, Row, projectName, useProjects } from "@/components/support/ticket/sidebar/common";
 import { ActionsSection } from "@/components/support/ticket/sidebar/ActionsSection";
+import { askedIds, canPass } from "@/components/support/ticket/sidebar/escalation";
+import { PassToDialog } from "@/components/support/ticket/sidebar/PassToDialog";
 import { LinkedIssues } from "@/components/support/ticket/sidebar/LinkedIssues";
 import { OwnerSection } from "@/components/support/ticket/sidebar/OwnerSection";
 import { PlayerSection, clientInfoText } from "@/components/support/ticket/sidebar/PlayerSection";
@@ -11,16 +14,20 @@ import { ScreeningSection } from "@/components/support/ticket/sidebar/ScreeningS
 import { TestBuilds } from "@/components/support/ticket/sidebar/TestBuilds";
 import { TicketFields } from "@/components/support/ticket/sidebar/TicketFields";
 import { StaffAvatar } from "@/components/support/ticket/ui";
+import { Button } from "@/components/ui/button";
 import { PhoneSheetProvider, SidebarDialogsProvider } from "@/components/support/ticket/sidebar/ui";
 
 function MaintainerOwner() {
-    const { ticket } = useTicket();
+    const { ticket, access } = useTicket();
     const projects = useProjects();
+    const [passing, setPassing] = useState(false);
+    const pass = canPass(ticket, access);
     const owner = ticket.assignee_name;
     const persona = ticket.persona ?? "Frost";
     const ownerLine =
         ticket.ownership === "agent" ? `${persona} owns this ticket` : owner ? `${owner} owns this ticket` : "Nobody owns this ticket yet";
     const project = projectName(projects.data, ticket.project_ids[0]);
+    const askedMe = access.userId !== null && askedIds(ticket).has(access.userId);
     return (
         <Block title={ticket.escalated_at ? "Escalation" : "Owner"}>
             <div className="flex min-w-0 items-center gap-2.5">
@@ -28,10 +35,22 @@ function MaintainerOwner() {
                 <div className="flex min-w-0 flex-col leading-[18px]">
                     <b className="truncate text-sm font-medium">{ownerLine}</b>
                     <span className="text-xs text-muted-foreground">
-                        {ticket.escalated_at ? `Escalated to ${project} ${ago(ticket.escalated_at)}` : `Linked to a ${project} issue`}
+                        {ticket.escalated_at
+                            ? `Escalated to ${project} ${ago(ticket.escalated_at)}${askedMe ? " · you were asked" : ""}`
+                            : `Linked to a ${project} issue`}
                     </span>
                 </div>
             </div>
+            {pass && (
+                <>
+                    <Button size="sm" variant="outline" className="self-start" onClick={() => setPassing(true)}>
+                        <ArrowRightLeft />
+                        Pass to…
+                    </Button>
+                    <Hint>A note or helper reply from you clears it.</Hint>
+                    <PassToDialog open={passing} onOpenChange={setPassing} />
+                </>
+            )}
         </Block>
     );
 }

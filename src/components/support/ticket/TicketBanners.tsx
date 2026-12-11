@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Check, CircleCheck, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/support/api";
@@ -7,15 +8,18 @@ import type { Resolution, TicketDetail } from "@/lib/support/types";
 import { Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { putTicket, useAction, useCanWrite } from "@/components/support/ticket/sidebar/common";
-import { useClearEscalation } from "@/components/support/ticket/sidebar/escalation";
+import { canPass, useClearEscalation } from "@/components/support/ticket/sidebar/escalation";
+import { PassToDialog } from "@/components/support/ticket/sidebar/PassToDialog";
 import { TkBanner } from "@/components/support/ticket/ui";
 import { Button } from "@/components/ui/button";
 
 export function EscalationBanner() {
-    const { ticket } = useTicket();
+    const { ticket, access } = useTicket();
     const canWrite = useCanWrite();
     const clearEscalation = useClearEscalation(ticket.id);
+    const [passing, setPassing] = useState(false);
     if (!ticket.escalated_at || ticket.view !== "full") return null;
+    const pass = canPass(ticket, access);
     const maintainer = ticket.escalated_to?.name ?? null;
     const note = ticket.escalation_note?.trim();
     const clear = () =>
@@ -28,11 +32,21 @@ export function EscalationBanner() {
             tone="violet"
             icon={<CircleHelp />}
             actions={
-                canWrite && (
-                    <Button variant="outline" size="xs" disabled={clearEscalation.isPending} onClick={clear}>
-                        {clearEscalation.isPending && <Spinner />}
-                        Clear
-                    </Button>
+                (pass || canWrite) && (
+                    <>
+                        {pass && (
+                            <Button variant="outline" size="xs" onClick={() => setPassing(true)}>
+                                Pass to…
+                            </Button>
+                        )}
+                        {canWrite && (
+                            <Button variant="outline" size="xs" disabled={clearEscalation.isPending} onClick={clear}>
+                                {clearEscalation.isPending && <Spinner />}
+                                Clear
+                            </Button>
+                        )}
+                        {pass && <PassToDialog open={passing} onOpenChange={setPassing} />}
+                    </>
                 )
             }
         >

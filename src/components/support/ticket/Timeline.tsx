@@ -72,6 +72,20 @@ export function Timeline() {
         const mergeTargets = new Map<number, string>();
         for (const message of ticket.messages) if (message.merged_into_id) mergeTargets.set(message.id, message.merged_into_id);
         const folded = new Set<number>();
+        const split = ticket.events.find((event) => event.kind === "merge" && event.data.action === "split_from");
+        const splitNumber = split ? dataNumber(split.data, "number") : null;
+        if (split && splitNumber !== null) {
+            const splitAt = new Date(split.created_at).getTime();
+            const line = ticket.messages.find(
+                (message) =>
+                    message.author_kind === "system" &&
+                    !message.internal &&
+                    message.id !== welcome &&
+                    message.content.includes(`#${splitNumber}`) &&
+                    Math.abs(new Date(message.created_at).getTime() - splitAt) < 60_000,
+            );
+            if (line) folded.add(line.id);
+        }
         for (const event of ticket.events) {
             const messageId = dataNumber(event.data, "message_id");
             if (messageId !== null && messageIds.has(messageId)) {
@@ -131,8 +145,8 @@ export function Timeline() {
             })),
             ...lines.map((event) => ({
                 kind: "event" as const,
-                at: new Date(event.created_at).getTime(),
-                order: event.kind === "status" && event.data.reason === "created" ? -1 : 1,
+                at: event === split && welcome !== null ? start : new Date(event.created_at).getTime(),
+                order: event === split && welcome !== null ? -2 : event.kind === "status" && event.data.reason === "created" ? -1 : 1,
                 event,
             })),
         ];

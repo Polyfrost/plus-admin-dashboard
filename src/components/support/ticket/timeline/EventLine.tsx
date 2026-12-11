@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import {
     AlertTriangle,
     ArrowRightLeft,
+    ChevronsUp,
     CircleCheck,
+    CircleHelp,
     CircleSlash,
     Copy,
     Gamepad,
@@ -53,6 +55,7 @@ import { isMe } from "@/lib/support/access";
 import { clock, day, atClock, clockInline } from "@/lib/support/format";
 import type { Project, RequestKind, SupportRequest, TicketDetail, TicketEvent, TicketStatus } from "@/lib/support/types";
 import { useTicket } from "@/components/support/ticket/context";
+import { nameOf, useStaffNames } from "@/components/support/ticket/sidebar/escalation";
 import { ScreenEvent } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
 import { SysLine } from "@/components/support/ticket/ui";
@@ -164,7 +167,32 @@ function span(minutes: number): string {
     return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
-function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string, string>, self: boolean): Described | null {
+function byAgent(event: TicketEvent): boolean {
+    return dataString(event.data, "by") === "agent" || !!event.data.run_id;
+}
+
+function systemName(ticket: TicketDetail, event: TicketEvent, persona: string): string {
+    if (byAgent(event)) return persona;
+    if (dataString(event.data, "by") === "handoff") {
+        const at = new Date(event.created_at).getTime();
+        let handoff: TicketEvent | null = null;
+        for (const item of ticket.events) {
+            if (item.kind !== "handoff" || new Date(item.created_at).getTime() > at + 1000) continue;
+            if (!handoff || new Date(item.created_at).getTime() >= new Date(handoff.created_at).getTime()) handoff = item;
+        }
+        if (handoff && byAgent(handoff)) return persona;
+    }
+    return "Intake";
+}
+
+function describe(
+    event: TicketEvent,
+    ticket: TicketDetail,
+    projects: Map<string, string>,
+    people: Map<number, string>,
+    self: boolean,
+    list: Project[],
+): Described | null {
     const data = event.data;
     const actor = event.actor_name;
     const who = actor ?? "Someone";
@@ -188,6 +216,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
                 }
                 return { icon: OPENED_ICONS[source] ?? <CircleDot />, text: parts.join(" · "), time: false };
             }
+            if (reason === "split") return null;
             if (reason === "contact_reply") {
                 const from = dataString(data, "from");
                 if (from === "resolved" || from === "closed") {
@@ -226,7 +255,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
                                 ) : (
                                     name
                                 )}{" "}
-                                and resolved this ticket: {resolution}
+                                and resolved this ticket: {resolutionLabel(resolution)}
                             </>
                         ),
                         time: false,
@@ -234,7 +263,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
                 }
                 return {
                     icon: by ? <CircleCheck /> : <CircleDot />,
-                    text: by ? `${by} resolved this ticket: ${resolution}` : `Resolved as ${resolutionLabel(resolution)}`,
+                    text: by ? `${by} resolved this ticket: ${resolutionLabel(resolution)}` : `Resolved as ${resolutionLabel(resolution)}`,
                     time: !by,
                 };
             }
@@ -255,12 +284,18 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
         case "auto_release":
             return { icon: <Hand />, text: "Released after 36 h with no reply from the owner. It's up for grabs." };
         case "away_release":
+            if (solvedAt(ticket, event)) return { icon: <Hand />, text: "Released because the owner is away" };
             return { icon: <Hand />, text: "Released because the owner is away. It's up for grabs." };
+        case "handover_request":
+            return { icon: <ArrowRightLeft />, text: `${who} asked ${nameOf(people, data.owner_id, "the owner")} to hand this over` };
+        case "handover_kept":
+            return { icon: <ArrowRightLeft />, text: `${who} kept this ticket` };
         case "takeover": {
             const from = dataString(data, "from_name") ?? (data.from === "agent" || !data.from ? persona : null);
             return { icon: <UserCheck />, text: from ? `${who} took over from ${from}` : `${who} took over this ticket` };
         }
         case "assign": {
+            if (data.to === "agent") return { icon: <Bot />, text: `${actor ?? systemName(ticket, event, persona)} assigned this to ${persona}` };
             const to = dataString(data, "to_name") ?? dataString(data, "assignee_name");
             if (data.to === null && !to) return { icon: <UserRound />, text: `${who} removed the assignee` };
             return { icon: <UserRound />, text: to ? `${who} assigned this to ${to}` : `${who} assigned this ticket` };
@@ -295,6 +330,10 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
         case "project": {
             const names = dataStrings(data, "to").map((id) => projects.get(id) ?? "a project");
             const list = names.length ? names.join(", ") : "none";
+            if (data.by === "pass") {
+                const primary = dataStrings(data, "to")[0];
+                return primary ? { icon: <Tag />, text: `${projects.get(primary) ?? "Another project"} is now the primary project`, time: false } : null;
+            }
             if (dataString(data, "reason") === "rule") return { icon: <Tag />, text: `A rule set the projects to ${list}` };
             return { icon: <Tag />, text: actor ? `${actor} set the projects to ${list}` : `Projects set to ${list}` };
         }
@@ -311,8 +350,17 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
             const parts: string[] = [];
             if (added.length) parts.push(`added ${added.join(", ")}`);
             if (removed.length) parts.push(`removed ${removed.join(", ")}`);
-            const subject = actor ?? (dataString(data, "reason") === "rule" ? "A rule" : "Someone");
+            const subject = actor ?? (dataString(data, "reason") === "rule" ? "A rule" : systemName(ticket, event, persona));
             return { icon: <Tag />, text: `${subject} ${parts.join(" and ") || "changed the tags"}` };
+        }
+        case "priority": {
+            const to = dataNumber(data, "to");
+            const level = to === null ? "a new level" : to > 0 ? "High" : "Normal";
+            const reason = lower(handoffLabel(dataString(data, "reason")));
+            return {
+                icon: <ChevronsUp />,
+                text: `${actor ?? systemName(ticket, event, persona)} set the priority to ${level}${reason ? `: ${reason}` : ""}`,
+            };
         }
         case "link": {
             if (action === "slot") {
@@ -376,15 +424,43 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
             if (action === "cleared" || action === "removed" || data.escalated === false) {
                 return { icon: <Siren />, text: `${who} took this off Needs dev` };
             }
+            if (action === "next") {
+                const hours = dataNumber(data, "after_hours") ?? 24;
+                return {
+                    icon: <Clock />,
+                    text: `No answer from ${nameOf(people, data.from_user_id)} in ${hours} h, so ${nameOf(people, data.notified_user_id)} was asked too.`,
+                    time: false,
+                };
+            }
+            if (action === "pass") {
+                const to = (data.to ?? {}) as Record<string, unknown>;
+                const project = typeof to.project_id === "string" ? projects.get(to.project_id) ?? "another project" : null;
+                const asked = nameOf(people, data.notified_user_id);
+                if (project) return { icon: <ArrowRightLeft />, text: `${who} passed it to ${project} · asked ${asked}` };
+                const userId = Number(to.user_id ?? data.notified_user_id);
+                const home = ticket.project_ids
+                    .map((id) => list.find((item) => item.id === id))
+                    .find((item) => item?.maintainer_ids.includes(userId));
+                return { icon: <ArrowRightLeft />, text: `${who} passed the escalation to ${asked}${home ? ` (${home.name})` : ""}` };
+            }
+            const escalatedTo = projects.get(dataString(data, "project_id") ?? "");
+            if (escalatedTo) {
+                const by = data.run_id ? persona : who;
+                const asked = data.notified_user_id != null ? ` · asked ${nameOf(people, data.notified_user_id)}` : "";
+                return { icon: <CircleHelp />, text: `${by} escalated to ${escalatedTo}${asked}` };
+            }
             return { icon: <Siren />, text: `${who} sent this to a developer${note ? `: ${note}` : ""}`, tone: "warn" };
         }
         case "snooze": {
             const until = dataString(data, "until") ?? dataString(data, "snoozed_until");
-            const version = dataString(data, "version");
+            const release = (data.release ?? {}) as Record<string, unknown>;
+            const version = dataString(data, "version") ?? dataString(release, "version");
             if (!until && !version) return { icon: <Bell />, text: actor ? `${actor} ended the snooze` : "The snooze ended" };
+            const product = projects.get(dataString(release, "project_id") ?? "") ?? null;
+            const target = [product, version].filter(Boolean).join(" ");
             return {
                 icon: <Bell />,
-                text: `${who} snoozed this ${version ? `until ${version} is out` : `until ${clock(until)}`}`,
+                text: `${who} snoozed this ${version ? `until ${target} is out` : `until ${clock(until)}`}`,
             };
         }
         case "rule": {
@@ -399,7 +475,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
         case "language": {
             const to = languageLabel(dataString(data, "to"));
             if (data.by === "discord_locale") return { icon: <Languages />, text: `Language set to ${to} from the player's Discord language` };
-            return { icon: <Languages />, text: `${who} set the language to ${to}` };
+            return { icon: <Languages />, text: `${actor ?? systemName(ticket, event, persona)} set the language to ${to}` };
         }
         case "choice": {
             const outcome = dataString(data, "outcome");
@@ -512,6 +588,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
             );
             const by = actor ?? (data.by_agent === true ? persona : who);
             if (action === "draft") return { icon: <CircleDot />, text: <>{who} saved an issue draft for {repo ?? "GitHub"}</> };
+            if (action === "discarded") return { icon: <CircleDot />, text: <>{who} discarded the issue draft for {repo ?? "GitHub"}</> };
             if (action === "unlinked") return { icon: <CircleDot />, text: <>{who} unlinked {linked}</> };
             if (action === "linked" && data.again === true) {
                 const reports = dataNumber(data, "reports_after_fix");
@@ -657,6 +734,7 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
             const product = projects.get(dataString(data, "project_id") ?? "") ?? null;
             const fix = version ? [product, version].filter(Boolean).join(" ") : null;
             const watch = data.watch_id ? ", release watch added" : "";
+            if (action === "outcome") return null;
             if (action === "bad" || data.bad === true) return { icon: <FlaskConical />, text: `${who} marked ${label ? `the ${build}` : build} bad` };
             if (action === "updated") {
                 if (!fix) return null;
@@ -709,6 +787,19 @@ function describe(event: TicketEvent, ticket: TicketDetail, projects: Map<string
     }
 }
 
+function solvedAt(ticket: TicketDetail, event: TicketEvent): boolean {
+    const at = new Date(event.created_at).getTime();
+    let latest: TicketEvent | null = null;
+    for (const item of ticket.events) {
+        if (item.kind !== "status") continue;
+        const time = new Date(item.created_at).getTime();
+        if (time > at) continue;
+        if (!latest || time >= new Date(latest.created_at).getTime()) latest = item;
+    }
+    const status = latest ? dataString(latest.data, "to") : null;
+    return status === "resolved" || status === "closed";
+}
+
 function listNames(names: string[]): string {
     if (names.length <= 1) return names.join("");
     return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -731,10 +822,11 @@ export function EventLine({
 }) {
     const phone = useIsMobile();
     const { access } = useTicket();
+    const people = useStaffNames(ticket, access.view);
     if (event.kind === "screen") return <ScreenEvent ticket={ticket} event={event} />;
     if (event.kind === "escalate" && ticket.view === "maintainer") return null;
     const map = new Map(projects.map((project) => [project.id, project.name]));
-    const described = describe(event, ticket, map, phone && isMe(access, event.actor_user_id, event.actor_name));
+    const described = describe(event, ticket, map, people, phone && isMe(access, event.actor_user_id, event.actor_name), projects);
     if (!described) return null;
     return (
         <SysLine

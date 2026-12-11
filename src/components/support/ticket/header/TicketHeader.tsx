@@ -28,6 +28,7 @@ import { duration } from "@/lib/support/format";
 import type { Resolution, TicketDetail, TicketUpdate } from "@/lib/support/types";
 import { DiscordMark, InsetDialog, Spinner, StatusPill } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
+import { latestMoveOn, nameOf, useStaffNames } from "@/components/support/ticket/sidebar/escalation";
 import { hasFiledIssue } from "@/components/support/ticket/ResolveDialog";
 import { RequestSheet } from "@/components/support/ticket/header/RequestSheet";
 import { RequestsRow } from "@/components/support/ticket/header/RequestsRow";
@@ -407,6 +408,7 @@ export function TicketHeader() {
                     {ticket.escalated_at && ticket.view === "full" && (
                         <p className="-mt-1.5 text-xs text-muted-foreground">A maintainer's note or reply clears this and notifies you.</p>
                     )}
+                    {ticket.escalated_at && ticket.view === "full" && <MoveOnLine ticket={ticket} />}
                     <Chips ticket={ticket} />
                     <div className={cn("flex-wrap items-center gap-x-1.5 gap-y-2", !selection.active && !maintainer && !readOnly ? "hidden md:flex" : "hidden")}>
                         <RequestsRow />
@@ -471,6 +473,20 @@ export function TicketHeader() {
                 </InsetDialog>
             )}
         </>
+    );
+}
+
+function MoveOnLine({ ticket }: { ticket: TicketDetail }) {
+    const { access } = useTicket();
+    const names = useStaffNames(ticket, access.view);
+    const step = latestMoveOn(ticket);
+    if (!step) return null;
+    const hours = typeof step.data.after_hours === "number" ? step.data.after_hours : 24;
+    return (
+        <p className="-mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock className="size-3 shrink-0" />
+            No answer from {nameOf(names, step.data.from_user_id)} in {hours} h, so {nameOf(names, step.data.notified_user_id)} was asked too.
+        </p>
     );
 }
 
