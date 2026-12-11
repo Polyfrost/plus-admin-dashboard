@@ -26,6 +26,14 @@ function routeConsentLink() {
 routeConsentLink();
 restoreSignInRoute();
 
+function routeGithubReturn() {
+    const github = new URLSearchParams(location.search).get("github");
+    if (!github || !/\/issues\/?$/.test(location.pathname)) return;
+    history.replaceState(null, "", `${import.meta.env.BASE_URL}#/issues?github=${encodeURIComponent(github)}`);
+}
+
+routeGithubReturn();
+
 // Tanstack Query Client
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -61,7 +69,7 @@ declare module "@tanstack/react-router" {
 }
 
 function AppToaster() {
-    const support = useRouterState({ router, select: (state) => state.location.pathname.startsWith("/support") });
+    const support = useRouterState({ router, select: (state) => /^\/(support|issues)(\/|$)/.test(state.location.pathname) });
     return support ? null : <Toaster position="bottom-right" />;
 }
 

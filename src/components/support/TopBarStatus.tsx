@@ -152,6 +152,6 @@ export function useSupportNavBadges(permissions: bigint): Record<string, NavBadg
     if (items) badges["/support/feed"] = count(items.items.length, items.more, true);
     if (activeIds) badges["/support/incidents"] = count(activeIds.size, false, false);
     const asks = listOf(needsYou.data);
-    if (asks) badges["/support/issues"] = count(asks.items.length, asks.more, false);
+    if (asks) badges["/issues"] = count(asks.items.length, asks.more, false);
     return badges;
 }
