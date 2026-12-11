@@ -21,6 +21,7 @@ import {
 } from "@/components/support/me/AwayCard";
 import { ConnectClientCard } from "@/components/support/me/ConnectClientCard";
 import { PhonePush, PushCard } from "@/components/support/me/PushCard";
+import { MyActivity } from "@/components/audit/History";
 
 let sheetOpen = false;
 const listeners = new Set<() => void>();
@@ -151,6 +152,7 @@ function StatusBody({
             <ErrorNote error={form.error} />
             <PushCard status={status} access={access} />
             <ConnectClientCard collapsible={collapsibleClient} />
+            <MyActivity />
         </>
     );
 }
@@ -175,6 +177,7 @@ function PhoneStatusBody({ status, form }: { status: StaffStatus | undefined; fo
             {warn && <p className="text-xs text-muted-foreground">{claimedGoBack(claimed)}.</p>}
             <ErrorNote error={form.error} />
             <PhonePush status={status} />
+            <MyActivity />
         </>
     );
 }

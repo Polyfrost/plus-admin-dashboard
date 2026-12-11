@@ -78,6 +78,7 @@ import {
     friendlyError,
     useStoreSearch,
 } from "./kit";
+import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 
 /** A bundle, or a cosmetic unit sold on its own. */
 type Product =
@@ -555,6 +556,7 @@ function ProductEditor({
     section: "details" | "listing" | "regions";
     onDeleted: () => void;
 }) {
+    const canHistory = useCanSeeHistory() && product.kind === "bundles";
     return (
         <>
             <SheetHeader className="flex-row items-center gap-3 border-b pr-12">
@@ -572,6 +574,7 @@ function ProductEditor({
                     <TabsTrigger value="details">Details</TabsTrigger>
                     {canStore && <TabsTrigger value="listing">Listing rules</TabsTrigger>}
                     {canStore && <TabsTrigger value="regions">Regional prices</TabsTrigger>}
+                    {canHistory && <TabsTrigger value="history">History</TabsTrigger>}
                 </TabsList>
                 <TabsContent value="details" className="pt-2">
                     <ProductDetails product={product} units={units} collections={collections} canManage={canManage} />
@@ -586,6 +589,11 @@ function ProductEditor({
                             <RegionalPrices product={product} />
                         </TabsContent>
                     </>
+                )}
+                {canHistory && (
+                    <TabsContent value="history" className="pt-2">
+                        <AuditHistory target={String(product.id)} name={row.name} noun="bundle" />
+                    </TabsContent>
                 )}
             </Tabs>
         </>

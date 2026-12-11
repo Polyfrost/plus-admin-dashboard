@@ -27,6 +27,7 @@ import { useCoverMaker, useCoverUpload, variantCoverRequest } from "@/components
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -85,6 +86,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
     const grouped = unit.group_id !== null;
     const multi = unit.variants.length > 1;
     const hiddenNameplate = unit.type === "nameplate" && !unit.enabled;
+    const canHistory = useCanSeeHistory();
 
     return (
         <>
@@ -107,6 +109,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     <TabsTrigger value="preview">Preview & cover</TabsTrigger>
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
+                    {canHistory && <TabsTrigger value="history">History</TabsTrigger>}
                     <TabsTrigger value="danger" className="text-destructive data-active:text-destructive dark:text-destructive dark:data-active:text-destructive">
                         <TriangleAlert />
                         Danger zone
@@ -137,6 +140,11 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     )}
                     <VariantForm key={variant.id} variant={variant} siblings={unit.variants} grouped={grouped} />
                 </TabsContent>
+                {canHistory && (
+                    <TabsContent value="history">
+                        <AuditHistory target={String(unit.first.id)} name={unit.name} noun="cosmetic" />
+                    </TabsContent>
+                )}
                 <TabsContent value="danger">
                     <DangerZone unit={unit} variant={variant} onDeleted={onClose} />
                 </TabsContent>

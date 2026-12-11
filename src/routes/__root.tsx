@@ -48,6 +48,7 @@ import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStat
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
 import { MyImpersonationBanner } from "@/components/moderation/impersonations";
+import { MyActivityDialog } from "@/components/audit/History";
 import {
     Sidebar,
     SidebarContent,
@@ -189,6 +190,7 @@ function AppSidebar() {
     const topRole = me.roles.find((role) => role.color !== null) ?? me.roles[0];
     const badges = useSupportNavBadges(me.permissions);
     const away = useAwayDot(me.permissions);
+    const [activity, setActivity] = useState(false);
     const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
         .map((page) => page.to)
         .filter((to) => pathname.startsWith(to))
@@ -293,6 +295,10 @@ function AppSidebar() {
                                     ))}
                                 </DropdownMenuLabel>
                                 <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setActivity(true)}>
+                                    <History />
+                                    My activity
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onSelect={async () => {
                                         await signOut(session).catch(() => {});
@@ -304,6 +310,7 @@ function AppSidebar() {
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
+                        <MyActivityDialog open={activity} onOpenChange={setActivity} />
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>
