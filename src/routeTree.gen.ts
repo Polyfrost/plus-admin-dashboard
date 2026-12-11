@@ -24,6 +24,7 @@ import { Route as AccessRouteImport } from './routes/access'
 import { Route as SupportRouteRouteImport } from './routes/support/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
+import { Route as SupportTestBuildsRouteImport } from './routes/support/test-builds'
 import { Route as SupportMeRouteImport } from './routes/support/me'
 import { Route as SupportIssuesRouteImport } from './routes/support/issues'
 import { Route as SupportFeedRouteImport } from './routes/support/feed'
@@ -107,6 +108,11 @@ const SupportIndexRoute = SupportIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SupportRouteRoute,
 } as any)
+const SupportTestBuildsRoute = SupportTestBuildsRouteImport.update({
+  id: '/test-builds',
+  path: '/test-builds',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
 const SupportMeRoute = SupportMeRouteImport.update({
   id: '/me',
   path: '/me',
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
   '/support/me': typeof SupportMeRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
   '/support/': typeof SupportIndexRoute
   '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
   '/support/me': typeof SupportMeRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
   '/support': typeof SupportIndexRoute
   '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
@@ -210,6 +218,7 @@ export interface FileRoutesById {
   '/support/feed': typeof SupportFeedRoute
   '/support/issues': typeof SupportIssuesRoute
   '/support/me': typeof SupportMeRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
   '/support/': typeof SupportIndexRoute
   '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
@@ -236,6 +245,7 @@ export interface FileRouteTypes {
     | '/support/feed'
     | '/support/issues'
     | '/support/me'
+    | '/support/test-builds'
     | '/support/'
     | '/support/incidents/$incidentId'
     | '/support/tickets/$ticketId'
@@ -259,6 +269,7 @@ export interface FileRouteTypes {
     | '/support/feed'
     | '/support/issues'
     | '/support/me'
+    | '/support/test-builds'
     | '/support'
     | '/support/incidents/$incidentId'
     | '/support/tickets/$ticketId'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/support/feed'
     | '/support/issues'
     | '/support/me'
+    | '/support/test-builds'
     | '/support/'
     | '/support/incidents/$incidentId'
     | '/support/tickets/$ticketId'
@@ -414,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportIndexRouteImport
       parentRoute: typeof SupportRouteRoute
     }
+    '/support/test-builds': {
+      id: '/support/test-builds'
+      path: '/test-builds'
+      fullPath: '/support/test-builds'
+      preLoaderRoute: typeof SupportTestBuildsRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
     '/support/me': {
       id: '/support/me'
       path: '/me'
@@ -470,6 +489,7 @@ interface SupportRouteRouteChildren {
   SupportFeedRoute: typeof SupportFeedRoute
   SupportIssuesRoute: typeof SupportIssuesRoute
   SupportMeRoute: typeof SupportMeRoute
+  SupportTestBuildsRoute: typeof SupportTestBuildsRoute
   SupportIndexRoute: typeof SupportIndexRoute
   SupportIncidentsIncidentIdRoute: typeof SupportIncidentsIncidentIdRoute
   SupportTicketsTicketIdRoute: typeof SupportTicketsTicketIdRoute
@@ -481,6 +501,7 @@ const SupportRouteRouteChildren: SupportRouteRouteChildren = {
   SupportFeedRoute: SupportFeedRoute,
   SupportIssuesRoute: SupportIssuesRoute,
   SupportMeRoute: SupportMeRoute,
+  SupportTestBuildsRoute: SupportTestBuildsRoute,
   SupportIndexRoute: SupportIndexRoute,
   SupportIncidentsIncidentIdRoute: SupportIncidentsIncidentIdRoute,
   SupportTicketsTicketIdRoute: SupportTicketsTicketIdRoute,
