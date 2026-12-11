@@ -46,6 +46,7 @@ import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStatus";
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
+import { MyImpersonationBanner } from "@/components/moderation/impersonations";
 import {
     Sidebar,
     SidebarContent,
@@ -166,6 +167,7 @@ function RootRoute() {
                 <AppSidebar />
                 <SidebarInset className="min-w-0">
                     <TopBar />
+                    <MyImpersonationBanner />
                     <main className="flex-1">
                         <Outlet />
                     </main>

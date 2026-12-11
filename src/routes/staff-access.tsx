@@ -5,6 +5,9 @@ import { Badge, ErrorBanner, Muted, Table } from "@/components/store/shared";
 import { EmptyList, FilterSelect, ListSkeleton, Toolbar, formatDate, friendlyError } from "@/components/store/kit";
 import { MoreButton, useCursorList, useNames } from "@/components/chat/shared";
 import { NamedPlayer, PlayerFilter, useResolvedPlayer } from "@/components/moderation/shared";
+import { ActiveImpersonations, ModeBadge, SignInStateBadge, timeOnly, type ImpersonationMode } from "@/components/moderation/impersonations";
+
+const SIGN_IN_LENGTH_MS = 60 * 60_000;
 
 const SCOPES = [
     { value: "impersonation", label: "Signed in as player" },
@@ -29,6 +32,10 @@ interface AccessEntry {
     group_id: number | null;
     message_id: number | null;
     report_id: number | null;
+    impersonation_id?: string | null;
+    mode?: ImpersonationMode | null;
+    full_reason?: string | null;
+    ended_at?: string | null;
     at: string;
 }
 
@@ -69,6 +76,7 @@ function StaffAccess() {
                 title="Staff access log"
                 description="Every time staff signed in as a player, read a message's history or opened a report, with the reason they gave."
             />
+            <ActiveImpersonations />
             <Toolbar>
                 <FilterSelect label="Kind" value={search.scope} onChange={(scope) => set({ scope })} options={SCOPES} all="All kinds" />
                 <PlayerFilter label="Staff member" value={search.staff} onChange={(next) => set({ staff: next })} />
@@ -98,7 +106,7 @@ function AccessTable({ path, filtered, onReset }: { path: string; filtered: bool
 
     return (
         <>
-            <Table headers={["When", "Who", "What", "Player", "Reason", "Details"]} empty={false}>
+            <Table headers={["When", "Who", "What", "Mode", "Player", "Reason", "Ended", "Details"]} empty={false}>
                 {pages.map((page, index) => (
                     <AccessRows key={index} items={page.items} />
                 ))}
@@ -138,9 +146,25 @@ function AccessRows({ items }: { items: AccessEntry[] }) {
                             {SCOPES.find((option) => option.value === entry.scope)?.label ?? entry.scope}
                         </Badge>
                     </td>
+                    <td>{entry.mode && <ModeBadge mode={entry.mode} />}</td>
                     <td>{entry.target ? <NamedPlayer uuid={entry.target} name={name} /> : <Muted>None</Muted>}</td>
                     <td className="max-w-sm whitespace-pre-wrap break-words">
-                        {entry.reason ?? <Muted>{entry.report_id ? "Not needed for reports" : "None given"}</Muted>}
+                        {entry.reason == null && entry.report_id ? (
+                            <Muted>Not needed for reports</Muted>
+                        ) : (
+                            <>
+                                {entry.reason ?? <Muted>None given</Muted>}
+                                {entry.full_reason && (
+                                    <div className="mt-1 text-xs">
+                                        <Muted>Reason for changes: </Muted>
+                                        {entry.full_reason}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                        <Ended entry={entry} />
                     </td>
                     <td className="text-xs text-muted-foreground">
                         <Details entry={entry} />
@@ -149,6 +173,18 @@ function AccessRows({ items }: { items: AccessEntry[] }) {
             ))}
         </>
     );
+}
+
+function Ended({ entry }: { entry: AccessEntry }) {
+    if (entry.scope !== "impersonation") return null;
+    if (entry.ended_at) return <SignInStateBadge label={`Ended ${shortWhen(entry.ended_at)}`} />;
+    const expiry = new Date(new Date(entry.at).getTime() + SIGN_IN_LENGTH_MS).toISOString();
+    if (expiry <= new Date().toISOString()) return <SignInStateBadge label={`Expired ${shortWhen(expiry)}`} />;
+    return <SignInStateBadge label="Active" active />;
+}
+
+function shortWhen(iso: string) {
+    return new Date(iso).toDateString() === new Date().toDateString() ? timeOnly(iso) : formatDate(iso);
 }
 
 function Details({ entry }: { entry: AccessEntry }) {

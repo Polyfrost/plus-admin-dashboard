@@ -24,6 +24,7 @@ import { PlayerInventoryTab } from "./PlayerInventory";
 import { PlayerSocialTab } from "./PlayerSocial";
 import { PlayerActivityTab } from "./PlayerActivity";
 import { ImpersonateButton } from "./ImpersonateButton";
+import { ImpersonationTokenCard } from "@/components/moderation/impersonations";
 
 export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity"] as const;
 export type ProfileView = (typeof PROFILE_VIEWS)[number];
@@ -94,6 +95,7 @@ export function PlayerProfile({
                     </CardAction>
                 </CardHeader>
             </Card>
+            <ImpersonationTokenCard player={player} />
 
             <Tabs value={active} onValueChange={(next) => onView(next as ProfileView)}>
                 <TabsList variant="line" className="w-full justify-start overflow-x-auto border-b">
