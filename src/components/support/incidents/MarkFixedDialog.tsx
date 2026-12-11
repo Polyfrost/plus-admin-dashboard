@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Info, Package } from "lucide-react";
 import { toast } from "sonner";
-import { query, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
+import { supportRequest, useSupportMutation } from "@/lib/support/api";
 import type { Project } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,16 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ErrorNote, InsetDialog, Spinner } from "@/components/support/shared";
 import { PhoneSheet } from "@/components/support/tools/mobile";
-import {
-    FormField,
-    findProject,
-    isBundles,
-    issueLabel,
-    useProjectList,
-    type FixPreview,
-    type IncidentFix,
-    type IncidentView,
-} from "@/components/support/incidents/fields";
+import { FormField, isBundles, issueLabel, type IncidentFix, type IncidentView } from "@/components/support/incidents/fields";
 
 function defaultMessage(name: string | null, version: string): string {
     if (!version) return "It's fixed. Reply here if you still see it.";
@@ -47,47 +38,32 @@ export function MarkFixedDialog({
 }
 
 function Body({ incident, project, onDone }: { incident: IncidentView; project: Project | undefined; onDone: () => void }) {
-    const { projects } = useProjectList();
-    const [projectId, setProjectId] = useState(project?.id ?? incident.project_id ?? "");
-    const picked = findProject(projects, projectId) ?? project;
-    const bundles = isBundles(picked);
+    const bundles = isBundles(project);
     const [version, setVersion] = useState(incident.suggested_version ?? "");
     const [modId, setModId] = useState(incident.fixed_mod_id ?? "");
-    const [message, setMessage] = useState(defaultMessage(picked?.name ?? null, (incident.suggested_version ?? "").trim()));
+    const [message, setMessage] = useState(defaultMessage(project?.name ?? null, (incident.suggested_version ?? "").trim()));
     const [edited, setEdited] = useState(false);
 
-    const subjectFor = (target: Project | undefined, mod: string) => (isBundles(target) ? mod || null : target?.name ?? null);
+    const subjectFor = (mod: string) => (bundles ? mod || null : project?.name ?? null);
 
-    const refresh = (nextVersion: string, nextMod: string, target: Project | undefined = picked) => {
+    const refresh = (nextVersion: string, nextMod: string) => {
         if (edited) return;
-        setMessage(defaultMessage(subjectFor(target, nextMod), nextVersion.trim()));
+        setMessage(defaultMessage(subjectFor(nextMod), nextVersion.trim()));
     };
 
     const fix = useSupportMutation(
-        async (session, { project_id, ...body }: IncidentFix & { project_id?: string }) => {
-            if (project_id) await supportRequest(session, "PUT", `/admin/support/incidents/${incident.id}`, { project_id });
-            return supportRequest(session, "POST", `/admin/support/incidents/${incident.id}/fix`, body);
-        },
-        [["incidents"], ["incident", incident.id], ["tickets"], ["feed"]],
+        (session, body: IncidentFix) => supportRequest(session, "POST", `/admin/support/incidents/${incident.id}/fix`, body),
+        [["incidents"], ["incident", incident.id], ["tickets"], ["feed"], ["needs-you"]],
     );
 
     const trimmed = version.trim();
     const needsMod = bundles && !!trimmed && !modId.trim();
     const valid = !!message.trim() && !needsMod;
 
-    const preview = useSupportQuery<FixPreview>(
-        ["incident", incident.id, "fix-preview", trimmed, projectId, modId],
-        trimmed && !needsMod
-            ? `/admin/support/incidents/${incident.id}/fix-preview${query({ version: trimmed, project_id: projectId || null, mod_id: bundles ? modId.trim() : null })}`
-            : null,
-        { staleTime: 30_000 },
-    );
-
     const submit = () => {
-        const body: IncidentFix & { project_id?: string } = { fix_message: message.trim() };
+        const body: IncidentFix = { fix_message: message.trim() };
         if (trimmed) body.version = trimmed;
         if (bundles && modId.trim()) body.mod_id = modId.trim();
-        if (projectId && projectId !== incident.project_id) body.project_id = projectId;
         fix.mutate(body, {
             onSuccess: () => {
                 toast.success(trimmed ? "Marked fixed. Tickets get the message as the version reaches each player." : "Marked fixed. Every ticket gets the message now.");
@@ -98,8 +74,8 @@ function Body({ incident, project, onDone }: { incident: IncidentView; project: 
 
     const mobile = useIsMobile();
     const issue = issueNumber(incident.github_issue_url);
-    const mods = picked?.mod_ids ?? [];
-    const subject = subjectFor(picked, modId);
+    const mods = project?.mod_ids ?? [];
+    const subject = subjectFor(modId);
 
     const reach = (() => {
         if (!trimmed) {
@@ -107,16 +83,6 @@ function Body({ incident, project, onDone }: { incident: IncidentView; project: 
                 title: "Everyone gets it now",
                 detail: "With no version, every linked ticket gets the fix message now. Use this for outages and fixes on our side.",
             };
-        }
-        if (preview.data) {
-            const { now, later } = preview.data;
-            const title =
-                later === 0
-                    ? `${now === 1 ? "1 player gets" : `${now} players get`} it now`
-                    : now === 0
-                      ? `${later === 1 ? "1 player gets" : `${later} players get`} it later`
-                      : `${now === 1 ? "1 player gets" : `${now} players get`} it now, ${later} later`;
-            return { title, detail: preview.data.detail ?? null };
         }
         return {
             title: `Each player gets it once ${subject ? `${subject} ` : ""}${trimmed} reaches them`,
@@ -126,12 +92,6 @@ function Body({ incident, project, onDone }: { incident: IncidentView; project: 
 
     const phoneReach = (() => {
         if (!trimmed) return "Every linked ticket gets the fix message now.";
-        if (preview.data) {
-            const { now, later } = preview.data;
-            const first = now === 0 ? null : `${now} ${now === 1 ? "player gets" : "players get"} it now.`;
-            const second = later === 0 ? null : `${later} ${later === 1 ? "gets" : "get"} it when ${trimmed} reaches them.`;
-            return [first, second].filter(Boolean).join(" ");
-        }
         return `Each player gets it once ${trimmed} reaches them.`;
     })();
     const count = incident.ticket_count;
@@ -165,28 +125,7 @@ function Body({ incident, project, onDone }: { incident: IncidentView; project: 
                         />
                     </FormField>
                     <FormField label="Project" htmlFor="fix-project" className="flex-1">
-                        <Select
-                            value={projectId || undefined}
-                            onValueChange={(value) => {
-                                setProjectId(value);
-                                const next = findProject(projects, value);
-                                setModId("");
-                                refresh(version, "", next);
-                            }}
-                        >
-                            <SelectTrigger id="fix-project" className="w-full">
-                                <SelectValue placeholder="No project" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {projects
-                                    .filter((item) => !item.archived || item.id === projectId)
-                                    .map((item) => (
-                                        <SelectItem key={item.id} value={item.id}>
-                                            {item.name}
-                                        </SelectItem>
-                                    ))}
-                            </SelectContent>
-                        </Select>
+                        <Input id="fix-project" value={project?.name ?? "No project"} readOnly disabled />
                     </FormField>
                 </div>
                 {bundles && (

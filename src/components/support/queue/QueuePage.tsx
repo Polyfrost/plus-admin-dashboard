@@ -134,7 +134,7 @@ function hideIncidentTickets<T extends TicketSummary>(rows: T[], activeIds: Set<
 function matchesShows(ticket: TicketSummary, shows: AgentShow[], now: number): boolean {
     if (shows.length === 0) return true;
     return (
-        (shows.includes("working") && isAgentWorking(ticket, now)) ||
+        (shows.includes("working") && isAgentWorking(ticket)) ||
         (shows.includes("paused") && isPaused(ticket, now)) ||
         (shows.includes("draft") && !!ticket.draft_ready)
     );
@@ -275,9 +275,7 @@ export function QueuePage() {
         () => (incidents.incidents ? new Set(incidents.incidents.map((incident) => incident.id)) : null),
         [incidents.incidents],
     );
-    const hiddenCount = incidents.incidents
-        ? incidents.incidents.reduce((sum, incident) => sum + (incident.unresolved_count ?? 0), 0)
-        : null;
+    const hiddenCount = tab === "up_for_grabs" ? (list.data?.pages[0]?.incident_hidden ?? null) : null;
     const shows = parseShows(search.shows);
     const { counts, liveRows } = useTabCounts(staff, access.manage, activeIds);
 
@@ -999,7 +997,7 @@ function EmptyQueue({
             <EmptyState
                 icon={<Search />}
                 title={`No tickets in ${TAB_LABELS[tab]} match "${q.trim()}"`}
-                description="Search looks at ticket numbers, subjects, player names, UUIDs and Discord IDs. It doesn't search messages."
+                description="Search looks at numbers, player names, UUIDs, Discord IDs and subjects. It doesn't search message text."
                 action={
                     tab !== "all" || stale ? (
                         <Button variant="outline" size="sm" onClick={onSearchAll}>

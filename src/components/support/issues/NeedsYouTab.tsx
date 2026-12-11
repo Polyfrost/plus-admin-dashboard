@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Bell, Check, CheckCheck, CircleCheck, Clock, Copy, Eraser, ExternalLink, Github, Inbox, Rocket, Server } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Bell, Check, CheckCheck, CircleCheck, Clock, Copy, Eraser, ExternalLink, Github, Inbox, Rocket, Server, Siren } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { supportRequest, useSupportMutation } from "@/lib/support/api";
+import { supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess, type SupportAccess } from "@/lib/support/access";
 import { ago, since } from "@/lib/support/format";
 import type { Issue, Project } from "@/lib/support/types";
@@ -14,6 +15,7 @@ import { isBundles, useProjects } from "@/components/support/ticket/sidebar/comm
 import { FormField, ModField } from "@/components/support/ticket/sidebar/fields";
 import { maintains } from "@/components/support/test-builds/model";
 import { AdaptiveDialog } from "@/components/support/tools/mobile";
+import type { IncidentView } from "@/components/support/incidents/fields";
 import { AskRow, CountPill, Panel, PanelHead } from "@/components/support/issues/parts";
 import { PhoneRow, PhoneSheet } from "@/components/support/tools/mobile";
 import {
@@ -218,6 +220,7 @@ function ItemBody({ item, access, project }: { item: NeedsYouRow; access: Suppor
     if (item.kind === "fixed_version") return <FixedVersion item={item} project={project} />;
     if (item.kind === "duplicate_of") return <DuplicateOf item={item} />;
     if (item.kind === "github_purge") return <GithubPurge item={item} admin={access.admin} />;
+    if (item.kind === "incident_fix") return <IncidentFix item={item} />;
     return <ScanDataRemoval item={item} admin={access.admin} />;
 }
 
@@ -683,6 +686,7 @@ export function PhoneNeedsYou({
         <QueryState query={needsYou} what="Needs you">
             <ul className="flex flex-col">
                 {ordered.map((item) => {
+                    if (item.kind === "incident_fix") return <PhoneIncidentFix key={item.id} item={item} />;
                     const fixed = item.kind === "fixed_version";
                     return (
                         <PhoneRow
@@ -792,6 +796,56 @@ function DuplicateOf({ item }: { item: NeedsYouRow }) {
                 </>
             }
         />
+    );
+}
+
+function useIncident(id: string | null) {
+    return useSupportQuery<IncidentView>(["incident", id], id ? `/admin/support/incidents/${id}` : null, { staleTime: 60_000 }).data;
+}
+
+function incidentFixWhen(item: NeedsYouRow, incident: IncidentView | undefined): string {
+    return `Its GitHub issue closed ${ago(incident?.github_issue_closed_at ?? item.asked_at)}`;
+}
+
+function IncidentFix({ item }: { item: NeedsYouRow }) {
+    const incident = useIncident(item.incident_id);
+    return (
+        <AskRow
+            icon={<Siren />}
+            tone="amber"
+            title="Mark the incident fixed?"
+            meta={[incident?.title, incidentFixWhen(item, incident)].filter(Boolean).join(" · ")}
+            extra={<p className="text-[13px]">Mark the incident fixed once the fix is released. Nothing goes to players until you do.</p>}
+            actions={
+                item.incident_id ? (
+                    <Button size="sm" variant="outline" asChild>
+                        <Link to="/support/incidents/$incidentId" params={{ incidentId: item.incident_id }}>
+                            Open incident
+                        </Link>
+                    </Button>
+                ) : null
+            }
+        />
+    );
+}
+
+function PhoneIncidentFix({ item }: { item: NeedsYouRow }) {
+    const incident = useIncident(item.incident_id);
+    const navigate = useNavigate();
+    const incidentId = item.incident_id;
+    return (
+        <PhoneRow
+            onClick={incidentId ? () => void navigate({ to: "/support/incidents/$incidentId", params: { incidentId } }) : undefined}
+            lead={
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400 [&>svg]:size-3.5">
+                    <Siren />
+                </span>
+            }
+        >
+            <span className="font-medium">Mark the incident fixed?</span>
+            {incident?.title && <span className="text-xs text-muted-foreground">{incident.title}</span>}
+            <span className="text-xs text-muted-foreground">{incidentFixWhen(item, incident)}</span>
+        </PhoneRow>
     );
 }
 

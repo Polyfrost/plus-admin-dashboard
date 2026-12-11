@@ -52,7 +52,7 @@ export function useUpdateIncident() {
     return useSupportMutation(
         (session, input: { id: string; body: IncidentUpdate }) =>
             supportRequest<IncidentView>(session, "PUT", `/admin/support/incidents/${input.id}`, input.body),
-        [["incidents"], ["incident"]],
+        [["incidents"], ["incident"], ["needs-you"]],
     );
 }
 

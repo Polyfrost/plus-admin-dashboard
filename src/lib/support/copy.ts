@@ -246,7 +246,6 @@ export const ALERT_LABELS: Record<string, string> = {
     escalation_unreachable: "No maintainer can be notified about an escalation",
     escalation_overdue: "An escalation has waited 72 h",
     incident_fix_unreached: "An incident fix hasn't reached some players after 14 days",
-    incident_issue_closed: "An incident's GitHub issue was closed",
     github_app_suspended: "The GitHub app was suspended",
     safety_threat: "A player may be in danger",
 };

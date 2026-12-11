@@ -84,7 +84,6 @@ const ALERT_ICONS: Record<string, ReactNode> = {
     incident_candidate: <Siren />,
     incident_overflow_reconfirm: <Siren />,
     incident_fix_unreached: <Siren />,
-    incident_issue_closed: <Siren />,
 };
 
 function asList(data: FeedItem[] | Feed | undefined): FeedItem[] {

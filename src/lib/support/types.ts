@@ -97,6 +97,10 @@ export interface Page<T> {
     next: string | null;
 }
 
+export interface TicketPage extends Page<TicketSummary> {
+    incident_hidden?: number;
+}
+
 export interface TicketSummary {
     id: string;
     number: number;
@@ -551,10 +555,11 @@ export interface Issue {
 
 export interface NeedsYouItem {
     id: string;
-    kind: "fixed_version" | "duplicate_of" | "github_purge" | "scan_data_removal";
+    kind: "fixed_version" | "duplicate_of" | "github_purge" | "scan_data_removal" | "incident_fix";
     issue_id: string | null;
     ticket_id: string | null;
     project_id: string | null;
+    incident_id: string | null;
     asked_at: string;
     reasked_at?: string | null;
     data?: { discord_user_id?: string; minecraft_name?: string } | null;
@@ -702,6 +707,29 @@ export interface AgentStats {
     kb_gaps: number;
     by_persona?: { persona: string; arm: string; tickets: number; human_requests: number; thumbs_down: number }[];
     by_model?: { model: string; prompt_version: string; turns: number; cost_usd: number }[];
+    reconciliation?: SpendReconciliation | null;
+}
+
+export interface SpendReconciliation {
+    reported_usd: number;
+    pulled_usd: number;
+    organizations: {
+        organization: string;
+        reported_usd: number;
+        pulled_usd: number;
+        differs: boolean;
+        refreshed_at: string | null;
+        pulled_at: string | null;
+        error: string | null;
+    }[];
+    days: {
+        day: string;
+        organization: string;
+        reported_usd: number;
+        pulled_usd: number;
+        complete: boolean;
+        differs: boolean;
+    }[];
 }
 
 export interface KbArticle {

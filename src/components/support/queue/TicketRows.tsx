@@ -386,7 +386,7 @@ function agentMarker(ticket: QueueTicket, context: RowContext): ReactNode {
     }
     if (ticket.draft_ready) return <Tag tone="blue">Draft ready</Tag>;
     if (ticket.escalated_at) return <Tag tone="gray">Needs dev</Tag>;
-    if (isAgentWorking(ticket, now)) {
+    if (isAgentWorking(ticket)) {
         return (
             <Tag tone="violet" icon={<LoaderCircle />}>
                 Agent working

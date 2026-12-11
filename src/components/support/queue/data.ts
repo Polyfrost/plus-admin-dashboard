@@ -13,7 +13,7 @@ import {
     projectsOf,
 } from "@/lib/support/api";
 import { DAY, HOUR, MINUTE } from "@/lib/support/format";
-import type { Incident, Page, Project, Resolution, StaffMember, TicketQuery, TicketSummary } from "@/lib/support/types";
+import type { Incident, Page, Project, Resolution, StaffMember, TicketPage, TicketQuery, TicketSummary } from "@/lib/support/types";
 
 export type QueueTicket = TicketSummary & {
     handoff_detail?: string | null;
@@ -38,10 +38,10 @@ const CLAIM_TIMEOUT = 36 * HOUR;
 
 export function useTicketList(params: ListParams, enabled = true) {
     const session = useSession();
-    return useInfiniteQuery<Page<TicketSummary>, Error, InfiniteData<Page<TicketSummary>>, QueryKey, string | null>({
+    return useInfiniteQuery<TicketPage, Error, InfiniteData<TicketPage>, QueryKey, string | null>({
         queryKey: supportKey(session.env, "tickets", params),
         queryFn: ({ pageParam }) =>
-            supportRequest<Page<TicketSummary>>(
+            supportRequest<TicketPage>(
                 session,
                 "GET",
                 `/admin/support/tickets${query({ ...params, cursor: pageParam ?? undefined })}`,
@@ -250,8 +250,8 @@ export function isSnoozed(ticket: TicketSummary, now: number): boolean {
     return future(ticket.snoozed_until, now);
 }
 
-export function isAgentWorking(ticket: TicketSummary, now: number): boolean {
-    return ticket.ownership === "agent" && ticket.status === "open" && !isPaused(ticket, now) && !ticket.draft_ready;
+export function isAgentWorking(ticket: TicketSummary): boolean {
+    return ticket.ownership === "agent" && !!ticket.agent_typing;
 }
 
 export function isHandedOff(ticket: TicketSummary): boolean {

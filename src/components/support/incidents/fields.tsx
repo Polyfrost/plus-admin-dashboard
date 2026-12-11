@@ -18,12 +18,6 @@ export interface IncidentTicket extends TicketSummary {
     last_contact_message?: string | null;
 }
 
-export interface FixPreview {
-    now: number;
-    later: number;
-    detail?: string | null;
-}
-
 export interface CandidateView extends IncidentCandidate {
     source?: "agent" | "issue" | string | null;
     title?: string | null;
