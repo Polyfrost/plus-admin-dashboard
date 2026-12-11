@@ -213,6 +213,7 @@ export function useMergedAuditRows(session: Session, paths: string[]) {
                 adminRequest(session, "GET", `${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_SIZE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`) as Promise<
                     CursorPage<AuditRow>
                 >,
+            enabled: true,
             retry: false,
         })),
     });
@@ -261,8 +262,11 @@ export const PLAYER_KIND = "player";
 
 const KIND_NOUNS: Record<string, string> = { api_token: "Token", token: "Token" };
 
-export function targetText(target: AuditTarget): string {
+const OAUTH_NOUNS: Record<string, string> = { grant: "MCP client", request: "MCP client request" };
+
+export function targetText(target: AuditTarget, route?: string): string {
     if (target.label) return target.label;
+    if (route?.includes("/oauth/") && OAUTH_NOUNS[target.kind]) return OAUTH_NOUNS[target.kind];
     if (target.kind === "ticket" || target.kind === "report") return `#${target.id}`;
     const noun = KIND_NOUNS[target.kind] ?? target.kind.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
     return `${noun} ${target.id}`;
@@ -323,6 +327,9 @@ export function adminAlertText(data: Record<string, unknown>): string {
             break;
         case "bulk_revoke":
             what = `${who} removed ${count("grants")} cosmetics from ${count("players")} players.`;
+            break;
+        case "full_access":
+            what = `${who} gave ${text("client") ?? "an MCP client"} full access again.`;
             break;
         default:
             what = `${who} made a change that needs a look.`;

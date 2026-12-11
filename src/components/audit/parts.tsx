@@ -175,16 +175,16 @@ function SignedInAs({ name }: { name: string | undefined }) {
     );
 }
 
-export function Targets({ targets, names, self }: { targets: AuditTarget[]; names: Names; self?: string }) {
+export function Targets({ targets, names, self, route }: { targets: AuditTarget[]; names: Names; self?: string; route?: string }) {
     const isSelf = (target: AuditTarget) => !!self && `${target.kind}:${target.id}`.toLowerCase() === self.toLowerCase();
     const shown = targets.filter((target) => !isSelf(target));
     if (!shown.length) {
         const own = targets.find(isSelf);
-        if (own) return <span className="truncate text-muted-foreground">{own.kind === PLAYER_KIND ? playerName(own, names) : targetText(own)}</span>;
+        if (own) return <span className="truncate text-muted-foreground">{own.kind === PLAYER_KIND ? playerName(own, names) : targetText(own, route)}</span>;
         return <span className="text-muted-foreground">None</span>;
     }
     const players = shown.filter((target) => target.kind === PLAYER_KIND);
-    const rest = shown.filter((target) => target.kind !== PLAYER_KIND).map(targetText);
+    const rest = shown.filter((target) => target.kind !== PLAYER_KIND).map((target) => targetText(target, route));
     if (players.length) {
         const first = players[0];
         const more = players.length > 1 ? `+${players.length - 1} more` : undefined;
@@ -422,7 +422,7 @@ function EventCells({
             )}
             {show("target") && (
                 <td>
-                    <Targets targets={event.targets} names={names} self={self} />
+                    <Targets targets={event.targets} names={names} self={self} route={event.route} />
                 </td>
             )}
             <td className="overflow-hidden">
@@ -551,7 +551,7 @@ function EventDetails({
         ["Source", sourceText(event)],
         ...(event.tool ? [["Tool", <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{event.tool}</code>] as [string, ReactNode]] : []),
         ["Route", <span className="font-mono text-xs [overflow-wrap:anywhere]">{`${event.method} ${event.route}`}</span>],
-        ["Target", <Targets targets={event.targets} names={names} />],
+        ["Target", <Targets targets={event.targets} names={names} route={event.route} />],
         ...(confirmedDetail(event) ? [["Confirmed", confirmedDetail(event)] as [string, ReactNode]] : []),
         [
             "Outcome",
@@ -599,7 +599,7 @@ function AccessDetails({ row, names }: { row: AccessEvent; names: Names }) {
         const items: [string, ReactNode][] = [
             staff,
             playerFact,
-            ...(others.length ? [["Target", others.map(targetText).join(" · ")] as [string, ReactNode]] : []),
+            ...(others.length ? [["Target", others.map((target) => targetText(target)).join(" · ")] as [string, ReactNode]] : []),
             ["Reason", row.reason ?? "None given"],
             ["When", `${dayLabel(row.created_at)} ${shortTime(row.created_at)}`],
         ];

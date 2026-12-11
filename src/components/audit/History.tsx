@@ -252,6 +252,6 @@ export function MyActivity({ heading = true }: { heading?: boolean }) {
 }
 
 function targetSummary(event: AuditEvent, names: (uuid: string) => string): string {
-    const shown = event.targets.map((target) => (target.kind === PLAYER_KIND ? (target.label ?? names(target.id)) : targetText(target)));
+    const shown = event.targets.map((target) => (target.kind === PLAYER_KIND ? (target.label ?? names(target.id)) : targetText(target, event.route)));
     return shown.length ? shown.slice(0, 3).join(", ") : event.route;
 }
