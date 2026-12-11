@@ -147,6 +147,7 @@ export type EnvironmentField = "mod_version" | "minecraft" | "loader" | "os" | "
 
 export interface IssueEnvironments {
     tickets: number;
+    blocked_left_out?: number;
     fields: { field: EnvironmentField | string; top: { value: string; tickets: number }[]; other: number }[];
     first_version: string | null;
     last_version: string | null;

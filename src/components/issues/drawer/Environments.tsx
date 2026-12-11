@@ -46,6 +46,11 @@ function FieldTable({ field, label, foot }: { field: Field; label: string; foot?
     );
 }
 
+function blockedText(count: number): string | null {
+    if (count <= 0) return null;
+    return count === 1 ? "1 ticket from a blocked contact is left out." : `${count.toLocaleString()} tickets from blocked contacts are left out.`;
+}
+
 export function EnvironmentsBlock({ issue }: { issue: IssueDetail }) {
     const phone = usePhoneSheet();
     if (issue.environments === undefined) return null;
@@ -57,9 +62,16 @@ export function EnvironmentsBlock({ issue }: { issue: IssueDetail }) {
         </span>
     );
     if (!envs || envs.tickets === 0) {
+        const linked = issue.support?.ticket_count ?? 0;
+        const empty =
+            linked === 0
+                ? "No linked tickets, so there's nothing to count yet."
+                : linked === 1
+                  ? "The linked ticket is from a blocked contact, so it's left out and there's nothing to count."
+                  : "All linked tickets are from blocked contacts, so they're left out and there's nothing to count.";
         return (
             <Block title={title}>
-                <p className="rounded-[10px] border border-dashed px-3.5 py-3 text-[13px] text-muted-foreground">No linked tickets, so there's nothing to count yet.</p>
+                <p className="rounded-[10px] border border-dashed px-3.5 py-3 text-[13px] text-muted-foreground">{empty}</p>
             </Block>
         );
     }
@@ -77,7 +89,9 @@ export function EnvironmentsBlock({ issue }: { issue: IssueDetail }) {
     return (
         <Block title={title} actions={<span className="text-xs text-muted-foreground">{plural(envs.tickets, "ticket")}</span>}>
             <p className="text-xs leading-4 text-muted-foreground">
-                From the newest game info and log summary on each linked ticket. Tickets from blocked contacts are left out. Counts only.
+                {["From the newest game info and log summary on each linked ticket.", blockedText(envs.blocked_left_out ?? 0), "Counts only."]
+                    .filter(Boolean)
+                    .join(" ")}
             </p>
             {left.length + right.length === 0 ? (
                 <p className="text-xs text-muted-foreground">The linked tickets didn't send any game info yet.</p>
