@@ -1,365 +1,215 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useAdminQuery } from "@/lib/store-api";
+import { CircleAlert, History, RefreshCw, Search } from "lucide-react";
+import { useSession } from "@/lib/session";
 import { isUuid, normalizeUuid, resolvePlayer, usePlayerSend } from "@/lib/players-api";
+import {
+    OUTCOMES,
+    TOKEN_PREFIX,
+    VIAS,
+    auditPath,
+    signInPath,
+    useAuditRows,
+    viaLabel,
+    type AuditFilters,
+    type Outcome,
+    type Via,
+} from "@/lib/audit";
 import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge, ErrorBanner, Muted, PlayerLink, Table } from "@/components/store/shared";
-import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, formatDate, friendlyError } from "@/components/store/kit";
-
-type Via = "panel" | "mcp" | "api";
-
-interface AuditEvent {
-    id: number;
-    actor_uuid: string | null;
-    actor_username: string | null;
-    api_token_id: number | null;
-    api_token_label: string | null;
-    via: Via;
-    client_name: string | null;
-    client_version: string | null;
-    tool: string | null;
-    method: string;
-    route: string;
-    target: unknown;
-    input: unknown;
-    status: number;
-    created_at: string;
-}
-
-interface AuditPage {
-    items: AuditEvent[];
-    cursor?: string | null;
-}
-
-interface AuditSearch {
-    actor?: string;
-    via?: Via;
-    route?: string;
-}
-
-const VIAS = [
-    { value: "panel", label: "Panel" },
-    { value: "mcp", label: "MCP" },
-    { value: "api", label: "API" },
-] as const;
-
-const PAGE_SIZE = 50;
-const TOKEN_PREFIX = "token:";
+import { Input } from "@/components/ui/input";
+import { ErrorBanner } from "@/components/store/shared";
+import { ListSkeleton } from "@/components/store/kit";
+import { EmptyState } from "@/components/support/shared";
+import { FilterChip } from "@/components/support/settings/projects/parts";
+import { ActiveImpersonations } from "@/components/moderation/impersonations";
+import { AuditTable, DateRangeFilter, TextFilterChip, rangeSuffix, useAuditNames } from "@/components/audit/parts";
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
 
 export const Route = createFileRoute("/audit")({
     component: AuditLog,
-    validateSearch: (search: Record<string, unknown>): AuditSearch => ({
+    validateSearch: (search: Record<string, unknown>): AuditFilters => ({
         actor: text(search.actor),
         via: VIAS.find((option) => option.value === search.via)?.value,
         route: text(search.route),
+        target: text(search.target),
+        outcome: OUTCOMES.find((option) => option.value === search.outcome)?.value,
+        tool: text(search.tool),
+        from: day(search.from),
+        to: day(search.to),
     }),
 });
 
-const viaLabel = (via: Via) => VIAS.find((option) => option.value === via)?.label ?? via;
+const FILTER_KEYS = ["actor", "via", "route", "target", "outcome", "tool", "from", "to"] as const;
 
-function actorKey(event: AuditEvent): string | undefined {
-    if (event.actor_uuid) return event.actor_uuid;
-    if (event.api_token_id !== null) return `${TOKEN_PREFIX}${event.api_token_id}`;
-    return undefined;
-}
-
-function tokenName(event: AuditEvent): string {
-    return event.api_token_label ?? `Token #${event.api_token_id}`;
-}
-
-function statusTone(status: number) {
-    if (status >= 500) return "red";
-    if (status >= 400) return "amber";
-    return "green";
-}
-
-function describeTarget(target: unknown): string | undefined {
-    if (!target || typeof target !== "object") return undefined;
-    const entries = Object.entries(target as Record<string, unknown>);
-    if (!entries.length) return undefined;
-    return entries.map(([key, value]) => `${key} ${typeof value === "string" ? value : JSON.stringify(value)}`).join(", ");
-}
-
-function auditPath(search: AuditSearch, cursor: string | undefined): string {
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-    if (search.actor) params.set("actor", search.actor);
-    if (search.via) params.set("via", search.via);
-    if (search.route) params.set("route", search.route);
-    if (cursor) params.set("cursor", cursor);
-    return `/v1/admin/audit?${params}`;
+function nothingText(filters: AuditFilters, actorName: string | undefined): string {
+    const parts = ["Nothing"];
+    if (filters.actor) parts.push(`with ${actorName ?? filters.actor} as the actor`);
+    if (filters.target) parts.push(`about ${filters.target}`);
+    if (filters.via) parts.push(`from ${viaLabel(filters.via)}`);
+    if (filters.tool) parts.push(`through ${filters.tool}`);
+    if (filters.route) parts.push(`on ${filters.route}`);
+    const verb = { ok: "went through", denied: "was denied", failed: "failed" } as const;
+    parts.push(filters.outcome ? verb[filters.outcome] : "was logged");
+    return `${parts.join(" ")}${rangeSuffix(filters.from, filters.to)}.`;
 }
 
 function AuditLog() {
     const search = Route.useSearch();
     const navigate = Route.useNavigate();
+    const session = useSession();
     const send = usePlayerSend();
-    const filterKey = auditPath(search, undefined);
-    const [pages, setPages] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] });
-    const cursors = pages.key === filterKey ? pages.cursors : [];
-    const events = useAdminQuery<AuditPage>(auditPath(search, cursors[cursors.length - 1]), true, true);
-    const [actor, setActor] = useState(search.actor ?? "");
-    const [route, setRoute] = useState(search.route ?? "");
-    const [actorError, setActorError] = useState<Error | null>(null);
-    const [open, setOpen] = useState<AuditEvent | null>(null);
-    const filtered = Boolean(search.actor || search.via || search.route);
+    const [target, setTarget] = useState(search.target ?? "");
+    const [shownTarget, setShownTarget] = useState(search.target);
+    const [inputError, setInputError] = useState<Error | null>(null);
+    if (shownTarget !== search.target) {
+        setShownTarget(search.target);
+        setTarget(search.target ?? "");
+    }
 
-    const apply = (patch: AuditSearch) =>
+    const log = useAuditRows(session, auditPath(search), signInPath(search), search);
+    const names = useAuditNames(session, log.rows, [search.actor]);
+    const filtered = FILTER_KEYS.some((key) => search[key]);
+    const actorName = search.actor?.startsWith(TOKEN_PREFIX) ? search.actor : search.actor ? names(search.actor) : undefined;
+
+    const apply = (patch: Partial<AuditFilters>) => {
+        setInputError(null);
         void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false });
+    };
+    const clear = () => apply(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])));
 
-    const applyActor = async (raw: string) => {
-        const value = raw.trim();
-        setActorError(null);
+    const applyActor = async (raw: string | undefined) => {
+        const value = raw?.trim();
         if (!value || value.startsWith(TOKEN_PREFIX)) return apply({ actor: value || undefined });
         if (isUuid(value)) return apply({ actor: normalizeUuid(value) });
         try {
             apply({ actor: await resolvePlayer(send, value) });
         } catch (error) {
-            setActorError(error as Error);
+            setInputError(error as Error);
         }
     };
 
-    const filterBy = (patch: AuditSearch) => {
-        if ("actor" in patch) setActor(patch.actor ?? "");
-        if ("route" in patch) setRoute(patch.route ?? "");
-        setActorError(null);
-        setOpen(null);
-        apply(patch);
+    const applyTarget = async (raw: string) => {
+        const value = raw.trim();
+        if (!value || isUuid(value) || /^\d+$/.test(value)) return apply({ target: value ? (isUuid(value) ? normalizeUuid(value) : value) : undefined });
+        try {
+            apply({ target: await resolvePlayer(send, value) });
+        } catch {
+            apply({ target: value });
+        }
     };
+
+    const count = log.rows.length;
+    const countText = `${count}${log.hasMore ? "+" : ""} ${count === 1 && !log.hasMore ? "row" : "rows"}${rangeSuffix(search.from, search.to)}`;
 
     return (
         <Page>
             <PageHeader
                 title="Audit log"
-                description="Changes made on admin routes from the panel, over MCP or with an API token, plus every MCP call. Newest first. Secrets, files and message text are left out."
+                description="Every write from the panel, MCP clients and API tokens, MCP reads, and staff sign-ins as players. Admins only."
             />
-            <Toolbar>
+            <ActiveImpersonations />
+            <div className="flex flex-wrap items-center gap-2">
                 <form
-                    className="contents"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void applyActor(actor);
+                    className="relative min-w-60 flex-1 sm:max-w-[520px]"
+                    onSubmit={(submit) => {
+                        submit.preventDefault();
+                        void applyTarget(target);
                     }}
                 >
-                    <SearchBox
-                        value={actor}
-                        onChange={(next) => {
-                            setActor(next);
-                            if (!next && search.actor) void applyActor("");
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        type="search"
+                        value={target}
+                        onChange={(change) => {
+                            setTarget(change.target.value);
+                            if (!change.target.value && search.target) apply({ target: undefined });
                         }}
-                        placeholder="Player, UUID or token:<id>, then Enter"
+                        placeholder="Target ID: player, cosmetic, bundle, discount, role, token or ticket"
+                        aria-label="Target ID"
+                        className="pl-8"
                     />
                 </form>
-                <form
-                    className="contents"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        apply({ route: route.trim() || undefined });
-                    }}
-                >
-                    <SearchBox
-                        value={route}
-                        onChange={(next) => {
-                            setRoute(next);
-                            if (!next && search.route) apply({ route: undefined });
-                        }}
-                        placeholder="Exact route, then Enter"
-                    />
-                </form>
-                <FilterSelect label="Source" value={search.via} onChange={(next) => apply({ via: next })} options={VIAS} all="Any source" />
-            </Toolbar>
+                <TextFilterChip
+                    label="Actor"
+                    value={search.actor}
+                    shown={actorName}
+                    placeholder="Player, UUID or token:<id>"
+                    onChange={(next) => void applyActor(next)}
+                />
+                <FilterChip<Via>
+                    label="Source"
+                    options={VIAS.map((option) => ({ id: option.value, label: option.label }))}
+                    value={search.via ?? null}
+                    onChange={(next) => apply({ via: next ?? undefined })}
+                />
+                <TextFilterChip label="Tool" value={search.tool} placeholder="MCP tool name" onChange={(next) => apply({ tool: next })} />
+                <FilterChip<Outcome>
+                    label="Outcome"
+                    options={OUTCOMES.map((option) => ({ id: option.value, label: option.label }))}
+                    value={search.outcome ?? null}
+                    onChange={(next) => apply({ outcome: next ?? undefined })}
+                />
+                <TextFilterChip label="Route" value={search.route} placeholder="Exact route" onChange={(next) => apply({ route: next })} />
+                <DateRangeFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} />
+                {!log.isPending && !log.error && <span className="ml-auto text-xs text-muted-foreground">{countText}</span>}
+            </div>
 
-            <ErrorBanner error={actorError ?? friendlyError(events.error, "the audit log")} />
-            {events.isPending ? (
+            <ErrorBanner error={inputError} />
+            {log.isPending ? (
                 <ListSkeleton rows={8} />
-            ) : !events.data?.items.length ? (
-                !events.error && (
-                    <EmptyList
-                        filtered={filtered}
-                        noun="entries"
-                        onReset={() => filterBy({ actor: undefined, via: undefined, route: undefined })}
+            ) : log.error && !count ? (
+                <EmptyState
+                    icon={<CircleAlert />}
+                    title="The audit log didn't load"
+                    description={<LoadError error={log.error} />}
+                    action={
+                        <Button variant="outline" size="sm" onClick={log.retry} disabled={log.retrying}>
+                            <RefreshCw className={log.retrying ? "animate-spin" : undefined} />
+                            Try again
+                        </Button>
+                    }
+                />
+            ) : !count ? (
+                filtered ? (
+                    <EmptyState
+                        icon={<Search />}
+                        title="No rows match these filters"
+                        description={nothingText(search, actorName)}
+                        action={
+                            <Button variant="outline" size="sm" onClick={clear}>
+                                Clear filters
+                            </Button>
+                        }
                     />
+                ) : (
+                    <EmptyState icon={<History />} title="Nothing logged yet" description="Writes from the panel, MCP clients and API tokens show up here." />
                 )
             ) : (
-                <Table headers={["When", "Who", "Source", "Action", "Target", "Status"]} empty={false}>
-                    {events.data.items.map((event) => (
-                        <tr key={event.id}>
-                            <td className="whitespace-nowrap">
-                                <button
-                                    type="button"
-                                    onClick={() => setOpen(event)}
-                                    className="rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                                >
-                                    {formatDate(event.created_at)}
-                                </button>
-                            </td>
-                            <td>
-                                <Who event={event} />
-                            </td>
-                            <td>
-                                <Badge tone={event.via === "panel" ? "gray" : "blue"}>{viaLabel(event.via)}</Badge>
-                            </td>
-                            <td className="max-w-sm">
-                                <Action event={event} />
-                            </td>
-                            <td className="max-w-48 truncate text-muted-foreground" title={describeTarget(event.target)}>
-                                {describeTarget(event.target) ?? "—"}
-                            </td>
-                            <td>
-                                <Badge tone={statusTone(event.status)}>{event.status}</Badge>
-                            </td>
-                        </tr>
-                    ))}
-                </Table>
+                <>
+                    <AuditTable
+                        rows={log.rows}
+                        names={names}
+                        signInTargets={log.signInTargets}
+                        events={log.events}
+                        onFilter={(patch) => apply(patch)}
+                    />
+                    {log.hasMore && (
+                        <Button variant="outline" size="sm" className="self-center" onClick={log.loadMore} disabled={log.loadingMore}>
+                            {log.loadingMore ? "Loading…" : "Load more"}
+                        </Button>
+                    )}
+                </>
             )}
-
-            {(cursors.length > 0 || events.data?.cursor) && (
-                <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-                    <span>Page {cursors.length + 1}</span>
-                    <Button
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => setPages({ key: filterKey, cursors: cursors.slice(0, -1) })}
-                        disabled={!cursors.length}
-                        aria-label="Newer entries"
-                    >
-                        <ChevronLeft />
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => events.data?.cursor && setPages({ key: filterKey, cursors: [...cursors, events.data.cursor] })}
-                        disabled={!events.data?.cursor || events.isPlaceholderData}
-                        aria-label="Older entries"
-                    >
-                        <ChevronRight />
-                    </Button>
-                </nav>
-            )}
-
-            <Sheet open={!!open} onOpenChange={(next) => !next && setOpen(null)}>
-                <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-                    {open && <EventDetails event={open} onFilter={filterBy} />}
-                </SheetContent>
-            </Sheet>
         </Page>
     );
 }
 
-function Who({ event }: { event: AuditEvent }) {
-    if (event.actor_uuid) {
-        return <span title={event.actor_uuid}>{event.actor_username ?? <span className="font-mono text-xs">{event.actor_uuid}</span>}</span>;
-    }
-    if (event.api_token_id !== null) {
-        return (
-            <>
-                {tokenName(event)}
-                <div className="text-xs text-muted-foreground">API token</div>
-            </>
-        );
-    }
-    return <Muted>Unknown</Muted>;
-}
-
-function Action({ event }: { event: AuditEvent }) {
-    const request = (
-        <span className="font-mono text-xs break-all">
-            {event.method} {event.route}
-        </span>
-    );
-    if (!event.tool) return request;
-    return (
-        <>
-            <span className="font-mono text-sm">{event.tool}</span>
-            <div className="text-muted-foreground">{request}</div>
-        </>
-    );
-}
-
-function EventDetails({ event, onFilter }: { event: AuditEvent; onFilter: (patch: AuditSearch) => void }) {
-    const actor = actorKey(event);
-    const target = describeTarget(event.target);
-    const client = [event.client_name, event.client_version].filter(Boolean).join(" ");
-
-    return (
-        <>
-            <SheetHeader className="border-b pr-12">
-                <SheetTitle className="flex items-center gap-2 font-mono text-base break-all">
-                    {event.tool ?? `${event.method} ${event.route}`}
-                    <Badge tone={statusTone(event.status)}>{event.status}</Badge>
-                </SheetTitle>
-                <SheetDescription>
-                    {formatDate(event.created_at)} · {viaLabel(event.via)}
-                </SheetDescription>
-            </SheetHeader>
-            <div className="flex flex-col gap-4 px-4 pb-4">
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                    <dt className="text-muted-foreground">Who</dt>
-                    <dd>
-                        {event.actor_uuid ? (
-                            <>
-                                <PlayerLink player={{ uuid: event.actor_uuid, username: event.actor_username }} />
-                                <div className="font-mono text-xs text-muted-foreground">{event.actor_uuid}</div>
-                            </>
-                        ) : event.api_token_id !== null ? (
-                            <>
-                                {tokenName(event)}
-                                <div className="font-mono text-xs text-muted-foreground">
-                                    {TOKEN_PREFIX}
-                                    {event.api_token_id}
-                                </div>
-                            </>
-                        ) : (
-                            <Muted>Unknown</Muted>
-                        )}
-                    </dd>
-                    {client && (
-                        <>
-                            <dt className="text-muted-foreground">Client</dt>
-                            <dd>{client}</dd>
-                        </>
-                    )}
-                    {event.tool && (
-                        <>
-                            <dt className="text-muted-foreground">Tool</dt>
-                            <dd className="font-mono text-xs">{event.tool}</dd>
-                        </>
-                    )}
-                    <dt className="text-muted-foreground">Request</dt>
-                    <dd className="font-mono text-xs break-all">
-                        {event.method} {event.route}
-                    </dd>
-                    {target && (
-                        <>
-                            <dt className="text-muted-foreground">Target</dt>
-                            <dd className="break-all">{target}</dd>
-                        </>
-                    )}
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                    {actor && (
-                        <Button variant="outline" size="sm" onClick={() => onFilter({ actor })}>
-                            Only this {event.actor_uuid ? "player" : "token"}
-                        </Button>
-                    )}
-                    <Button variant="outline" size="sm" onClick={() => onFilter({ route: event.route })}>
-                        Only this route
-                    </Button>
-                </div>
-                <section className="flex flex-col gap-2">
-                    <h3 className="text-sm font-semibold">Input</h3>
-                    <p className="text-xs text-muted-foreground">
-                        Query and body as sent. Secrets, files and message text show as <code className="font-mono">omitted</code>.
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs text-muted-foreground">
-                        {JSON.stringify(event.input, null, 2)}
-                    </pre>
-                </section>
-            </div>
-        </>
-    );
+function LoadError({ error }: { error: Error }) {
+    const status = (error as { status?: number }).status;
+    if (status === 403) return <>You don't have permission to see the audit log. Your filters are kept.</>;
+    if (status === 400) return <>{error.message} Your filters are kept.</>;
+    return <>The server didn't answer in time. Your filters are kept.</>;
 }
