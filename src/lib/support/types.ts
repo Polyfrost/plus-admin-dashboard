@@ -346,6 +346,7 @@ export interface LogSummary {
     suspected?: { id: string; name?: string | null; version?: string | null } | null;
     signatures?: string[] | null;
     exception?: LogException | null;
+    fingerprint?: string | null;
     parsed_at?: string | null;
 }
 

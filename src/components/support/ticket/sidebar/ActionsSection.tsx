@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlarmClock, Ban, CircleHelp, GitMerge, Github, Rocket, Siren, Split, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supportRequest } from "@/lib/support/api";
@@ -31,6 +31,14 @@ export function ActionsSection() {
     const [dialog, setDialog] = useState<DialogName | null>(null);
     const phone = usePhoneSheet();
     useTrackSidebarDialog(dialog !== null);
+    const fileAsked = useSearch({ strict: false, select: (search) => (search as { file?: string }).file === "issue" });
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!fileAsked || phone) return;
+        if (canWrite) setDialog("issue");
+        void navigate({ to: ".", search: (previous) => ({ ...previous, file: undefined }), replace: true });
+    }, [fileAsked, canWrite, phone, navigate]);
 
     const closed = ticket.status === "closed";
     const noWatches = (ticket.release_watches ?? []).length === 0;

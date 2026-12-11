@@ -122,6 +122,12 @@ export const NAV = [
                 perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
             },
             {
+                to: "/support/crashes",
+                label: "Crashes",
+                icon: "fingerprint",
+                perm: Perm.VIEW_SUPPORT | Perm.MANAGE_SUPPORT | Perm.SUPPORT_DEV,
+            },
+            {
                 to: "/support/test-builds",
                 label: "Test builds",
                 icon: "flask",

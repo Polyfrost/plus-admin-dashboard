@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { CircleCheck, CircleDot, CircleSlash, Copy, FileText } from "lucide-react";
 import { SupportError, query, useSupportQuery } from "@/lib/support/api";
 import type { AgentMode, Issue, IssueFields, IssueState, NeedsYouItem, Project } from "@/lib/support/types";
@@ -193,9 +194,10 @@ function rowsOf<T>(data: unknown): T[] {
 
 const DRAFT_PARAMS: { state?: IssueState; project?: string } = { state: "draft", project: undefined };
 
-export function useIssues(params: { state?: IssueState; project?: string }, enabled = true) {
+export function useIssues(params: { state?: IssueState; project?: string; q?: string }, enabled = true) {
     return useSupportQuery<IssueRow[]>(["issues", params], enabled ? `/admin/support/issues${query(params)}` : null, {
         staleTime: 30_000,
+        placeholderData: params.q ? keepPreviousData : undefined,
         select: (data) => rowsOf<IssueRow>(data),
     });
 }

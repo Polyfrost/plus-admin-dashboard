@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
-import { FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
 import { clock, suspectedLabel, clockInline } from "@/lib/support/format";
 import type { LogException, LogSummary } from "@/lib/support/types";
 import { useTicket } from "@/components/support/ticket/context";
 import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
 import { SysLine, TkBadge, type BadgeTone } from "@/components/support/ticket/ui";
+import { Code } from "@/components/support/tools/ui";
+import { issueRef, shortHash, useCrashLookup } from "@/components/support/crashes/data";
 
 function Mini({ icon, title, aside, children }: { icon: ReactNode; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
     return (
@@ -69,7 +72,33 @@ function exceptionText(exception: LogException | null | undefined): string | nul
     return typeof exception.message === "string" && exception.message ? `${short}: ${exception.message}` : short;
 }
 
-function LogSummaryCard({ summary }: { summary: LogSummary }) {
+function FingerprintLine({ fingerprint, project }: { fingerprint: string; project: string | null }) {
+    const crash = useCrashLookup(fingerprint, project);
+    const facts = crash
+        ? `${crash.tickets_30d} ${crash.tickets_30d === 1 ? "ticket" : "tickets"} · ${crash.issue ? `linked to ${issueRef(crash.issue)}` : "no issue yet"}`
+        : null;
+    return (
+        <div className="flex min-w-0 items-center gap-2 [&+&]:mt-[3px]">
+            <dt className="w-[76px] shrink-0 text-muted-foreground">Fingerprint</dt>
+            <dd className="flex min-w-0 items-center gap-1.5">
+                <Code className="shrink-0">
+                    <span title={fingerprint}>{shortHash(fingerprint)}</span>
+                </Code>
+                {facts && <span className="min-w-0 truncate">{facts}</span>}
+                <Link
+                    to="/support/crashes"
+                    search={{ fingerprint, project: crash?.project_id ?? project ?? undefined }}
+                    className="inline-flex shrink-0 items-center gap-1 text-primary hover:underline"
+                >
+                    Open in Crashes
+                    <ArrowUpRight className="size-3" />
+                </Link>
+            </dd>
+        </div>
+    );
+}
+
+function LogSummaryCard({ summary, project }: { summary: LogSummary; project: string | null }) {
     const game = gameLine(summary);
     const mods = modsLine(summary);
     const exception = exceptionText(summary.exception);
@@ -97,6 +126,7 @@ function LogSummaryCard({ summary }: { summary: LogSummary }) {
                         <span className="text-muted-foreground">Nothing stood out</span>
                     )}
                 </Line>
+                {summary.fingerprint && <FingerprintLine fingerprint={summary.fingerprint} project={project} />}
             </dl>
         </Mini>
     );
@@ -163,7 +193,7 @@ export function TicketCards() {
     const { ticket } = useTicket();
     const cards: ReactNode[] = [];
     if (ticket.agent_notes) cards.push(<AgentNotesCard key="notes" ticket={ticket} />);
-    if (ticket.log_summary) cards.push(<LogSummaryCard key="log" summary={ticket.log_summary} />);
+    if (ticket.log_summary) cards.push(<LogSummaryCard key="log" summary={ticket.log_summary} project={ticket.project_ids[0] ?? null} />);
     if (!cards.length) return null;
     return <div className="flex shrink-0 flex-col gap-3 px-4 pt-3 md:flex-row">{cards}</div>;
 }
