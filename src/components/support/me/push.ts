@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 export const WORKER_URL = "/support-sw.js";
 export const WORKER_SCOPE = "/";
 
@@ -74,8 +76,16 @@ export async function pointWorkerAt(api: string): Promise<void> {
     const registration = await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
     const script = registration?.active?.scriptURL ?? registration?.waiting?.scriptURL ?? registration?.installing?.scriptURL;
     if (!registration || !script) return;
-    if (new URL(script).search === new URL(workerUrl(api), location.origin).search) return;
+    const current = new URL(script);
+    if (current.pathname !== WORKER_URL || current.search === new URL(workerUrl(api), location.origin).search) return;
     await navigator.serviceWorker.register(workerUrl(api), { scope: WORKER_SCOPE });
+}
+
+export function useWorkerApi(api: string) {
+    useEffect(() => {
+        if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+        void pointWorkerAt(api).catch(() => undefined);
+    }, [api]);
 }
 
 export async function subscribeBrowser(key: string, api: string): Promise<PushSubscription> {

@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Search, ShieldAlert } from "lucide-react";
-import { useMe } from "@/lib/session";
+import { useMe, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PAGES, hasAny } from "@/lib/permissions";
 import { useMyStatus, useSupportAccess } from "@/lib/support/access";
@@ -13,6 +13,7 @@ import { StreamIndicator, StatusMenu } from "@/components/support/TopBarStatus";
 import { EmptyState, InsetDialog } from "@/components/support/shared";
 import { AwayBanner } from "@/components/support/me/AwayCard";
 import { MyStatusSheet } from "@/components/support/me/MyStatusSheet";
+import { useWorkerApi } from "@/components/support/me/push";
 import { DowngradeToasts } from "@/components/support/settings/agent/DowngradeToasts";
 import { HandoverNotices } from "@/components/support/queue/HandoverNotice";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,8 @@ export const Route = createFileRoute("/support")({
 
 function SupportLayout() {
     const access = useSupportAccess();
+    const session = useSession();
+    useWorkerApi(session.env);
     if (!access.view && !access.dev && !access.rules) return <NoAccess />;
     const status = access.manage || access.dev;
     return (
