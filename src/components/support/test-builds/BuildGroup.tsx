@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Ban, CircleCheck, Clock, Download, Ellipsis, ExternalLink, FlaskConical, Package, Rocket, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ago, bytes } from "@/lib/support/format";
-import type { TestBuild } from "@/lib/support/types";
+import type { TestBuild, TestBuildOutcome } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -15,11 +15,17 @@ import {
 import { PlayerAvatar, Tag } from "@/components/support/shared";
 import { PhoneRow, PhoneSheet } from "@/components/support/tools/mobile";
 import {
+    OUTCOME_LABELS,
+    answerWhen,
+    answersOf,
     buildState,
     hasIt,
     lastWord,
     latestInstalls,
+    latestOutcome,
     playerName,
+    resultCounts,
+    resultsLine,
     shortDay,
     ticketLabel,
 } from "@/components/support/test-builds/model";
@@ -64,6 +70,58 @@ function HasItText({ build }: { build: TestBuild }) {
     }
     if (summary.kind === "removed") return <span className="text-muted-foreground">Removed</span>;
     return <span className="text-muted-foreground">Not downloaded yet</span>;
+}
+
+const OUTCOME_TONES: Record<TestBuildOutcome, "green" | "red" | "amber"> = {
+    fixed: "green",
+    still_broken: "red",
+    new_problem: "amber",
+};
+
+const COUNT_TONES: Record<TestBuildOutcome | "no_answer", string> = {
+    fixed: "text-emerald-600 dark:text-emerald-400",
+    still_broken: "text-destructive",
+    new_problem: "text-amber-700 dark:text-amber-400",
+    no_answer: "text-muted-foreground",
+};
+
+function OutcomeTag({ outcome }: { outcome: TestBuildOutcome }) {
+    return (
+        <Tag tone={OUTCOME_TONES[outcome]} square>
+            {OUTCOME_LABELS[outcome]}
+        </Tag>
+    );
+}
+
+function AnswersCell({ build }: { build: TestBuild }) {
+    const counts = resultCounts(build);
+    const answered = answersOf(build).length > 0 || counts.some((row) => row.outcome !== "no_answer");
+    if (build.bad && !answered) return <span className="text-xs text-muted-foreground">Not asked: marked bad</span>;
+    const total = counts.reduce((sum, row) => sum + row.count, 0);
+    if (total > 1) {
+        return (
+            <span className="truncate text-sm">
+                {counts.map((row, index) => (
+                    <span key={row.outcome}>
+                        {index > 0 && <span className="text-muted-foreground"> · </span>}
+                        <span className={COUNT_TONES[row.outcome]}>
+                            {row.label} {row.count}
+                        </span>
+                    </span>
+                ))}
+            </span>
+        );
+    }
+    const answer = answersOf(build)[0];
+    if (answer) {
+        return (
+            <span className="flex items-center gap-1.5">
+                <OutcomeTag outcome={answer.outcome} />
+                <span className="text-xs text-muted-foreground">{shortDay(answer.updated_at)}</span>
+            </span>
+        );
+    }
+    return <span className="text-xs text-muted-foreground">No answer yet</span>;
 }
 
 function FixVersion({ build }: { build: TestBuild }) {
@@ -165,11 +223,10 @@ export function BuildGroup({
                         <col className="w-[220px]" />
                         <col className="w-[160px]" />
                         <col className="w-[80px]" />
-                        <col className="w-[80px]" />
-                        <col className="w-[130px]" />
-                        <col className="w-[96px]" />
+                        <col className="w-[100px]" />
+                        <col className="w-[110px]" />
                         <col className="w-[124px]" />
-                        <col className="w-[136px]" />
+                        <col className="w-[140px]" />
                         <col />
                         <col className="w-[56px]" />
                     </colgroup>
@@ -177,13 +234,12 @@ export function BuildGroup({
                         <tr className="border-b">
                             <th className={HEAD}>Build</th>
                             <th className={HEAD}>Ticket and player</th>
-                            <th className={HEAD}>Sent by</th>
                             <th className={HEAD}>Sent</th>
                             <th className={HEAD}>Link expires</th>
                             <th className={HEAD}>Fix version</th>
                             <th className={HEAD}>Status</th>
                             <th className={HEAD}>Has it</th>
-                            <th className={HEAD}>Last word</th>
+                            <th className={HEAD}>Answers</th>
                             <th className={HEAD}>
                                 <span className="sr-only">Actions</span>
                             </th>
@@ -227,7 +283,6 @@ export function BuildGroup({
                                             )}
                                         </span>
                                     </td>
-                                    <td className={CELL}>{build.uploaded_by_name ?? "A maintainer"}</td>
                                     <td className={cn(CELL, "text-muted-foreground")}>{build.sent_at ? ago(build.sent_at) : "Not yet"}</td>
                                     <td className={cn(CELL, "text-muted-foreground")}>{expiryText(build)}</td>
                                     <td className={CELL}>
@@ -239,7 +294,9 @@ export function BuildGroup({
                                     <td className={cn(CELL, "text-xs")}>
                                         <HasItText build={build} />
                                     </td>
-                                    <td className={cn(CELL, "text-xs text-muted-foreground")}>{lastWord(build)}</td>
+                                    <td className={CELL}>
+                                        <AnswersCell build={build} />
+                                    </td>
                                     <td className={cn(CELL, "text-right")}>
                                         <RowMenu build={build} actions={actions} />
                                     </td>
@@ -257,7 +314,7 @@ export function BuildGroup({
 function phoneLine(build: TestBuild): string {
     const state = buildState(build);
     if (state === "expired") return `Link expired ${shortDay(build.expires_at)}`;
-    if (state === "soon" && !build.report) return `Link expires ${shortDay(build.expires_at)}`;
+    if (state === "soon" && !latestOutcome(build)) return `Link expires ${shortDay(build.expires_at)}`;
     return lastWord(build);
 }
 
@@ -356,19 +413,78 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-function hasItLine(build: TestBuild): string {
-    if (!build.sent_at) return "Nobody yet. The player gets the link once the upload finishes";
-    const installs = latestInstalls(build);
-    if (installs.length === 0) return "Nobody has downloaded it yet";
-    return installs
-        .map((install) => {
-            const name = install.contact_name ?? "A player";
-            const where = install.instance_name ? `${name}'s ${install.instance_name} instance` : `${name}'s instance`;
-            if (install.action === "installed") return `Installed in ${where}`;
-            if (install.action === "downloaded") return `${name} downloaded it, not installed through OneClient`;
-            return install.instance_name ? `Removed from ${where}` : `${name} removed it`;
-        })
-        .join(". ");
+function contactHasIt(build: TestBuild, contactId: string | null): ReactNode {
+    const rows = latestInstalls(build).filter((row) => contactId === null || row.contact_id === contactId);
+    if (rows.some((row) => row.action === "installed")) {
+        return (
+            <span className="inline-flex items-center gap-1">
+                <CircleCheck className="size-3 text-emerald-600 dark:text-emerald-400" />
+                Installed
+            </span>
+        );
+    }
+    if (rows.some((row) => row.action === "downloaded")) {
+        return (
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <Download className="size-3" />
+                Downloaded only
+            </span>
+        );
+    }
+    if (rows.length > 0) return <span className="text-muted-foreground">Removed</span>;
+    return <span className="text-muted-foreground">Not downloaded</span>;
+}
+
+function AnswersTable({ build }: { build: TestBuild }) {
+    const answers = answersOf(build);
+    const rows =
+        answers.length > 0
+            ? answers.map((answer) => ({ key: answer.contact_id, contactId: answer.contact_id, name: answer.contact_name ?? playerName(build), answer }))
+            : [{ key: "player", contactId: null, name: playerName(build), answer: null }];
+    const head = "h-9 px-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground first:pl-3 last:pr-3";
+    const cell = "overflow-hidden px-2 py-2 text-ellipsis whitespace-nowrap first:pl-3 last:pr-3";
+    return (
+        <div className="overflow-x-auto rounded-lg border md:overflow-hidden">
+            <table className="w-full min-w-[600px] table-fixed border-collapse text-[13px] md:min-w-0">
+                <colgroup>
+                    <col className="w-[180px]" />
+                    <col className="w-[150px]" />
+                    <col />
+                    <col className="w-[200px]" />
+                </colgroup>
+                <thead>
+                    <tr className="border-b">
+                        <th className={head}>Ticket and player</th>
+                        <th className={head}>Has it</th>
+                        <th className={head}>Answer</th>
+                        <th className={head}>When</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map((row) => (
+                        <tr key={row.key} className="border-b last:border-b-0">
+                            <td className={cell}>
+                                <span className="flex min-w-0 items-center gap-2">
+                                    <span className="font-medium tabular-nums">{ticketLabel(build)}</span>
+                                    {row.name && (
+                                        <>
+                                            <PlayerAvatar name={row.name} uuid={row.name === build.contact_name ? build.contact_uuid : null} size="sm" />
+                                            <span className="truncate">{row.name}</span>
+                                        </>
+                                    )}
+                                </span>
+                            </td>
+                            <td className={cn(cell, "text-xs")}>{contactHasIt(build, row.contactId)}</td>
+                            <td className={cell}>
+                                {row.answer ? <OutcomeTag outcome={row.answer.outcome} /> : <span className="text-xs text-muted-foreground">No answer yet</span>}
+                            </td>
+                            <td className={cn(cell, "text-xs text-muted-foreground")}>{row.answer ? answerWhen(row.answer) : "–"}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
 }
 
 function fixLine(build: TestBuild, projectName: string): ReactNode {
@@ -388,47 +504,63 @@ function fixLine(build: TestBuild, projectName: string): ReactNode {
 }
 
 function BuildDetail({ build, actions, projectName, bare }: { build: TestBuild; actions: BuildActions; projectName: string; bare?: boolean }) {
-    const words = build.last_word;
+    const results = resultsLine(build);
     return (
-        <div className={cn("flex flex-col gap-2.5", !bare && "rounded-xl bg-card p-4 ring-1 ring-foreground/10")}>
-            <div className="flex flex-wrap items-center gap-2">
-                <FlaskConical className="size-4" />
-                <span className="min-w-0 font-mono text-[13px] font-medium break-all">{build.file_name}</span>
-                <Tag tone="gray" square>
-                    Test build
-                </Tag>
-            </div>
-            <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 text-[13px] leading-5">
-                <Row label="Uploaded by">
-                    {build.uploaded_by_name ?? "A maintainer"}
-                    <span className="text-xs text-muted-foreground">
-                        for{" "}
-                        <Link to="/support/tickets/$ticketId" params={{ ticketId: build.ticket_id }} className="hover:underline">
-                            {ticketLabel(build)}
-                        </Link>
-                        , {projectName} maintainer
-                    </span>
-                </Row>
-                <Row label="File">
-                    <span className="font-mono text-xs break-all">
-                        {bytes(build.size_bytes)} · sha256 {build.sha256.slice(0, 4)}…{build.sha256.slice(-4)}
-                    </span>
-                </Row>
-                <Row label="Fix version">
-                    {fixLine(build, projectName)}
-                </Row>
-                {build.bad && <Row label="Marked bad">{build.bad_reason || "No reason given"}</Row>}
-                <Row label="Has it">{hasItLine(build)}</Row>
-                <Row label="Last word">
-                    {words ? `${words.name ?? playerName(build) ?? "The player"}, ${shortDay(words.at)}: "${words.text}"` : lastWord(build) || "Nothing yet"}
-                </Row>
-            </dl>
-            {actions.canUpload(build) && !["sent", "soon", "pending"].includes(buildState(build)) && (
-                <Button size="xs" variant="outline" className="self-start" onClick={() => actions.onUpload(build)}>
-                    <Upload />
-                    Upload a new build
-                </Button>
+        <div
+            className={cn(
+                "grid gap-6",
+                !bare && "rounded-xl bg-card p-4 ring-1 ring-foreground/10 xl:grid-cols-[400px_minmax(0,1fr)]",
             )}
+        >
+            <div className="flex min-w-0 flex-col gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                    <FlaskConical className="size-4" />
+                    <span className="min-w-0 font-mono text-[13px] font-medium break-all">{build.file_name}</span>
+                    <Tag tone="gray" square>
+                        Test build
+                    </Tag>
+                </div>
+                <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 text-[13px] leading-5">
+                    <Row label="Uploaded by">
+                        {build.uploaded_by_name ?? "A maintainer"}
+                        <span className="text-xs text-muted-foreground">
+                            for{" "}
+                            <Link to="/support/tickets/$ticketId" params={{ ticketId: build.ticket_id }} className="hover:underline">
+                                {ticketLabel(build)}
+                            </Link>
+                            , {projectName} maintainer
+                        </span>
+                    </Row>
+                    <Row label="File">
+                        <span className="font-mono text-xs break-all">
+                            {bytes(build.size_bytes)} · sha256 {build.sha256.slice(0, 4)}…{build.sha256.slice(-4)}
+                        </span>
+                    </Row>
+                    <Row label="Fix version">{fixLine(build, projectName)}</Row>
+                    {build.bad && <Row label="Marked bad">{build.bad_reason || "No reason given"}</Row>}
+                    {results && (
+                        <Row label="Results">
+                            <b className="font-medium">{results}</b>
+                        </Row>
+                    )}
+                </dl>
+                <span className="text-xs leading-4 text-muted-foreground">
+                    Still broken and New problem reopen the ticket. You get a push for each answer.
+                </span>
+                {actions.canUpload(build) && !["sent", "soon", "pending"].includes(buildState(build)) && (
+                    <Button size="xs" variant="outline" className="self-start" onClick={() => actions.onUpload(build)}>
+                        <Upload />
+                        Upload a new build
+                    </Button>
+                )}
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3 className="text-[15px] leading-[22px] font-semibold">Answers</h3>
+                    <span className="ml-auto text-xs text-muted-foreground">Players can change their answer until the fix ships</span>
+                </div>
+                <AnswersTable build={build} />
+            </div>
         </div>
     );
 }

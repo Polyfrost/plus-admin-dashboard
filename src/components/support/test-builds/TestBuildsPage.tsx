@@ -20,6 +20,7 @@ import {
     inTab,
     isOutstanding,
     joinNames,
+    latestOutcome,
     maintains,
     outsideOnly,
     playerName,
@@ -93,8 +94,10 @@ export function TestBuildsPage() {
     const expiring = outstanding.filter((build) => buildState(build) === "soon");
     const bad = list.filter((build) => build.bad);
     const noted = bad.reduce((sum, build) => sum + (build.ticket_numbers?.length || 1), 0);
-    const fixed = outstanding.filter((build) => build.report === "fixed").length;
-    const broken = outstanding.filter((build) => build.report === "still_broken").length;
+    const outcomes = outstanding.map(latestOutcome);
+    const fixed = outcomes.filter((outcome) => outcome === "fixed").length;
+    const broken = outcomes.filter((outcome) => outcome === "still_broken").length;
+    const newProblem = outcomes.filter((outcome) => outcome === "new_problem").length;
     const outstandingProjects = [...new Set(outstanding.map(nameOf))];
     const expiringNames = expiring.map((build) => playerName(build) ?? build.label);
 
@@ -201,7 +204,7 @@ export function TestBuildsPage() {
             <div className="hidden md:contents">
                 <PageHeader
                     title="Test builds"
-                    description="Who has which build, so you know who to follow up with. Links expire after 30 days."
+                    description="Who has which build and what they said, so you know who to follow up with."
                     actions={headerAction}
                 />
                 <div className="flex flex-wrap items-center gap-3">
@@ -254,8 +257,8 @@ export function TestBuildsPage() {
                             />
                             <Stat
                                 label="Reported back"
-                                value={`${fixed + broken} of ${outstanding.length}`}
-                                hint={`${fixed} fixed, ${broken} still broken`}
+                                value={`${fixed + broken + newProblem} of ${outstanding.length}`}
+                                hint={`${fixed} fixed, ${broken} still broken${newProblem > 0 ? `, ${newProblem} new problem` : ""}`}
                             />
                         </div>
                     )}

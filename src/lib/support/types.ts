@@ -403,6 +403,23 @@ export interface LinkApproval {
 
 export type TestBuildReport = "fixed" | "still_broken";
 
+export type TestBuildOutcome = "fixed" | "still_broken" | "new_problem";
+
+export interface TestBuildAnswer {
+    contact_id: string;
+    contact_name: string | null;
+    outcome: TestBuildOutcome;
+    channel: Channel;
+    updated_at: string;
+}
+
+export interface TestBuildResults {
+    fixed: number;
+    still_broken: number;
+    new_problem: number;
+    no_answer: number;
+}
+
 export interface TestBuildLastWord {
     name: string | null;
     at: string;
@@ -436,6 +453,8 @@ export interface TestBuild {
     expires_at: string;
     sent_at?: string | null;
     installs?: TestBuildInstall[];
+    answers?: TestBuildAnswer[];
+    results?: TestBuildResults;
 }
 
 export interface TestBuildInstall {

@@ -1,6 +1,6 @@
 import { isMe, type SupportAccess } from "@/lib/support/access";
 import { DAY } from "@/lib/support/format";
-import type { Project, TestBuild, TestBuildInstall } from "@/lib/support/types";
+import type { Channel, Project, TestBuild, TestBuildAnswer, TestBuildInstall, TestBuildOutcome } from "@/lib/support/types";
 
 export type BuildState = "bad" | "released" | "pending" | "failed" | "expired" | "soon" | "sent";
 
@@ -91,14 +91,60 @@ export function playerName(build: TestBuild): string | null {
     return null;
 }
 
+export const OUTCOME_LABELS: Record<TestBuildOutcome, string> = {
+    fixed: "Fixed",
+    still_broken: "Still broken",
+    new_problem: "New problem",
+};
+
+const ANSWER_WHERE: Record<Channel, string> = {
+    discord: "Discord",
+    ingame: "in game",
+    launcher: "launcher",
+    panel: "panel",
+};
+
+export function answersOf(build: TestBuild): TestBuildAnswer[] {
+    return [...(build.answers ?? [])].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+}
+
+export function latestOutcome(build: TestBuild): TestBuildOutcome | null {
+    const answer = answersOf(build)[0];
+    if (answer) return answer.outcome;
+    return build.report ?? null;
+}
+
+export function resultCounts(build: TestBuild): { outcome: TestBuildOutcome | "no_answer"; label: string; count: number }[] {
+    const results = build.results;
+    if (!results) return [];
+    const rows: { outcome: TestBuildOutcome | "no_answer"; label: string; count: number }[] = [
+        { outcome: "fixed", label: "Fixed", count: results.fixed },
+        { outcome: "still_broken", label: "Still broken", count: results.still_broken },
+        { outcome: "new_problem", label: "New problem", count: results.new_problem },
+        { outcome: "no_answer", label: "No answer", count: results.no_answer },
+    ];
+    return rows.filter((row) => row.count > 0);
+}
+
+export function resultsLine(build: TestBuild): string {
+    return resultCounts(build)
+        .map((row) => `${row.label} ${row.count}`)
+        .join(" · ");
+}
+
+export function answerWhen(answer: TestBuildAnswer): string {
+    const time = new Date(answer.updated_at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return `${shortDay(answer.updated_at)}, ${time} · ${ANSWER_WHERE[answer.channel] ?? answer.channel}`;
+}
+
 export function lastWord(build: TestBuild, now = Date.now()): string {
     const state = buildState(build, now);
     if (state === "bad") return build.bad_reason || "Marked bad";
     if (state === "released") return `Fix shipped in ${build.target_version ?? "a release"}`;
     if (state === "pending") return "Waiting for the upload to finish";
     if (state === "failed") return "The upload never finished, so the player didn't get it";
-    if (build.report === "fixed") return "Reported back: fixed";
-    if (build.report === "still_broken") return "Reported back: still broken";
+    const outcome = latestOutcome(build);
+    if (outcome) return `Reported back: ${OUTCOME_LABELS[outcome].toLowerCase()}`;
     if (state === "sent" || state === "soon") return "No reply yet";
     return "";
 }
