@@ -177,6 +177,7 @@ export interface KnownWorkaround {
     sent_at: string | null;
     sent_by_name: string | null;
     sent_this_version: boolean;
+    revision: number;
 }
 
 export type SendKind = "test_build" | "question";
@@ -539,8 +540,8 @@ export function saveWorkaround(session: Session, id: string, text: string) {
     return supportRequest<IssueDetail>(session, "PUT", issuePath(id, "/workaround"), { text });
 }
 
-export function approveWorkaround(session: Session, id: string) {
-    return supportRequest<IssueDetail>(session, "POST", issuePath(id, "/workaround/approve"));
+export function approveWorkaround(session: Session, id: string, revision: number) {
+    return supportRequest<IssueDetail>(session, "POST", issuePath(id, "/workaround/approve"), { revision });
 }
 
 export function clearWorkaround(session: Session, id: string) {
@@ -570,9 +571,17 @@ export function useSendPreview(id: string, body: { kind: SendKind; test_build_id
     });
 }
 
-export function useCrashPicks(projectId: string | null | undefined, enabled = true) {
-    return useSupportQuery<CrashPage>(["crashes", "pick", projectId ?? null], enabled ? `/admin/support/crashes${query({ project: projectId ?? undefined })}` : null, {
+export function useCrashPicks(issueId: string, enabled = true) {
+    const session = useSession();
+    return useInfiniteQuery<CrashPage, Error, InfiniteData<CrashPage>, QueryKey, string | null>({
+        queryKey: supportKey(session.env, "crashes", "pick", issueId),
+        queryFn: ({ pageParam }) =>
+            supportRequest<CrashPage>(session, "GET", issuePath(issueId, `/crash-picks${query({ cursor: pageParam ?? undefined })}`)),
+        initialPageParam: null,
+        getNextPageParam: (last) => last.next_cursor ?? null,
+        enabled,
         staleTime: 30_000,
+        retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
     });
 }
 

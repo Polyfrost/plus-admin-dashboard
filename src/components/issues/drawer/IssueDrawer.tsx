@@ -15,6 +15,10 @@ import { BreakdownTable } from "@/components/issues/drawer/Breakdown";
 import { EventLog } from "@/components/issues/drawer/EventLog";
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { FixVersionDialog, PriorityDialog, SeverityDialog } from "@/components/issues/drawer/dialogs";
+import { EnvironmentsBlock } from "@/components/issues/drawer/Environments";
+import { FingerprintsBlock } from "@/components/issues/drawer/Fingerprints";
+import { SendToTicketsDialog, useSendAccess } from "@/components/issues/drawer/SendToTickets";
+import { WorkaroundBlock } from "@/components/issues/drawer/Workaround";
 import {
     DetailsBlock,
     PriorityBlock,
@@ -117,6 +121,7 @@ function Body({ issue, act, phone }: { issue: IssueDetail; act?: DrawerDialog; p
     const access = useIssueAccess();
     const canManage = canManageIssue(access, issue);
     const canFix = useCanFixVersion(issue);
+    const send = useSendAccess(issue);
     const [dialog, setDialog] = useState<DrawerDialog | null>(null);
     const pin = usePinToggle(issue);
     const acted = useRef(false);
@@ -184,7 +189,10 @@ function Body({ issue, act, phone }: { issue: IssueDetail; act?: DrawerDialog; p
             <Block title="Score breakdown">
                 {issue.breakdown.length > 0 && issue.score !== null ? <BreakdownTable entries={issue.breakdown} score={issue.score} /> : <Hint>Not scored yet.</Hint>}
             </Block>
-            <SupportBlock issue={issue} canFix={canFix} dialog={dialog} onOpen={setDialog} />
+            <SupportBlock issue={issue} canFix={canFix} canSend={send.canSend} dialog={dialog} onOpen={setDialog} />
+            <EnvironmentsBlock issue={issue} />
+            <FingerprintsBlock issue={issue} canManage={canManage} />
+            <WorkaroundBlock issue={issue} canManage={canManage} />
             <PrsBlock issue={issue} />
             <DetailsBlock issue={issue} />
             <Block title="Description">
@@ -204,6 +212,7 @@ function Body({ issue, act, phone }: { issue: IssueDetail; act?: DrawerDialog; p
                 </>
             )}
             {canFix && <FixVersionDialog issue={issue} {...opener("fix")} />}
+            {send.canSend && <SendToTicketsDialog issue={issue} project={send.project} canBuild={send.canBuild} {...opener("send")} />}
         </div>
     );
 }

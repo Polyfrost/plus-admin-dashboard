@@ -11,6 +11,7 @@ import {
     Pin,
     PinOff,
     Rocket,
+    Send,
     Siren,
     Undo2,
 } from "lucide-react";
@@ -52,7 +53,7 @@ import { maintains } from "@/components/support/test-builds/model";
 import { BAND_LABELS, BandChip, DataLossChip, GuessTag, KIND_LABELS, PR_LABELS, SEVERITY_LABELS, issueRef } from "@/components/issues/parts";
 import { plural, provenanceText } from "@/components/issues/drawer/text";
 
-export type DrawerDialog = "severity" | "priority" | "fix";
+export type DrawerDialog = "severity" | "priority" | "fix" | "send";
 
 const UNGUESSED: Record<Exclude<IssueGuess["status"], "ok">, string> = {
     screened: "Not guessed: screening flagged the text.",
@@ -384,11 +385,13 @@ export function SupportBlock({
     canFix,
     dialog,
     onOpen,
+    canSend = false,
 }: {
     issue: IssueDetail;
     canFix: boolean;
     dialog: DrawerDialog | null;
     onOpen: (dialog: DrawerDialog) => void;
+    canSend?: boolean;
 }) {
     const support = issue.support;
     if (!support) {
@@ -446,12 +449,20 @@ export function SupportBlock({
                 </div>
             )}
             {tickets === null && support.ticket_count > 0 && <Hint>Ticket numbers need View support or a maintainer role on this project.</Hint>}
-            {canFix && (
+            {(canFix || canSend) && (
                 <div className="flex flex-wrap gap-1.5">
-                    <Button size="xs" variant="outline" className={cn(dialog === "fix" && RING)} onClick={() => onOpen("fix")}>
-                        <Rocket />
-                        Change fix version
-                    </Button>
+                    {canSend && (
+                        <Button size="xs" variant="outline" className={cn(dialog === "send" && RING)} onClick={() => onOpen("send")}>
+                            <Send />
+                            Send to linked tickets
+                        </Button>
+                    )}
+                    {canFix && (
+                        <Button size="xs" variant="outline" className={cn(dialog === "fix" && RING)} onClick={() => onOpen("fix")}>
+                            <Rocket />
+                            Change fix version
+                        </Button>
+                    )}
                 </div>
             )}
         </Block>

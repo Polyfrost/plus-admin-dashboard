@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowRightLeft, Bot, CircleDot, FlaskConical, Gauge, History, Pin, PinOff, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowRightLeft, Bell, Bot, Check, CircleDot, Fingerprint, FlaskConical, Gauge, History, Lightbulb, Pin, PinOff, RotateCcw, Send, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { clock } from "@/lib/support/format";
 import { DATA_LOSS_KINDS, type DataLossKind, type IssueEvent } from "@/lib/issues-api";
 import { SysLine } from "@/components/support/ticket/ui";
@@ -39,6 +39,15 @@ function lossText(value: unknown): string {
     if (!Array.isArray(value)) return "";
     const kinds = value.filter((kind): kind is DataLossKind => DATA_LOSS_KINDS.includes(kind as DataLossKind));
     return kinds.length ? `, data loss: ${kinds.map((kind) => DATA_LOSS_LABELS[kind]).join(", ")}` : ", no data loss";
+}
+
+function shortHash(value: unknown): string {
+    return text(value)?.slice(0, 8) ?? "";
+}
+
+function count(value: unknown, one: string, many = `${one}s`): string {
+    const number = typeof value === "number" ? value : 0;
+    return `${number} ${number === 1 ? one : many}`;
 }
 
 function yesNo(value: unknown): string {
@@ -96,6 +105,28 @@ function describe(event: IssueEvent): { icon: ReactNode; text: string; tone?: "w
             };
         case "restored":
             return { icon: <CircleDot />, text: "Back on GitHub" };
+        case "fingerprint_added":
+            return { icon: <Fingerprint />, text: `${who} added crash fingerprint ${shortHash(data?.fingerprint)}` };
+        case "fingerprint_removed":
+            return { icon: <Fingerprint />, text: `${who} removed crash fingerprint ${shortHash(data?.fingerprint)}: not this bug` };
+        case "workaround_drafted":
+            return { icon: <Lightbulb />, text: `${who} wrote a workaround` };
+        case "workaround_approved":
+            return { icon: <Check />, text: `${who} approved the workaround` };
+        case "workaround_cleared":
+            return { icon: <Undo2 />, text: `${who} cleared the workaround` };
+        case "workaround_sent":
+            return { icon: <Send />, text: `${who} sent the workaround to ${count(data?.sent, "ticket")}` };
+        case "sent_to_tickets":
+            return {
+                icon: <Send />,
+                text: `${who} sent ${text(data?.kind) === "test_build" ? "a test build" : "a question"} to ${count(data?.sent, "linked ticket")}`,
+            };
+        case "alerted": {
+            const alert = text(data?.kind);
+            const what = alert === "stale_p0" ? "sat at P0 with no PR" : alert === "band_jump" ? `jumped to ${bandText(data?.band)}` : "entered P0";
+            return { icon: <Bell />, text: `Alerted ${count(data?.recipients, "person", "people")}: it ${what}`, tone: "warn" };
+        }
         default:
             return { icon: <History />, text: event.kind.replace(/_/g, " ") };
     }
