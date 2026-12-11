@@ -68,7 +68,7 @@ function History({ id }: { id: string }) {
     return (
         <Block title="History">
             <QueryState query={{ isPending: pages.isPending, error: pages.data ? null : pages.error }} what="History" rows={2}>
-                {items.length ? <EventLog events={items} /> : <Hint>Nothing changed yet.</Hint>}
+                {items.length ? <EventLog events={items} issueId={id} /> : <Hint>Nothing changed yet.</Hint>}
                 {pages.hasNextPage && (
                     <Button size="xs" variant="outline" className="self-start" disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>
                         {pages.isFetchingNextPage && <Spinner />}

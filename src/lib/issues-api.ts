@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery, type InfiniteData, type QueryKey } from "@t
 import { useMe, useSession, type Session } from "@/lib/session";
 import { Perm, has, hasAny } from "@/lib/permissions";
 import { SupportError, query, supportKey, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
-import type { SettingsHistoryRow } from "@/lib/support/types";
+import type { SettingsHistoryRow, TestBuild } from "@/lib/support/types";
 
 export type Band = "p0" | "p1" | "p2" | "p3";
 export type Severity = "game_breaking" | "experience_breaking" | "minor" | "unknown";
@@ -191,20 +191,32 @@ export interface KnownWorkaround {
 }
 
 export type SendKind = "test_build" | "question";
-export type SendReason = "incident" | "blocked" | "over_limit" | "wrong_project" | "has_build" | "closed" | "gone" | "not_sent" | "not_delivered" | "already_sent" | "error";
+export type SendReason =
+    | "incident"
+    | "blocked"
+    | "over_limit"
+    | "wrong_project"
+    | "has_build"
+    | "closed"
+    | "gone"
+    | "not_sent"
+    | "not_delivered"
+    | "already_sent"
+    | "upload_failed"
+    | "error";
 
 export interface SendPreview {
     kind: SendKind;
     will_reach: number;
     max_tickets: number;
     over_limit: number;
-    tickets: { ticket_id: string; number: number; send: boolean; reason?: SendReason | string }[];
+    tickets: { ticket_id: string; number: number; send: boolean; reason?: SendReason | string; incident_title?: string | null }[];
 }
 
 export interface TicketSendResult {
     ticket_id: string;
     number: number;
-    status: "sent" | "skipped" | "failed";
+    status: "sent" | "skipped" | "failed" | "pending";
     reason?: SendReason | string;
 }
 
@@ -214,6 +226,7 @@ export interface SendOutcome {
     sent: number;
     skipped: number;
     failed: number;
+    pending?: number;
     results: TicketSendResult[];
     test_build_batch_id: string | null;
     upload?: { id: string; upload_url: string; headers?: Record<string, string> | null } | null;
@@ -570,6 +583,28 @@ export function sendToTickets(session: Session, id: string, body: SendBody) {
     return supportRequest<SendOutcome>(session, "POST", issuePath(id, "/send-to-tickets"), body);
 }
 
+export function retrySend(session: Session, id: string, sendId: string, ticketId: string) {
+    return supportRequest<TicketSendResult>(session, "POST", issuePath(id, `/send-to-tickets/${sendId}/tickets/${ticketId}/retry`));
+}
+
+const SETTLING_REASONS: (SendReason | string | undefined)[] = ["not_sent", "not_delivered"];
+const MAX_SEND_POLLS = 100;
+
+export function sendSettling(outcome: SendOutcome): boolean {
+    return outcome.results.some((row) => row.status === "pending" || (row.status === "failed" && SETTLING_REASONS.includes(row.reason)));
+}
+
+export function useSendStatus(id: string, sendId: string | null) {
+    return useSupportQuery<SendOutcome>(["issues", "send", id, sendId], sendId ? issuePath(id, `/send-to-tickets/${sendId}`) : null, {
+        refetchInterval: (state) => {
+            const data = state.state.data;
+            if (state.state.dataUpdateCount >= MAX_SEND_POLLS) return false;
+            return !data || sendSettling(data) ? 3000 : false;
+        },
+        refetchOnWindowFocus: false,
+    });
+}
+
 export function useSendPreview(id: string, body: { kind: SendKind; test_build_id?: string } | null) {
     const session = useSession();
     return useQuery<SendPreview, Error>({
@@ -587,6 +622,25 @@ export function useCrashPicks(issueId: string, enabled = true) {
         queryKey: supportKey(session.env, "crashes", "pick", issueId),
         queryFn: ({ pageParam }) =>
             supportRequest<CrashPage>(session, "GET", issuePath(issueId, `/crash-picks${query({ cursor: pageParam ?? undefined })}`)),
+        initialPageParam: null,
+        getNextPageParam: (last) => last.next_cursor ?? null,
+        enabled,
+        staleTime: 30_000,
+        retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
+    });
+}
+
+export interface SourceBuildPage {
+    items: TestBuild[];
+    next_cursor?: string | null;
+}
+
+export function useIssueSourceBuilds(issueId: string, enabled = true) {
+    const session = useSession();
+    return useInfiniteQuery<SourceBuildPage, Error, InfiniteData<SourceBuildPage>, QueryKey, string | null>({
+        queryKey: supportKey(session.env, "test-builds", "issue-source", issueId),
+        queryFn: ({ pageParam }) =>
+            supportRequest<SourceBuildPage>(session, "GET", issuePath(issueId, `/source-builds${query({ cursor: pageParam ?? undefined })}`)),
         initialPageParam: null,
         getNextPageParam: (last) => last.next_cursor ?? null,
         enabled,

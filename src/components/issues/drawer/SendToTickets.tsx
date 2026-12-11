@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, CircleAlert, CircleCheck, FileUp, FileX, FlaskConical, History, Lock, Package, Send, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleCheck, Clock, FileUp, FileX, FlaskConical, History, Lock, Package, RefreshCw, Send, TriangleAlert } from "lucide-react";
 import { projectsOf, useInvalidateSupport, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess } from "@/lib/support/access";
 import { bytes } from "@/lib/support/format";
-import type { Page as ListPage, Project, TestBuild } from "@/lib/support/types";
+import type { Project, TestBuild } from "@/lib/support/types";
 import {
+    retrySend,
+    sendSettling,
     sendToTickets,
     useIssueMutation,
+    useIssueSourceBuilds,
     useSendPreview,
+    useSendStatus,
     type IssueDetail,
     type SendBody,
     type SendKind,
@@ -45,6 +49,7 @@ const REASONS: Record<string, string> = {
     not_sent: "Couldn't add the build",
     not_delivered: "Couldn't reach the player",
     already_sent: "Already got it",
+    upload_failed: "The upload didn't finish",
     error: "Something went wrong",
 };
 
@@ -56,11 +61,6 @@ function reasonText(reason: string | undefined, kind: SendKind, status: TicketSe
 async function sha256(file: File): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
-}
-
-function buildsOf(data: TestBuild[] | ListPage<TestBuild> | undefined): TestBuild[] {
-    if (!data) return [];
-    return Array.isArray(data) ? data : (data.items ?? []);
 }
 
 function KindOption({
@@ -145,7 +145,11 @@ function PreviewCard({ preview, total }: { preview: SendPreview; total: number }
                     {skipped.map((ticket) => (
                         <div key={ticket.ticket_id} className="flex min-w-0 items-center gap-2 text-[13px]">
                             <span className="w-12 shrink-0 font-medium tabular-nums">#{ticket.number}</span>
-                            <span className="truncate text-muted-foreground">{reasonText(ticket.reason, preview.kind, "skipped")}</span>
+                            <span className="truncate text-muted-foreground">
+                                {ticket.reason === "incident" && ticket.incident_title
+                                    ? `In an incident: ${ticket.incident_title}`
+                                    : reasonText(ticket.reason, preview.kind, "skipped")}
+                            </span>
                         </div>
                     ))}
                 </>
@@ -171,30 +175,91 @@ const RESULT_TAGS: Record<TicketSendResult["status"], ReactNode> = {
             Skipped
         </Tag>
     ),
+    pending: (
+        <Tag square tone="gray" icon={<Clock />}>
+            Uploading
+        </Tag>
+    ),
 };
 
-function Results({ outcome, what, uploadError }: { outcome: SendOutcome; what: string; uploadError: unknown }) {
-    const order = { sent: 0, failed: 1, skipped: 2 } as const;
-    const rows = [...outcome.results].sort((a, b) => order[a.status] - order[b.status]);
+function shownResult(row: TicketSendResult, uploadFailed: boolean): TicketSendResult {
+    return uploadFailed && row.status === "pending" ? { ...row, status: "failed", reason: "upload_failed" } : row;
+}
+
+function Results({
+    issueId,
+    outcome,
+    what,
+    uploadError,
+    uploading,
+    onUploadRetry,
+    onRetried,
+}: {
+    issueId: string;
+    outcome: SendOutcome;
+    what: string;
+    uploadError: unknown;
+    uploading: boolean;
+    onUploadRetry?: () => void;
+    onRetried: (result: TicketSendResult) => void;
+}) {
+    const order = { sent: 0, pending: 1, failed: 2, skipped: 3 } as const;
+    const uploadFailed = !!uploadError;
+    const rows = outcome.results.map((row) => ({ raw: row, shown: shownResult(row, uploadFailed) })).sort((a, b) => order[a.shown.status] - order[b.shown.status]);
+    const pending = rows.filter((row) => row.shown.status === "pending").length;
+    const failed = rows.filter((row) => row.shown.status === "failed").length;
+    const delivered = rows.filter((row) => row.shown.status === "sent").length;
+    const retry = useIssueMutation((session, ticketId: string) => retrySend(session, issueId, outcome.id, ticketId));
     return (
         <div className="flex flex-col gap-2.5">
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
-                <CircleCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                {uploadFailed ? (
+                    <CircleAlert className="size-3.5 shrink-0 text-destructive" />
+                ) : pending > 0 ? (
+                    <Spinner />
+                ) : failed > 0 && delivered === 0 ? (
+                    <CircleAlert className="size-3.5 shrink-0 text-destructive" />
+                ) : failed > 0 ? (
+                    <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                ) : (
+                    <CircleCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                )}
                 <span className="truncate font-medium">{what}</span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {outcome.sent} sent · {outcome.skipped} skipped · {outcome.failed} failed
+                    {outcome.sent} sent · {outcome.skipped} skipped · {failed} failed{pending > 0 ? ` · ${pending} uploading` : ""}
                 </span>
             </div>
             <div className="flex max-h-[320px] flex-col overflow-y-auto rounded-[10px] border">
-                {rows.map((row) => (
+                {rows.map(({ raw, shown: row }) => (
                     <div key={row.ticket_id} className="flex min-w-0 items-center gap-2.5 border-b px-3 py-1.5 text-[13px] last:border-b-0">
                         <span className="w-12 shrink-0 font-medium tabular-nums">#{row.number}</span>
                         {RESULT_TAGS[row.status]}
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{row.status === "sent" ? "" : reasonText(row.reason, outcome.kind, row.status)}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                            {row.status === "sent" || row.status === "pending" ? "" : reasonText(row.reason, outcome.kind, row.status)}
+                        </span>
+                        {raw.status === "failed" && (
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                className="shrink-0"
+                                disabled={retry.isPending}
+                                onClick={() => retry.mutate(row.ticket_id, { onSuccess: onRetried })}
+                            >
+                                {retry.isPending && retry.variables === row.ticket_id ? <Spinner /> : <RefreshCw />}
+                                Retry
+                            </Button>
+                        )}
                     </div>
                 ))}
             </div>
             <ErrorNote error={uploadError} />
+            {uploadFailed && onUploadRetry && (
+                <Button size="xs" variant="outline" className="self-start" disabled={uploading} onClick={onUploadRetry}>
+                    {uploading ? <Spinner /> : <RefreshCw />}
+                    Retry upload
+                </Button>
+            )}
+            <ErrorNote error={retry.error} />
             {outcome.kind === "test_build" && (
                 <Hint>
                     Answers show on{" "}
@@ -206,6 +271,18 @@ function Results({ outcome, what, uploadError }: { outcome: SendOutcome; what: s
             )}
         </div>
     );
+}
+
+function withResult(outcome: SendOutcome, next: TicketSendResult): SendOutcome {
+    const results = outcome.results.map((row) => (row.ticket_id === next.ticket_id ? next : row));
+    return {
+        ...outcome,
+        results,
+        sent: results.filter((row) => row.status === "sent").length,
+        skipped: results.filter((row) => row.status === "skipped").length,
+        failed: results.filter((row) => row.status === "failed").length,
+        pending: results.filter((row) => row.status === "pending").length,
+    };
 }
 
 export function useSendAccess(issue: IssueDetail) {
@@ -261,42 +338,38 @@ function SendForm({
     const [label, setLabel] = useState("");
     const [target, setTarget] = useState("");
     const [mod, setMod] = useState("");
-    const [outcome, setOutcome] = useState<{ result: SendOutcome; what: string } | null>(null);
+    const [outcome, setOutcome] = useState<{ result: SendOutcome; thing: string; label: string | null } | null>(null);
+    const [uploadTarget, setUploadTarget] = useState<SendOutcome["upload"]>(null);
     const [uploadError, setUploadError] = useState<unknown>(null);
     const [uploading, setUploading] = useState(false);
+    const [watchId, setWatchId] = useState<string | null>(null);
+    const status = useSendStatus(issue.id, watchId);
     const picks = useRef(0);
 
     const body = kind === "question" ? { kind } : mode === "pick" && picked ? { kind, test_build_id: picked.id } : { kind };
     const preview = useSendPreview(issue.id, outcome ? null : body);
     const send = useIssueMutation((s, input: SendBody) => sendToTickets(s, issue.id, input));
-    const builds = useSupportQuery<TestBuild[] | ListPage<TestBuild>>(
-        ["test-builds", "issue-send", issue.project?.id ?? null],
-        canBuild && issue.project ? `/admin/support/test-builds?project=${issue.project.id}` : null,
-        { staleTime: 30_000 },
-    );
-
-    const linkedIds = useMemo(() => {
-        const ids = new Set<string>();
-        for (const ticket of issue.support?.tickets ?? []) if (ticket.id) ids.add(ticket.id);
-        for (const ticket of preview.data?.tickets ?? []) ids.add(ticket.ticket_id);
-        return ids;
-    }, [issue.support?.tickets, preview.data]);
-    const linkedNumbers = useMemo(() => new Set((issue.support?.tickets ?? []).map((ticket) => ticket.number).filter((value): value is number => typeof value === "number")), [issue.support?.tickets]);
+    const builds = useIssueSourceBuilds(issue.id, canBuild);
 
     const sentBuilds = useMemo(() => {
         const seen = new Set<string>();
-        return buildsOf(builds.data).filter((build) => {
-            if (!build.sent_at) return false;
-            const linked = linkedIds.has(build.ticket_id) || (typeof build.ticket_number === "number" && linkedNumbers.has(build.ticket_number));
-            if (!linked || seen.has(build.sha256)) return false;
+        return (builds.data?.pages ?? []).flatMap((page) => page.items).filter((build) => {
+            if (seen.has(build.sha256)) return false;
             seen.add(build.sha256);
             return true;
         });
-    }, [builds.data, linkedIds, linkedNumbers]);
+    }, [builds.data]);
 
     useEffect(() => {
         if (picked && !sentBuilds.some((build) => build.id === picked.id)) setPicked(null);
     }, [sentBuilds, picked]);
+
+    useEffect(() => {
+        const next = status.data;
+        if (!next) return;
+        setOutcome((current) => (current ? { ...current, result: next } : current));
+        if ((next.pending ?? 0) === 0) void invalidate("test-builds");
+    }, [status.data]);
 
     const total = Math.max(issue.support?.ticket_count ?? 0, preview.data?.tickets.length ?? 0);
     const bundles = isBundles(project);
@@ -334,16 +407,32 @@ function SendForm({
         }
     };
 
+    const putFile = async (target: NonNullable<SendOutcome["upload"]>, sendId: string) => {
+        if (!file) return;
+        setUploading(true);
+        setUploadError(null);
+        try {
+            const response = await fetch(target.upload_url, { method: "PUT", headers: target.headers ?? undefined, body: file });
+            if (!response.ok) throw new Error("The upload didn't finish, so the tickets don't have the build yet.");
+            setWatchId(sendId);
+        } catch (caught) {
+            setUploadError(caught instanceof Error ? caught : new Error("The upload didn't finish, so the tickets don't have the build yet."));
+        } finally {
+            setUploading(false);
+        }
+    };
+
     const submit = () => {
         if (!valid || busy) return;
         let input: SendBody;
-        let what: string;
+        let thing: string;
+        let uploadLabel: string | null = null;
         if (kind === "question") {
             input = { kind, text: text.trim() };
-            what = "Sent the question";
+            thing = "the question";
         } else if (mode === "pick" && picked) {
             input = { kind, test_build_id: picked.id };
-            what = `Sent ${picked.label}`;
+            thing = picked.label;
         } else {
             input = {
                 kind,
@@ -356,21 +445,17 @@ function SendForm({
                     ...(bundles && target.trim() && mod.trim() ? { mod_id: mod.trim() } : {}),
                 },
             };
-            what = `Sent ${label.trim()}`;
+            thing = label.trim();
+            uploadLabel = label.trim();
         }
         send.mutate(input, {
             onSuccess: async (result) => {
-                setOutcome({ result, what });
+                setOutcome({ result, thing, label: uploadLabel });
                 if (result.upload && file) {
-                    setUploading(true);
-                    try {
-                        const response = await fetch(result.upload.upload_url, { method: "PUT", headers: result.upload.headers ?? undefined, body: file });
-                        if (!response.ok) throw new Error("The upload didn't finish, so the tickets didn't get the build. Upload it again.");
-                    } catch (caught) {
-                        setUploadError(caught instanceof Error ? caught : new Error("The upload didn't finish. Upload it again."));
-                    } finally {
-                        setUploading(false);
-                    }
+                    setUploadTarget(result.upload);
+                    await putFile(result.upload, result.id);
+                } else if (sendSettling(result)) {
+                    setWatchId(result.id);
                 }
                 void invalidate("test-builds");
             },
@@ -428,7 +513,30 @@ function SendForm({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
                     <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Sent on a linked ticket</DropdownMenuLabel>
-                    {sentBuilds.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">No builds went out on this issue's tickets yet.</div>}
+                    {builds.isPending ? (
+                        <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground" role="status">
+                            <Spinner />
+                            Loading builds…
+                        </div>
+                    ) : builds.isError && sentBuilds.length === 0 ? (
+                        <>
+                            <div className="px-2 py-1.5 text-xs text-destructive" role="alert">
+                                Couldn't load the builds.
+                            </div>
+                            <DropdownMenuItem
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    void builds.refetch();
+                                }}
+                                disabled={builds.isFetching}
+                            >
+                                {builds.isFetching ? <Spinner /> : <RefreshCw />}
+                                Retry
+                            </DropdownMenuItem>
+                        </>
+                    ) : (
+                        sentBuilds.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">No builds went out on this issue's tickets yet.</div>
+                    )}
                     {sentBuilds.map((build) => {
                         const expired = new Date(build.expires_at).getTime() <= Date.now();
                         const blocked = build.bad ? "marked bad, can't be sent" : build.released_at ? "fix already shipped, can't be sent" : expired ? "link expired, can't be sent" : null;
@@ -449,6 +557,23 @@ function SendForm({
                             </DropdownMenuItem>
                         );
                     })}
+                    {sentBuilds.length > 0 && builds.isFetchNextPageError && (
+                        <div className="px-2 py-1.5 text-xs text-destructive" role="alert">
+                            Couldn't load more builds.
+                        </div>
+                    )}
+                    {builds.hasNextPage && sentBuilds.length > 0 && (
+                        <DropdownMenuItem
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                void builds.fetchNextPage();
+                            }}
+                            disabled={builds.isFetchingNextPage}
+                        >
+                            {builds.isFetchingNextPage ? <Spinner /> : builds.isFetchNextPageError ? <RefreshCw /> : <ChevronDown />}
+                            {builds.isFetchingNextPage ? "Loading more…" : builds.isFetchNextPageError ? "Retry" : "Show more builds"}
+                        </DropdownMenuItem>
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
@@ -481,6 +606,19 @@ function SendForm({
     const description = `${issue.repo}#${issue.number} · ${plural(issue.support?.ticket_count ?? 0, "linked ticket")}`;
 
     if (outcome) {
+        const waiting = outcome.result.results.some((row) => row.status === "pending");
+        const failedSends = outcome.result.results.filter((row) => row.status === "failed").length;
+        const sentSends = outcome.result.results.filter((row) => row.status === "sent").length;
+        const shownWhat =
+            outcome.label && uploadError
+                ? `Couldn't upload ${outcome.label}`
+                : outcome.label && waiting
+                  ? `Sending ${outcome.label}`
+                  : failedSends > 0 && sentSends === 0
+                    ? `Couldn't send ${outcome.thing}`
+                    : failedSends > 0
+                      ? `Not every ticket got ${outcome.thing}`
+                      : `Sent ${outcome.thing}`;
         return (
             <AdaptiveDialog
                 open
@@ -496,7 +634,18 @@ function SendForm({
                     </Button>
                 }
             >
-                <Results outcome={outcome.result} what={outcome.what} uploadError={uploadError} />
+                <Results
+                    issueId={issue.id}
+                    outcome={outcome.result}
+                    what={shownWhat}
+                    uploadError={uploadError}
+                    uploading={uploading}
+                    onUploadRetry={uploadTarget ? () => void putFile(uploadTarget, outcome.result.id) : undefined}
+                    onRetried={(next) => {
+                        setOutcome((current) => (current ? { ...current, result: withResult(current.result, next) } : current));
+                        if (outcome.result.kind === "test_build") void invalidate("test-builds");
+                    }}
+                />
             </AdaptiveDialog>
         );
     }
