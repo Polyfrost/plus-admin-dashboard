@@ -7,7 +7,10 @@ import { useAdminMutation } from "@/lib/store-api";
 import type { PlayerSummary } from "@/lib/players-api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ErrorBanner } from "@/components/store/shared";
+import { Textarea } from "@/components/ui/textarea";
+import { ErrorBanner, Field } from "@/components/store/shared";
+
+const MAX_REASON = 500;
 
 interface Impersonation {
     token: string;
@@ -20,8 +23,9 @@ export function ImpersonateButton({ player }: { player: Pick<PlayerSummary, "uui
     const session = useSession();
     const [open, setOpen] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [reason, setReason] = useState("");
     const mint = useAdminMutation(
-        () => ({ method: "POST", path: `/v1/admin/players/${player.uuid}/impersonate` }),
+        (given: string) => ({ method: "POST", path: `/v1/admin/players/${player.uuid}/impersonate`, body: { reason: given } }),
         ["impersonate"],
     );
     if (!has(me.permissions, Perm.ADMINISTRATOR)) return null;
@@ -31,8 +35,10 @@ export function ImpersonateButton({ player }: { player: Pick<PlayerSummary, "uui
     const close = () => {
         setOpen(false);
         setCopied(false);
+        setReason("");
         mint.reset();
     };
+    const trimmed = reason.trim();
 
     return (
         <>
@@ -47,11 +53,22 @@ export function ImpersonateButton({ player }: { player: Pick<PlayerSummary, "uui
                         <DialogDescription>
                             {issued
                                 ? `A player token for ${name}, valid until ${new Date(issued.expires_at).toLocaleString()}. Paste it into Authorize in the API docs.`
-                                : `Mints a one hour token that acts as ${name} (without their dashboard roles). This is logged.`}
+                                : `Mints a one hour token that acts as ${name} (without their dashboard roles).`}
                         </DialogDescription>
                     </DialogHeader>
-                    {issued && (
+                    {issued ? (
                         <code className="block rounded-md border p-3 font-mono text-xs break-all select-all">{issued.token}</code>
+                    ) : (
+                        <Field label="Reason" help="Required. It goes in the staff access log with your name.">
+                            <Textarea
+                                value={reason}
+                                onChange={(event) => setReason(event.target.value)}
+                                maxLength={MAX_REASON}
+                                rows={3}
+                                placeholder="For example, checking a bug they reported"
+                                autoFocus
+                            />
+                        </Field>
                     )}
                     <ErrorBanner error={mint.error} />
                     <DialogFooter>
@@ -79,7 +96,7 @@ export function ImpersonateButton({ player }: { player: Pick<PlayerSummary, "uui
                         ) : (
                             <>
                                 <Button variant="outline" onClick={close}>Cancel</Button>
-                                <Button onClick={() => mint.mutate(undefined)} disabled={mint.isPending}>
+                                <Button onClick={() => mint.mutate(trimmed)} disabled={mint.isPending || !trimmed}>
                                     Mint token
                                 </Button>
                             </>
