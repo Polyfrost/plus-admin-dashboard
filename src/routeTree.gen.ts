@@ -17,6 +17,7 @@ import { Route as LinksRouteImport } from './routes/links'
 import { Route as GiftCodesRouteImport } from './routes/gift-codes'
 import { Route as EventsRouteImport } from './routes/events'
 import { Route as CosmeticsRouteImport } from './routes/cosmetics'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AccessRouteImport } from './routes/access'
@@ -65,6 +66,11 @@ const EventsRoute = EventsRouteImport.update({
 const CosmeticsRoute = CosmeticsRouteImport.update({
   id: '/cosmetics',
   path: '/cosmetics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatRoute = ChatRouteImport.update({
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   AccessRoute: typeof AccessRoute
   AnalyticsRoute: typeof AnalyticsRoute
   ChatRoute: typeof ChatRoute
+  ConnectRoute: typeof ConnectRoute
   CosmeticsRoute: typeof CosmeticsRoute
   EventsRoute: typeof EventsRoute
   GiftCodesRoute: typeof GiftCodesRoute
@@ -301,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/cosmetics'
       fullPath: '/cosmetics'
       preLoaderRoute: typeof CosmeticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat': {
@@ -393,6 +413,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccessRoute: AccessRoute,
   AnalyticsRoute: AnalyticsRoute,
   ChatRoute: ChatRoute,
+  ConnectRoute: ConnectRoute,
   CosmeticsRoute: CosmeticsRoute,
   EventsRoute: EventsRoute,
   GiftCodesRoute: GiftCodesRoute,
