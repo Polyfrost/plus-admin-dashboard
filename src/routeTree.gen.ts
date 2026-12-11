@@ -23,6 +23,7 @@ import { Route as AccessRouteImport } from './routes/access'
 import { Route as SupportRouteRouteImport } from './routes/support/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
+import { Route as SupportMeRouteImport } from './routes/support/me'
 import { Route as SupportTicketsIndexRouteImport } from './routes/support/tickets/index'
 import { Route as SupportTicketsTicketIdRouteImport } from './routes/support/tickets/$ticketId'
 
@@ -96,6 +97,11 @@ const SupportIndexRoute = SupportIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SupportRouteRoute,
 } as any)
+const SupportMeRoute = SupportMeRouteImport.update({
+  id: '/me',
+  path: '/me',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
 const SupportTicketsIndexRoute = SupportTicketsIndexRouteImport.update({
   id: '/tickets/',
   path: '/tickets/',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/me': typeof SupportMeRoute
   '/support/': typeof SupportIndexRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
   '/support/tickets/': typeof SupportTicketsIndexRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/me': typeof SupportMeRoute
   '/support': typeof SupportIndexRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
   '/support/tickets': typeof SupportTicketsIndexRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/me': typeof SupportMeRoute
   '/support/': typeof SupportIndexRoute
   '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
   '/support/tickets/': typeof SupportTicketsIndexRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/me'
     | '/support/'
     | '/support/tickets/$ticketId'
     | '/support/tickets/'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/me'
     | '/support'
     | '/support/tickets/$ticketId'
     | '/support/tickets'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/me'
     | '/support/'
     | '/support/tickets/$ticketId'
     | '/support/tickets/'
@@ -333,6 +345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportIndexRouteImport
       parentRoute: typeof SupportRouteRoute
     }
+    '/support/me': {
+      id: '/support/me'
+      path: '/me'
+      fullPath: '/support/me'
+      preLoaderRoute: typeof SupportMeRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
     '/support/tickets/': {
       id: '/support/tickets/'
       path: '/tickets'
@@ -351,12 +370,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface SupportRouteRouteChildren {
+  SupportMeRoute: typeof SupportMeRoute
   SupportIndexRoute: typeof SupportIndexRoute
   SupportTicketsTicketIdRoute: typeof SupportTicketsTicketIdRoute
   SupportTicketsIndexRoute: typeof SupportTicketsIndexRoute
 }
 
 const SupportRouteRouteChildren: SupportRouteRouteChildren = {
+  SupportMeRoute: SupportMeRoute,
   SupportIndexRoute: SupportIndexRoute,
   SupportTicketsTicketIdRoute: SupportTicketsTicketIdRoute,
   SupportTicketsIndexRoute: SupportTicketsIndexRoute,
