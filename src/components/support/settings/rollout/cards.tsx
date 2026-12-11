@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Lock, Rocket, ShieldAlert } from "lucide-react";
+import { Bell, Check, CircleAlert, Lock, Plus, Rocket, ShieldAlert, Timer, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { MODE_LABELS } from "@/lib/support/copy";
@@ -8,19 +8,20 @@ import type { SettingsHistoryRow } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ErrorNote, NotBuilt, Spinner } from "@/components/support/shared";
-import type { AgentConfig } from "@/components/support/settings/agent/data";
+import { useHistory, type AgentConfig } from "@/components/support/settings/agent/data";
 import { catName, findDrops } from "@/components/support/settings/agent/CategoryModes";
-import { Alert, Card, Head, MTable, Pill, isToday, shortDate } from "@/components/support/settings/agent/ui";
+import { Alert, Card, Head, MTable, Meter, Pill, isToday, shortDate } from "@/components/support/settings/agent/ui";
 import { usePickArm, type Arm, type PersonaResults, type PreLaunchEval, type Regression, type Rollout } from "@/components/support/settings/rollout/data";
 import {
-    LIMIT_TEXT,
+    PROMOTE_DAYS,
     StartCanaryDialog,
+    canaryDay,
     canaryError,
-    endedText,
-    share,
+    readEnding,
     useCanary,
     useCanaryAction,
-    versionName,
+    type Ending,
+    type Numbers,
     type RunningCanary,
 } from "@/components/support/settings/rollout/canary";
 
@@ -30,8 +31,8 @@ const LIMIT_NAMES: Record<string, string> = {
     reopens: "reopen",
 };
 
-function pct(value: number | null, digits?: number): string {
-    if (value === null) return "–";
+function pct(value: number | null | undefined, digits?: number): string {
+    if (value === null || value === undefined) return "–";
     const scaled = value * 100;
     const places = digits ?? (scaled < 10 ? 1 : 0);
     return `${scaled.toFixed(places)}%`;
@@ -229,46 +230,123 @@ export function LaunchCard({
                 >
                     Runs the replay eval on every prompt, model, tool or guardrail change. A change that scores lower doesn't go live.
                 </Step>
-                <CanaryStep admin={admin} />
+                <CanaryStep admin={admin} regression={regression} />
             </div>
         </Card>
     );
 }
 
-function canaryStatus(running: RunningCanary): string {
-    if (running.crossed) return `crossed ${LIMIT_TEXT[running.crossed] ?? "a limit"}`;
-    if (!running.judged) return "limits checked from 30 resolved";
-    return "within limits";
+const LIMIT_ROWS: { key: keyof Numbers; label: string; limit: string; count?: boolean }[] = [
+    { key: "reopens", label: "Reopened within 7 d", limit: "No higher than live" },
+    { key: "thumbs_down", label: "Thumbs down", limit: "Under 10%" },
+    { key: "flags", label: "Flagged", limit: "Under 2%" },
+    { key: "harmful", label: "Harmful", limit: "None", count: true },
+];
+
+const JUDGE_AFTER = 30;
+
+function crossedText(running: RunningCanary): string {
+    if (!running.crossed && !running.judged) return `not judged yet (${running.canary.resolved} of ${JUDGE_AFTER} resolved)`;
+    if (!running.crossed) return "within limits";
+    const row = LIMIT_ROWS.find((item) => item.key === running.crossed);
+    return row ? `over the ${row.label.toLowerCase()} limit` : "over a limit";
 }
 
-function promoteHint(running: RunningCanary): string | null {
-    if (running.can_promote) return null;
-    if (running.crossed) return "It crossed a limit, so it can't be promoted.";
-    const waiting = new Date(running.promote_from).getTime() > Date.now();
-    const short = running.canary.resolved < running.promote_resolved;
-    if (waiting && short) return `Promote opens on ${shortDate(running.promote_from)} with ${running.promote_resolved} resolved.`;
-    if (waiting) return `Promote opens on ${shortDate(running.promote_from)}.`;
-    if (short) return `Promote opens at ${running.promote_resolved} resolved.`;
-    return null;
+function rollbackText(ending: Ending, live: string): string {
+    const day = canaryDay(ending.started_at, ending.ended_at);
+    const resolved = ending.canary?.resolved;
+    const when = [day !== null ? `on day ${day}` : null, resolved !== null && resolved !== undefined ? `after ${resolved} resolved tickets` : null]
+        .filter(Boolean)
+        .join(", ");
+    const tail = when ? ` ${when}` : "";
+    const stays = ` ${live} stays live for everyone.`;
+    switch (ending.limit) {
+        case "thumbs_down":
+            return `Thumbs-down reached ${pct(ending.canary?.thumbs_down, 1)}${tail}.${stays}`;
+        case "flags":
+            return `Flagged replies reached ${pct(ending.canary?.flags, 1)}${tail}.${stays}`;
+        case "reopens":
+            return `The 7-day reopen rate reached ${pct(ending.canary?.reopens, 1)}, above live's ${pct(ending.live?.reopens, 1)}${tail}.${stays}`;
+        case "harmful":
+            return `A canary ticket got a harmful flag or verdict${tail}.${stays}`;
+        default:
+            return `It crossed a limit${tail}.${stays}`;
+    }
 }
 
-function CanaryStep({ admin }: { admin: boolean }) {
+function LimitTable({ ending }: { ending: Ending }) {
+    const value = (numbers: Numbers | null, row: (typeof LIMIT_ROWS)[number]) => {
+        const raw = numbers?.[row.key] ?? null;
+        if (row.count) return raw === null ? "–" : String(raw);
+        return pct(raw, 1);
+    };
+    return (
+        <div className="overflow-hidden rounded-lg border">
+            <MTable heads={[{ label: "" }, { label: "Canary", right: true }, { label: "Live", right: true }, { label: "Limit" }]}>
+                {LIMIT_ROWS.map((row) => {
+                    const hit = ending.limit === row.key;
+                    return (
+                        <tr key={row.key} data-sel={hit || undefined}>
+                            <td className="text-sm">{row.label}</td>
+                            <td className={cn("text-right text-sm tabular-nums", hit && "font-semibold text-destructive")}>
+                                <span className="inline-flex items-center justify-end gap-1">
+                                    {hit && <CircleAlert className="size-3" />}
+                                    {value(ending.canary, row)}
+                                </span>
+                            </td>
+                            <td className="text-right text-sm tabular-nums">{value(ending.live, row)}</td>
+                            <td className={cn("text-sm", hit ? "text-destructive" : "text-muted-foreground")}>{row.limit}</td>
+                        </tr>
+                    );
+                })}
+            </MTable>
+        </div>
+    );
+}
+
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
+    return (
+        <dl className="mt-2 grid grid-cols-[70px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px] leading-[19px]">
+            {rows.map(([label, value]) => (
+                <div key={label} className="contents">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 text-foreground">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function within(numbers: Numbers | null): string {
+    const resolved = numbers?.resolved;
+    return resolved === null || resolved === undefined ? "within limits" : `${resolved} · within limits`;
+}
+
+function CanaryStep({ admin, regression }: { admin: boolean; regression: Regression | null }) {
     const canary = useCanary();
     const action = useCanaryAction();
+    const history = useHistory("support_agent.canary");
+    const promotions = useHistory("support_agent.live_prompt_version");
     const [starting, setStarting] = useState(false);
     const state = canary.data;
     const running = state?.running ?? null;
+    const live = state?.live_prompt_version ?? "The live version";
 
     const run = (kind: "promote" | "stop") =>
         action.mutate(kind, {
-            onSuccess: (next) =>
-                toast.success(
-                    kind === "promote"
-                        ? `Promoted. Everyone gets ${versionName(next.live_prompt_version, next.live_model)} from their next turn.`
-                        : `Canary stopped. Everyone is back on ${versionName(next.live_prompt_version, next.live_model)}.`,
-                ),
             onError: (error) => toast.error(canaryError(error, kind === "promote" ? "Couldn't promote the canary." : "Couldn't stop the canary.")),
         });
+
+    const startButton = (primary: boolean) =>
+        admin && state ? (
+            <span className="mt-2.5 flex">
+                <Button variant={primary ? "default" : "outline"} size="xs" onClick={() => setStarting(true)}>
+                    <Plus />
+                    Start canary
+                </Button>
+            </span>
+        ) : null;
+    const dialog = <StartCanaryDialog open={starting} onOpenChange={setStarting} state={state} regression={regression} />;
 
     if (canary.error instanceof SupportError && canary.error.notBuilt) {
         return (
@@ -278,7 +356,7 @@ function CanaryStep({ admin }: { admin: boolean }) {
         );
     }
 
-    if (canary.isPending) {
+    if (canary.isPending || (!running && history.isPending)) {
         return (
             <Step state="todo" number={5} title="Canary">
                 <span role="status" className="flex items-center gap-1.5">
@@ -304,31 +382,45 @@ function CanaryStep({ admin }: { admin: boolean }) {
     }
 
     if (running) {
-        const hint = promoteHint(running);
         const model = running.model ? ` with ${running.model}` : "";
+        const version = `prompt ${running.prompt_version}${model} on ${running.share}% of players`;
         return (
             <Step
                 state="now"
                 number={5}
                 title="Canary"
                 badge={
-                    <Pill tone={running.crossed ? "red" : "blue"}>
+                    <Pill tone="blue">
                         Day {running.day} of {running.max_days}
                     </Pill>
                 }
                 when={`Started ${shortDate(running.started_at)}`}
             >
-                <span>
-                    Canary: prompt {running.prompt_version}
-                    {model} on {running.share}% of players · day {running.day} of {running.max_days} · {running.canary.resolved} resolved ·{" "}
-                    {canaryStatus(running)}
-                </span>
-                <span className="mt-1 block text-xs">
-                    Thumbs down {share(running.canary.thumbs_down)} vs {share(running.live.thumbs_down)} live · Flagged {share(running.canary.flags)} vs{" "}
-                    {share(running.live.flags)} · Reopened {share(running.canary.reopens)} vs {share(running.live.reopens)}
-                </span>
+                {running.can_promote ? (
+                    <span>
+                        Canary: {version} · day {running.day} of {running.max_days} · {running.canary.resolved} resolved · {crossedText(running)}
+                    </span>
+                ) : (
+                    <>
+                        <span className="block text-foreground">
+                            {version} · {crossedText(running)}
+                        </span>
+                        <span className="mt-2.5 flex flex-col gap-2">
+                            <Meter
+                                label="Days run"
+                                right={`${Math.min(running.day, PROMOTE_DAYS)} of ${PROMOTE_DAYS}`}
+                                percent={(Math.min(running.day, PROMOTE_DAYS) / PROMOTE_DAYS) * 100}
+                            />
+                            <Meter
+                                label="Resolved tickets"
+                                right={`${Math.min(running.canary.resolved, running.promote_resolved)} of ${running.promote_resolved}`}
+                                percent={(Math.min(running.canary.resolved, running.promote_resolved) / running.promote_resolved) * 100}
+                            />
+                        </span>
+                    </>
+                )}
                 {admin && (
-                    <span className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="mt-2.5 flex flex-wrap items-center gap-2">
                         <Button size="xs" disabled={!running.can_promote || action.isPending} onClick={() => run("promote")}>
                             {action.isPending && action.variables === "promote" && <Spinner />}
                             Promote
@@ -337,38 +429,95 @@ function CanaryStep({ admin }: { admin: boolean }) {
                             {action.isPending && action.variables === "stop" && <Spinner />}
                             Stop
                         </Button>
-                        {hint && <span className="text-xs">{hint}</span>}
+                        {!running.can_promote && <span className="text-xs">Promote opens after day {PROMOTE_DAYS} and {running.promote_resolved} resolved.</span>}
                     </span>
                 )}
             </Step>
         );
     }
 
-    const ended = state?.last_ended ?? null;
-    return (
-        <Step
-            state="todo"
-            number={5}
-            title="Canary"
-            badge={<Pill tone="gray">Off</Pill>}
-            when={ended ? `Ended ${shortDate(ended.ended_at)}` : undefined}
-        >
-            <span>
-                {ended
-                    ? `${endedText(ended)} ${capital(versionName(state?.live_prompt_version ?? null, state?.live_model ?? null))} is live.`
-                    : "A prompt or model change runs on 10% of players first. Promote it once it has run 3 days and has 100 resolved tickets."}
-            </span>
-            {admin && state && (
-                <span className="mt-2 flex">
-                    <Button variant="outline" size="xs" onClick={() => setStarting(true)}>
-                        Start canary
-                    </Button>
+    const ending = readEnding(history.data?.items ?? [], state?.last_ended ?? null);
+
+    if (!ending) {
+        return (
+            <Step state="todo" number={5} title="Canary" badge={<Pill tone="gray">Off</Pill>}>
+                <span className="block text-foreground">No canary running.</span>
+                <span className="mt-2.5 block">Try a new prompt version or model on 10% of players before everyone gets it.</span>
+                {startButton(true)}
+                {dialog}
+            </Step>
+        );
+    }
+
+    const day = canaryDay(ending.started_at, ending.ended_at);
+    const prompt = ending.prompt ? `prompt ${ending.prompt}` : "the canary";
+    const by = ending.actor ?? "An admin";
+    const on = `on ${shortDate(ending.ended_at)}${day !== null ? `, day ${day}` : ""}`;
+
+    if (ending.reason === "canary_promote") {
+        const change = (promotions.data?.items ?? []).find((row) => row.created_at === ending.ended_at);
+        const from = typeof change?.before === "string" ? change.before : null;
+        const to = typeof change?.after === "string" ? change.after : ending.prompt;
+        return (
+            <Step state="done" number={5} title="Canary" badge={<Pill tone="green" icon={<Check />}>Promoted</Pill>}>
+                <span className="block text-foreground">
+                    {by} promoted {prompt} {on}. It's live for everyone now.
                 </span>
-            )}
-            {canary.error && !(canary.error instanceof SupportError && canary.error.notBuilt) && (
-                <span className="mt-1 block text-xs text-destructive">Couldn't load the canary.</span>
-            )}
-            <StartCanaryDialog open={starting} onOpenChange={setStarting} state={state} />
+                <Facts
+                    rows={[
+                        ["Resolved", within(ending.canary)],
+                        ...(to ? ([["History", from ? `prompt version ${from} to ${to}` : `prompt version ${to}`]] as [string, ReactNode][]) : []),
+                    ]}
+                />
+                {startButton(false)}
+                {dialog}
+            </Step>
+        );
+    }
+
+    if (ending.reason === "canary_rollback") {
+        return (
+            <Step state="todo" number={5} title="Canary" badge={<Pill tone="red" icon={<Undo2 />}>Rolled back</Pill>}>
+                <span className="block text-foreground">{rollbackText(ending, live)}</span>
+                <span className="mt-2.5 block">
+                    <LimitTable ending={ending} />
+                </span>
+                <span className="mt-2 flex items-center gap-1.5 text-xs">
+                    <Bell className="size-3" />
+                    Alert sent · History: canary_rollback
+                </span>
+                {startButton(false)}
+                {dialog}
+            </Step>
+        );
+    }
+
+    if (ending.reason === "canary_expired") {
+        return (
+            <Step state="todo" number={5} title="Canary" badge={<Pill tone="amber" icon={<Timer />}>Stopped after 14 days</Pill>}>
+                <span className="block text-foreground">
+                    Nobody promoted or stopped {prompt} in 14 days, so it stopped on its own. {live} stays live.
+                </span>
+                <Facts
+                    rows={[
+                        ["Resolved", within(ending.canary)],
+                        ["Alert", `Sent to admins on ${shortDate(ending.ended_at)}`],
+                    ]}
+                />
+                {startButton(false)}
+                {dialog}
+            </Step>
+        );
+    }
+
+    return (
+        <Step state="todo" number={5} title="Canary" badge={<Pill tone="gray">Stopped</Pill>}>
+            <span className="block text-foreground">
+                {by} stopped the canary for {prompt} {on}. {live} stays live for everyone.
+            </span>
+            <span className="mt-2.5 block">Its resolved tickets stay in the review queue.</span>
+            {startButton(false)}
+            {dialog}
         </Step>
     );
 }

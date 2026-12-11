@@ -57,6 +57,8 @@ export interface Blocked {
 export interface Regression {
     enabled: boolean;
     last_run_at: string | null;
+    last_version: string | null;
+    last_passed: boolean | null;
     live_version: string | null;
     blocked: Blocked | null;
 }
@@ -151,6 +153,8 @@ function readRegression(raw: unknown): Regression | null {
     return {
         enabled: data.enabled !== false,
         last_run_at: str(data.last_run_at),
+        last_version: str(data.last_version),
+        last_passed: typeof data.last_passed === "boolean" ? data.last_passed : null,
         live_version: str(data.live_version),
         blocked: blocked
             ? {
