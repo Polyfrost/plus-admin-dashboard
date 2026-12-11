@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlarmClock, Ban, CircleHelp, GitMerge, Github, Rocket, Siren, Split } from "lucide-react";
+import { AlarmClock, Ban, CircleHelp, GitMerge, Github, Rocket, Siren, Split, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supportRequest } from "@/lib/support/api";
 import { dateTime } from "@/lib/support/format";
@@ -13,16 +13,17 @@ import { EscalateDialog } from "@/components/support/ticket/sidebar/EscalateDial
 import { IncidentDialog, incidentList, useActiveIncidents } from "@/components/support/ticket/sidebar/IncidentDialog";
 import { IssueDialog } from "@/components/support/ticket/sidebar/IssueDialog";
 import { MergeDialog } from "@/components/support/ticket/sidebar/MergeDialog";
+import { PrivacyDeleteDialog, privacySubject } from "@/components/support/ticket/sidebar/PrivacyDeleteDialog";
 import { SnoozePopover } from "@/components/support/ticket/sidebar/SnoozeDialog";
 import { WatchDialog } from "@/components/support/ticket/sidebar/ReleaseWatches";
 import { RING, usePhoneSheet, useTrackSidebarDialog } from "@/components/support/ticket/sidebar/ui";
 import { cn } from "@/lib/utils";
 import { blockState } from "@/components/support/ticket/sidebar/PlayerSection";
 
-type DialogName = "escalate" | "snooze" | "incident" | "merge" | "issue" | "block" | "watch";
+type DialogName = "escalate" | "snooze" | "incident" | "merge" | "issue" | "block" | "watch" | "privacy";
 
 export function ActionsSection() {
-    const { ticket, selection } = useTicket();
+    const { ticket, selection, access } = useTicket();
     const canWrite = useCanWrite();
     const action = useAction();
     const projects = useProjects();
@@ -36,6 +37,7 @@ export function ActionsSection() {
     const block = blockState(ticket.contact);
     const snoozed = (ticket.snoozed_until && new Date(ticket.snoozed_until).getTime() > Date.now()) || !!ticket.snooze_release;
     const incident = ticket.incident_id ? incidentList(incidents.data).find((item) => item.id === ticket.incident_id) : undefined;
+    const canDeleteData = canWrite && access.admin && privacySubject(ticket) !== null;
 
     const opener = (name: DialogName) => ({
         open: dialog === name,
@@ -175,6 +177,17 @@ export function ActionsSection() {
                             Add release watch
                         </Button>
                     )}
+                    {canDeleteData && (
+                        <Button
+                            size="xs"
+                            variant="outline"
+                            className={cn("text-destructive hover:text-destructive", dialog === "privacy" && RING)}
+                            onClick={() => setDialog("privacy")}
+                        >
+                            <Trash2 />
+                            Delete their data
+                        </Button>
+                    )}
                 </div>
             )}
             <ErrorNote error={action.error} />
@@ -187,6 +200,7 @@ export function ActionsSection() {
                     <IssueDialog {...opener("issue")} />
                     {noWatches && <WatchDialog watch={null} {...opener("watch")} />}
                     {ticket.contact && <BlockDialog {...opener("block")} />}
+                    {canDeleteData && <PrivacyDeleteDialog {...opener("privacy")} />}
                 </>
             )}
         </Block>
