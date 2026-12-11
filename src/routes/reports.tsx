@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, Flag, Lock, MessageSquareX, MessagesSquare, Trash2, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Flag, Lock, MessageSquareX, MessagesSquare, Trash2, Users, X } from "lucide-react";
 import { adminRequest } from "@/lib/store-api";
 import { useSession } from "@/lib/session";
 import { usePageCrumb } from "@/lib/support/crumbs";
 import { cn } from "@/lib/utils";
 import { ErrorBanner, Muted } from "@/components/store/shared";
-import { EmptyList, FilterSelect, ListSkeleton, friendlyError } from "@/components/store/kit";
+import { EmptyList, ListSkeleton, friendlyError } from "@/components/store/kit";
 import { MoreButton, formatTime, useCursorList, useNames } from "@/components/chat/shared";
-import { PlayerFilter, useResolvedPlayer } from "@/components/moderation/shared";
+import { useResolvedPlayer } from "@/components/moderation/shared";
 import { PlayerAvatar, Tag } from "@/components/support/shared";
+import { FilterChip } from "@/components/support/settings/projects/parts";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const REASONS = [
@@ -23,6 +24,14 @@ const REASONS = [
 type Reason = (typeof REASONS)[number]["value"];
 
 const reasonLabel = (reason: string) => REASONS.find((option) => option.value === reason)?.label ?? reason;
+
+const WHERES = [
+    { value: "chat", label: "Chat" },
+    { value: "dm", label: "Direct message" },
+    { value: "lfg", label: "LFG card" },
+    { value: "profile", label: "Profile" },
+] as const;
+type Where = (typeof WHERES)[number]["value"];
 
 const GROUP_KINDS: Record<string, string> = {
     dm: "Direct message",
@@ -38,13 +47,21 @@ interface DiscordUser {
     name: string;
 }
 
+interface ReportedGroup {
+    id: number | null;
+    kind: string;
+    name: string | null;
+}
+
 interface ReportSummary {
     id: number;
     reporter: string | null;
     target: string | null;
     target_discord_user?: DiscordUser | null;
     group_id: number | null;
+    group: ReportedGroup | null;
     lfg_card_id: string | null;
+    where: Where;
     reason: string;
     note: string;
     message_count: number;
@@ -69,13 +86,13 @@ interface ReportedMessage {
 }
 
 interface ReportDetail extends ReportSummary {
-    group: { id: number; kind: string; name: string | null } | null;
     messages: ReportedMessage[];
 }
 
 interface ReportsSearch {
     id?: number;
     reason?: Reason;
+    where?: Where;
     target?: string;
 }
 
@@ -86,6 +103,7 @@ export const Route = createFileRoute("/reports")({
         return {
             id: Number.isInteger(id) && id > 0 ? id : undefined,
             reason: REASONS.find((option) => option.value === search.reason)?.value,
+            where: WHERES.find((option) => option.value === search.where)?.value,
             target: typeof search.target === "string" && search.target.trim() ? search.target.trim() : undefined,
         };
     },
@@ -106,10 +124,11 @@ const shortWhen = (iso: string) =>
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+const chatName = (group: ReportedGroup) => group.name ?? GROUP_KINDS[group.kind] ?? group.kind;
+
 function whereText(report: ReportSummary) {
-    if (report.lfg_card_id) return "LFG card";
-    if (report.group_id != null) return `Chat #${report.group_id}`;
-    return "Profile";
+    if (report.where === "chat" && report.group) return chatName(report.group);
+    return WHERES.find((option) => option.value === report.where)?.label ?? "Profile";
 }
 
 function Reports() {
@@ -135,104 +154,130 @@ function ReportList() {
     const navigate = Route.useNavigate();
     const session = useSession();
     const target = useResolvedPlayer(session, search.target);
-    const filtered = !!(search.reason || search.target);
+    const filtered = !!(search.reason || search.where || search.target);
+    const set = (patch: Partial<ReportsSearch>) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false });
 
     const params = new URLSearchParams();
     if (search.reason) params.set("reason", search.reason);
+    if (search.where) params.set("where", search.where);
     if (target.uuid) params.set("target", target.uuid);
     const query = params.toString();
 
-    return (
-        <>
-            <div className="flex flex-col gap-2.5 border-b p-4">
-                <h1 className="text-lg font-semibold">Reports</h1>
-                <div className="flex flex-wrap gap-1.5">
-                    <FilterSelect
-                        label="Reason"
-                        value={search.reason}
-                        onChange={(reason) => navigate({ search: (prev) => ({ ...prev, reason }), replace: true, resetScroll: false })}
-                        options={REASONS}
-                        all="All reasons"
-                    />
-                    <PlayerFilter
-                        label="Reported player"
-                        value={search.target}
-                        onChange={(next) => navigate({ search: (prev) => ({ ...prev, target: next }), replace: true, resetScroll: false })}
-                    />
-                </div>
-                <ErrorBanner error={target.error} />
+    const header = (thisWeek?: number) => (
+        <div className="flex flex-col gap-2.5 border-b p-4">
+            <div className="flex items-baseline gap-2">
+                <h1 className="grow text-lg font-semibold">Reports</h1>
+                {thisWeek !== undefined && <span className="text-xs text-muted-foreground">{thisWeek} this week</span>}
             </div>
-            {target.ready && (
-                <ReportRows
-                    key={query}
-                    path={`/v1/admin/reports${query && `?${query}`}`}
-                    filtered={filtered}
-                    onReset={() => navigate({ search: {}, replace: true })}
+            <div className="flex flex-wrap gap-1.5">
+                <FilterChip<Reason>
+                    label="Reason"
+                    options={REASONS.map((option) => ({ id: option.value, label: option.label }))}
+                    value={search.reason ?? null}
+                    onChange={(reason) => set({ reason: reason ?? undefined })}
                 />
-            )}
-        </>
+                <FilterChip<Where>
+                    label="Where"
+                    options={WHERES.map((option) => ({ id: option.value, label: option.label }))}
+                    value={search.where ?? null}
+                    onChange={(where) => set({ where: where ?? undefined })}
+                />
+                {search.target && (
+                    <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-input bg-input/30 pr-2.5 text-[13px] font-medium whitespace-nowrap">
+                        <button
+                            type="button"
+                            onClick={() => set({ target: undefined })}
+                            className="flex h-full items-center pl-2.5 text-muted-foreground hover:text-foreground"
+                            aria-label="Clear reported player"
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                        Reported player
+                        <span className="max-w-40 truncate border-l pl-1.5 font-normal">{search.target}</span>
+                    </span>
+                )}
+            </div>
+            <ErrorBanner error={target.error} />
+        </div>
+    );
+
+    if (!target.ready) return header();
+    return (
+        <ReportRows
+            key={query}
+            path={`/v1/admin/reports${query && `?${query}`}`}
+            filtered={filtered}
+            header={header}
+            onReset={() => navigate({ search: {}, replace: true })}
+        />
     );
 }
 
-function ReportRows({ path, filtered, onReset }: { path: string; filtered: boolean; onReset: () => void }) {
+function ReportRows({
+    path,
+    filtered,
+    header,
+    onReset,
+}: {
+    path: string;
+    filtered: boolean;
+    header: (thisWeek?: number) => ReactNode;
+    onReset: () => void;
+}) {
     const session = useSession();
     const { id } = Route.useSearch();
     const list = useCursorList<ReportSummary>(session, ["reports", session.env], path);
     const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+    const thisWeek = (list.data?.pages[0] as { this_week?: number } | undefined)?.this_week;
     const name = useNames(
         session,
         ["reports", session.env],
         items.flatMap((report) => [report.reporter, report.target].filter((uuid): uuid is string => !!uuid)),
     );
 
-    if (list.isPending) {
-        return (
-            <div className="p-4">
-                <ListSkeleton />
-            </div>
-        );
-    }
-    if (!list.data) {
-        return (
-            <div className="p-4">
-                <ErrorBanner error={friendlyError(list.error, "reports")} />
-            </div>
-        );
-    }
-    if (!items.length) {
-        return (
-            <div className="p-4">
-                <EmptyList filtered={filtered} noun="reports" onReset={onReset} />
-            </div>
-        );
-    }
-
     return (
-        <div className="flex flex-col">
-            {items.map((report) => (
-                <Link
-                    key={report.id}
-                    to="/reports"
-                    search={(prev) => ({ ...prev, id: report.id })}
-                    className={cn("flex flex-col gap-1 border-b px-4 py-2.5 hover:bg-muted/50", report.id === id && "bg-muted")}
-                >
-                    <span className="flex items-baseline gap-2">
-                        <span className="grow truncate text-sm font-medium">{reasonLabel(report.reason)}</span>
-                        <span className="text-xs text-muted-foreground">{formatTime(report.created_at)}</span>
-                    </span>
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <Who uuid={report.reporter} name={name} />
-                        <ChevronRight className="size-3 shrink-0" />
-                        <TargetWho report={report} name={name} />
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">{whereText(report)}</span>
-                </Link>
-            ))}
-            <div className="p-3">
-                <ErrorBanner error={list.error} />
-            </div>
-            <MoreButton list={list} />
-        </div>
+        <>
+            {header(thisWeek)}
+            {list.isPending ? (
+                <div className="p-4">
+                    <ListSkeleton />
+                </div>
+            ) : !list.data ? (
+                <div className="p-4">
+                    <ErrorBanner error={friendlyError(list.error, "reports")} />
+                </div>
+            ) : !items.length ? (
+                <div className="p-4">
+                    <EmptyList filtered={filtered} noun="reports" onReset={onReset} />
+                </div>
+            ) : (
+                <div className="flex flex-col">
+                    {items.map((report) => (
+                        <Link
+                            key={report.id}
+                            to="/reports"
+                            search={(prev) => ({ ...prev, id: report.id })}
+                            className={cn("flex flex-col gap-1 border-b px-4 py-2.5 hover:bg-muted/50", report.id === id && "bg-muted")}
+                        >
+                            <span className="flex items-baseline gap-2">
+                                <span className="grow truncate text-sm font-medium">{reasonLabel(report.reason)}</span>
+                                <span className="text-xs text-muted-foreground">{formatTime(report.created_at)}</span>
+                            </span>
+                            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                <Who uuid={report.reporter} name={name} />
+                                <ChevronRight className="size-3 shrink-0" />
+                                <TargetWho report={report} name={name} />
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">{whereText(report)}</span>
+                        </Link>
+                    ))}
+                    <div className="p-3">
+                        <ErrorBanner error={list.error} />
+                    </div>
+                    <MoreButton list={list} />
+                </div>
+            )}
+        </>
     );
 }
 
@@ -315,6 +360,7 @@ function ReportView({ id }: { id: number }) {
     const report = useQuery({
         queryKey: ["reports", session.env, "view", id],
         queryFn: () => adminRequest(session, "GET", `/v1/admin/reports/${id}`) as Promise<ReportDetail>,
+        enabled: true,
         staleTime: Infinity,
         refetchOnWindowFocus: false,
         retry: false,
@@ -358,7 +404,7 @@ function ReportView({ id }: { id: number }) {
 function ReportBody({ report, name }: { report: ReportDetail; name: (uuid: string) => string }) {
     const picked = report.messages.filter((message) => !message.is_context).length;
     const context = report.messages.length - picked;
-    const chat = report.group && (report.group.name ?? GROUP_KINDS[report.group.kind] ?? report.group.kind);
+    const chat = report.group && chatName(report.group);
 
     return (
         <>
@@ -371,7 +417,7 @@ function ReportBody({ report, name }: { report: ReportDetail; name: (uuid: strin
                     <span>
                         {report.messages.length
                             ? `· ${whenText(report.created_at)} · ${plural(picked, "message picked", "messages picked")}`
-                            : `· ${report.lfg_card_id ? "LFG card" : "Profile"} · ${shortWhen(report.created_at)}`}
+                            : `· ${whereText(report)} · ${shortWhen(report.created_at)}`}
                     </span>
                 </div>
             </div>
