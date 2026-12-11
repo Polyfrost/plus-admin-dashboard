@@ -60,6 +60,7 @@ export interface IssueRow {
     pinned_at?: string | null;
     severity: Severity;
     severity_origin: ValueOrigin;
+    guess_reason?: string | null;
     data_loss_kinds: DataLossKind[];
     kind: IssueKind;
     players_affected: number;

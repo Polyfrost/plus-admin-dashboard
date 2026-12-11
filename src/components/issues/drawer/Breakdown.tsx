@@ -1,6 +1,7 @@
 import type { BreakdownEntry } from "@/lib/issues-api";
 import { cn } from "@/lib/utils";
 import { points, readable } from "@/components/issues/drawer/text";
+import { UNSCORED } from "@/components/issues/parts";
 
 const SIGNAL_LABELS: Record<string, string> = {
     severity: "Severity",
@@ -27,27 +28,28 @@ function isCapped(entry: BreakdownEntry): boolean {
     return typeof entry.cap === "number" && entry.cap > 0 && entry.points >= entry.cap;
 }
 
-function weightTitle(entry: BreakdownEntry): string | undefined {
-    const parts = [
-        typeof entry.weight === "number" ? `Weight ${points(entry.weight)}` : null,
-        typeof entry.cap === "number" ? `cap ${points(entry.cap)}` : null,
-    ].filter(Boolean);
-    return parts.length ? parts.join(", ") : undefined;
+function numberCell(value: number | null | undefined): string {
+    return typeof value === "number" ? points(value) : UNSCORED;
 }
 
 export function BreakdownTable({ entries, score, compact = false }: { entries: BreakdownEntry[]; score: number; compact?: boolean }) {
     const total = Math.round(entries.reduce((sum, entry) => sum + Math.round(entry.points * 10) / 10, 0) * 10) / 10;
     const off = Math.abs(total - score) > 0.05;
     const pad = compact ? "px-2 first:pl-2.5 last:pr-2.5" : "px-2 first:pl-3 last:pr-3";
+    const head = cn(pad, "border-b text-xs font-medium text-muted-foreground", compact ? "h-7" : "h-8");
+    const cell = cn(pad, "border-b", compact ? "py-1 leading-4" : "py-1.5 leading-[18px]");
 
     return (
-        <div className={cn("min-w-0", !compact && "overflow-hidden rounded-[10px] border")}>
+        <div className={cn("min-w-0", !compact && "overflow-x-auto rounded-[10px] border")}>
             <table className={cn("w-full border-collapse", compact ? "text-xs" : "text-[13px]")}>
                 <thead>
                     <tr>
-                        <th className={cn(pad, "border-b text-left text-xs font-medium text-muted-foreground", compact ? "h-7" : "h-8")}>Signal</th>
-                        <th className={cn(pad, "border-b text-left text-xs font-medium text-muted-foreground", compact ? "h-7" : "h-8")}>Input</th>
-                        <th className={cn(pad, "border-b text-right text-xs font-medium text-muted-foreground", compact ? "h-7" : "h-8")}>Points</th>
+                        <th className={cn(head, "text-left")}>Signal</th>
+                        <th className={cn(head, "text-left")}>Input</th>
+                        <th className={cn(head, "text-left")}>Source</th>
+                        <th className={cn(head, "text-right")}>Weight</th>
+                        <th className={cn(head, "text-right")}>Cap</th>
+                        <th className={cn(head, "text-right")}>Points</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,16 +57,15 @@ export function BreakdownTable({ entries, score, compact = false }: { entries: B
                         const capped = isCapped(entry);
                         const zero = Math.abs(entry.points) < 0.05;
                         return (
-                            <tr key={`${entry.signal}-${index}`} className={cn("align-top", zero && "text-muted-foreground")} title={weightTitle(entry)}>
-                                <td className={cn(pad, "border-b", compact ? "py-1 leading-4" : "py-1.5 leading-[18px]")}>
+                            <tr key={`${entry.signal}-${index}`} className={cn("align-top", zero && "text-muted-foreground")}>
+                                <td className={cell}>
                                     <span className={cn("block", !zero && "font-medium")}>{signalLabel(entry.signal)}</span>
-                                    {!compact && entry.source && <span className="block text-xs text-muted-foreground">{readable(entry.source)}</span>}
                                 </td>
-                                <td className={cn(pad, "border-b break-words", compact ? "py-1 leading-4" : "py-1.5 leading-[18px]")}>
-                                    {entry.input}
-                                    {compact && entry.source && <span className="block text-muted-foreground">{readable(entry.source)}</span>}
-                                </td>
-                                <td className={cn(pad, "border-b text-right whitespace-nowrap tabular-nums", compact ? "py-1 leading-4" : "py-1.5 leading-[18px]")}>
+                                <td className={cn(cell, "break-words")}>{entry.input}</td>
+                                <td className={cn(cell, "break-words text-muted-foreground")}>{entry.source ? readable(entry.source) : UNSCORED}</td>
+                                <td className={cn(cell, "text-right whitespace-nowrap tabular-nums")}>{numberCell(entry.weight)}</td>
+                                <td className={cn(cell, "text-right whitespace-nowrap tabular-nums")}>{numberCell(entry.cap)}</td>
+                                <td className={cn(cell, "text-right whitespace-nowrap tabular-nums")}>
                                     <span className={cn("block", !zero && "font-medium")}>{points(entry.points)}</span>
                                     {capped && typeof entry.cap === "number" && (
                                         <span className="block text-xs font-normal text-muted-foreground">
@@ -78,7 +79,7 @@ export function BreakdownTable({ entries, score, compact = false }: { entries: B
                 </tbody>
                 <tfoot>
                     <tr className={cn(!compact && "bg-muted/50")}>
-                        <td colSpan={2} className={cn(pad, "font-medium", compact ? "py-1.5" : "py-2")}>
+                        <td colSpan={5} className={cn(pad, "font-medium", compact ? "py-1.5" : "py-2")}>
                             Score
                         </td>
                         <td className={cn(pad, "text-right font-semibold tabular-nums", compact ? "py-1.5" : "py-2")}>{points(score)}</td>

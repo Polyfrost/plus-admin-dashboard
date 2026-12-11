@@ -50,7 +50,7 @@ import { Block, Fields, Hint, Row } from "@/components/support/ticket/sidebar/co
 import { ItemRow, RING, shortDay } from "@/components/support/ticket/sidebar/ui";
 import { maintains } from "@/components/support/test-builds/model";
 import { BAND_LABELS, BandChip, DataLossChip, GuessTag, KIND_LABELS, PR_LABELS, SEVERITY_LABELS, issueRef } from "@/components/issues/parts";
-import { GUESS_HINT, plural, provenanceText } from "@/components/issues/drawer/text";
+import { plural, provenanceText } from "@/components/issues/drawer/text";
 
 export type DrawerDialog = "severity" | "priority" | "fix";
 
@@ -61,14 +61,6 @@ const UNGUESSED: Record<Exclude<IssueGuess["status"], "ok">, string> = {
 
 function Muted({ children }: { children: ReactNode }) {
     return <span className="min-w-0 text-muted-foreground">{children}</span>;
-}
-
-function GuessMark({ reason }: { reason?: string | null }) {
-    return (
-        <span title={reason ? `${GUESS_HINT}\n\n${reason}` : GUESS_HINT} className="inline-flex cursor-help">
-            <GuessTag />
-        </span>
-    );
 }
 
 export function SeverityBlock({
@@ -95,11 +87,11 @@ export function SeverityBlock({
             <Fields>
                 <Row label="Severity">
                     <span className={cn(issue.severity === "unknown" && "text-muted-foreground")}>{SEVERITY_LABELS[issue.severity]}</span>
-                    {guess && <GuessMark reason={detail} />}
+                    {guess && <GuessTag reason={detail} />}
                 </Row>
                 <Row label="Data loss">
                     {issue.data_loss_kinds.length > 0 ? <DataLossChip kinds={issue.data_loss_kinds} className="max-w-full truncate" /> : <span>None</span>}
-                    {guess && issue.data_loss_kinds.length > 0 && <GuessMark reason={detail} />}
+                    {guess && issue.data_loss_kinds.length > 0 && <GuessTag reason={detail} />}
                 </Row>
                 <Row label="Source">
                     <Muted>{provenanceText(provenance)}</Muted>

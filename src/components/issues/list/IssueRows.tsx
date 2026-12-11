@@ -112,7 +112,7 @@ function SeverityCell({ issue }: { issue: IssueRow }) {
                     className="flex h-5 min-w-0 items-center gap-1.5 overflow-hidden"
                     title={issue.data_loss_kinds.length ? `Data loss: ${issue.data_loss_kinds.map((kind) => DATA_LOSS_LABELS[kind]).join(", ")}` : undefined}
                 >
-                    {issue.severity_origin === "guess" && <GuessTag />}
+                    {issue.severity_origin === "guess" && <GuessTag reason={issue.guess_reason} />}
                     <DataLossChip kinds={issue.data_loss_kinds} />
                 </span>
             )}
@@ -341,7 +341,7 @@ export function IssueCards({ rows, context, selectedId }: { rows: IssueRow[]; co
                                 <span className={cn("shrink-0 text-xs", issue.severity === "unknown" && "text-muted-foreground")}>
                                     {SEVERITY_LABELS[issue.severity]}
                                 </span>
-                                {issue.severity_origin === "guess" && <GuessTag />}
+                                {issue.severity_origin === "guess" && <GuessTag reason={issue.guess_reason} />}
                                 <DataLossChip kinds={issue.data_loss_kinds} className="min-w-0 truncate" />
                             </div>
                         </div>

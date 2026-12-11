@@ -49,14 +49,17 @@ function describe(event: IssueEvent): { icon: ReactNode; text: string; tone?: "w
     const who = event.actor_name ?? "The tracker";
     const data = event.data;
     switch (event.kind) {
+        case "severity_override":
         case "severity_set":
             return { icon: <Gauge />, text: `${who} set severity to ${severityText(pick(data, "severity"))}${lossText(pick(data, "data_loss_kinds"))}` };
         case "severity_cleared":
             return { icon: <Undo2 />, text: `${who} cleared the severity override` };
+        case "repro_override":
         case "repro_set":
             return { icon: <FlaskConical />, text: `${who} set Has repro to ${yesNo(pick(data, "has_repro") ?? pick(data, "value"))}` };
         case "repro_cleared":
             return { icon: <Undo2 />, text: `${who} cleared the Has repro override` };
+        case "regression_override":
         case "regression_set":
             return { icon: <RotateCcw />, text: `${who} set Regression to ${yesNo(pick(data, "regression") ?? pick(data, "value"))}` };
         case "regression_cleared":

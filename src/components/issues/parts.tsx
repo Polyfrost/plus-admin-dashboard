@@ -1,6 +1,7 @@
 import { Pin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tag, type TagTone } from "@/components/support/shared";
+import { GUESS_HINT } from "@/components/issues/drawer/text";
 import type { Band, DataLossKind, IssueKind, IssueRow, PrState, Severity, ValueOrigin } from "@/lib/issues-api";
 
 export const BAND_LABELS: Record<Band, string> = { p0: "P0", p1: "P1", p2: "P2", p3: "P3" };
@@ -100,11 +101,14 @@ export function DataLossChip({ kinds, className }: { kinds: DataLossKind[]; clas
     );
 }
 
-export function GuessTag({ className }: { className?: string }) {
+export function GuessTag({ reason, className }: { reason?: string | null; className?: string }) {
+    const detail = reason?.trim();
     return (
-        <Tag tone="outline" square className={className}>
-            Guess
-        </Tag>
+        <span title={detail ? `${GUESS_HINT}\n\n${detail}` : GUESS_HINT} className="inline-flex shrink-0 cursor-help">
+            <Tag tone="outline" square className={className}>
+                Guess
+            </Tag>
+        </span>
     );
 }
 

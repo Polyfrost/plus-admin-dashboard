@@ -67,7 +67,7 @@ export function ScorePopover({ issue, className }: { issue: IssueRow; className?
             </PopoverTrigger>
             <PopoverContent
                 align="start"
-                className="max-h-(--radix-popover-content-available-height) w-[360px] gap-2 overflow-y-auto p-3"
+                className="max-h-(--radix-popover-content-available-height) w-[440px] max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto p-3"
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onClick={(event) => event.stopPropagation()}
                 onMouseEnter={hover ? clear : undefined}
