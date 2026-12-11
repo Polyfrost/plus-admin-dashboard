@@ -158,6 +158,18 @@ export interface TicketSummary {
     snooze_release?: { project_id: string; mod_id?: string | null; version: string } | null;
 }
 
+export interface WaitEstimate {
+    hours: number | null;
+    median_minutes: number | null;
+    sample: number;
+    min_sample: number;
+    hour_utc: number | null;
+    cover_hours_utc: [number, number];
+    in_cover: boolean;
+    line: string | null;
+    computed_at: string | null;
+}
+
 export type DataExportStatus = "running" | "ready" | "failed";
 
 export interface DataExport {

@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Bot, Calendar, ChartColumn, CircleAlert, History, RefreshCw, Settings2, TriangleAlert } from "lucide-react";
+import { BookOpen, Bot, Calendar, ChartColumn, CircleAlert, History, Hourglass, RefreshCw, Settings2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SupportError, errorText, query, useSupportQuery } from "@/lib/support/api";
 import { CATEGORIES, categoryLabel, handoffLabel, resolutionLabel } from "@/lib/support/copy";
 import { DAY, clockInline } from "@/lib/support/format";
 import { usePageCrumb, useTopBarItems } from "@/lib/support/crumbs";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { AgentStats, SpendReconciliation, SupportStats } from "@/lib/support/types";
+import type { AgentStats, SpendReconciliation, SupportStats, WaitEstimate } from "@/lib/support/types";
 import { Page } from "@/components/page";
 import { NotBuilt, Tag } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
@@ -590,6 +590,126 @@ function weekdayNote(days: { day: string; count: number }[]): string | null {
 
 type Split = "resolution" | "category" | "project";
 
+function hourText(hour: number): string {
+    return `${String(((hour % 24) + 24) % 24).padStart(2, "0")}:00`;
+}
+
+function minutesText(minutes: number): string {
+    const whole = Math.round(minutes);
+    const hours = Math.floor(whole / 60);
+    const rest = whole % 60;
+    if (hours === 0) return `${rest} m`;
+    return rest ? `${hours} h ${rest} m` : `${hours} h`;
+}
+
+function utcDay(date: Date): string {
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function WaitFacts({ rows }: { rows: [string, ReactNode][] }) {
+    return (
+        <dl className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px] leading-5">
+            {rows.map(([label, value]) => (
+                <div key={label} className="contents">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="flex min-w-0 flex-wrap items-center gap-1.5">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function WaitNow() {
+    const estimate = useSupportQuery<WaitEstimate>(["wait-estimate"], "/admin/support/wait-estimate", { staleTime: 60_000, refetchInterval: 5 * 60_000 });
+    const data = estimate.data;
+    if (estimate.error instanceof SupportError && estimate.error.notBuilt) return null;
+    if (!data) {
+        if (!estimate.error) return null;
+        return (
+            <Panel className="flex flex-col items-center gap-2 py-5 text-center">
+                <span className="grid size-8 place-items-center rounded-md bg-muted">
+                    <CircleAlert className="size-4" />
+                </span>
+                <span className="text-sm font-medium">The wait estimate didn't load</span>
+                <span className="text-xs text-muted-foreground">The rest of Stats is fine.</span>
+                <Button variant="outline" size="xs" onClick={() => void estimate.refetch()} disabled={estimate.isFetching}>
+                    <RefreshCw />
+                    Try again
+                </Button>
+            </Panel>
+        );
+    }
+    const computed = data.computed_at ? new Date(data.computed_at) : null;
+    const [start, end] = data.cover_hours_utc;
+    const shared: [string, ReactNode][] = [
+        ...(data.hour_utc !== null
+            ? [["Hour window", `Up for grabs ${hourText(data.hour_utc - 1)} to ${hourText(data.hour_utc + 2)} UTC`] as [string, ReactNode]]
+            : []),
+        ...(computed
+            ? [["Period", `Last 14 days, ${utcDay(new Date(computed.getTime() - 14 * DAY))} to ${utcDay(computed)}`] as [string, ReactNode]]
+            : []),
+        ["Measured", "Up for grabs to the first public staff reply"],
+        [
+            "Cover hours",
+            <>
+                {hourText(start)} to {hourText(end)} UTC
+                <Tag square tone={data.in_cover ? "green" : "amber"}>
+                    {data.in_cover ? "Inside" : "Outside"}
+                </Tag>
+            </>,
+        ],
+    ];
+    return (
+        <Panel className="flex flex-col gap-3">
+            <SectionHead
+                icon={<Hourglass />}
+                title="Expected wait"
+                right={
+                    <span className="text-xs text-muted-foreground">
+                        Recomputed hourly{computed ? ` · last at ${hourText(computed.getUTCHours())} UTC` : ""}
+                    </span>
+                }
+            />
+            {data.hours === null || !data.line ? (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+                    <div className="flex flex-col gap-2">
+                        <span className="text-sm leading-[18px]">No number right now.</span>
+                        <WaitFacts
+                            rows={[
+                                ["Sample", `${data.sample} ${data.sample === 1 ? "ticket" : "tickets"}, under ${data.min_sample}`],
+                                ["Players read", "The handoff line as it was, with no wait"],
+                            ]}
+                        />
+                    </div>
+                    <WaitFacts rows={shared} />
+                </div>
+            ) : (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">Players read</span>
+                        <span className="text-[17px] leading-[25px] font-medium">"{data.line}"</span>
+                        <span className="text-xs leading-4 text-muted-foreground">
+                            Added to both handoff lines and to the welcome when a ticket starts Up for grabs, in all 8 languages.
+                        </span>
+                    </div>
+                    <WaitFacts
+                        rows={[
+                            [
+                                "Median wait",
+                                data.median_minutes !== null
+                                    ? `${minutesText(data.median_minutes)}, rounded up to ${data.hours} h`
+                                    : `${data.hours} h`,
+                            ],
+                            ["Sample", `${data.sample} ${data.sample === 1 ? "ticket" : "tickets"}`],
+                            ...shared,
+                        ]}
+                    />
+                </div>
+            )}
+        </Panel>
+    );
+}
+
 function SupportTab({ data, projectNames, onClear, filtered }: { data: Stats; projectNames: string[]; onClear: () => void; filtered: boolean }) {
     const rules = useRules();
     const [split, setSplit] = useState<Split>("resolution");
@@ -676,6 +796,7 @@ function SupportTab({ data, projectNames, onClear, filtered }: { data: Stats; pr
                 <StatCard label="Time to resolve, median" value={secs(data.resolution_median_secs)} sub="From first message to resolved" />
                 <StatCard label="Tickets" value={data.created.toLocaleString()} sub={`${from} to ${to}`} />
             </div>
+            <WaitNow />
 
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_440px]">
                 <Panel>
