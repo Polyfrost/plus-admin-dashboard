@@ -421,9 +421,12 @@ export interface TestBuildAnswer {
     contact_id: string;
     contact_name: string | null;
     outcome: TestBuildOutcome;
+    previous_outcome?: TestBuildOutcome | null;
     channel: Channel;
     updated_at: string;
 }
+
+export type TestBuildAskChannel = "discord" | "launcher" | "game";
 
 export interface TestBuildResults {
     fixed: number;
@@ -464,6 +467,9 @@ export interface TestBuild {
     created_at: string;
     expires_at: string;
     sent_at?: string | null;
+    ask_channel?: TestBuildAskChannel | null;
+    asks_at?: string | null;
+    asked_at?: string | null;
     installs?: TestBuildInstall[];
     answers?: TestBuildAnswer[];
     results?: TestBuildResults;

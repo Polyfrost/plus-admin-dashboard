@@ -137,6 +137,24 @@ export function answerWhen(answer: TestBuildAnswer): string {
     return `${shortDay(answer.updated_at)}, ${time} · ${ANSWER_WHERE[answer.channel] ?? answer.channel}`;
 }
 
+function dayClock(iso: string, now = Date.now()): string {
+    const date = new Date(iso);
+    const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const days = Math.round((new Date(date.toDateString()).getTime() - new Date(new Date(now).toDateString()).getTime()) / DAY);
+    if (days === 0) return `today at ${time}`;
+    if (days === 1) return `tomorrow at ${time}`;
+    return `${shortDay(iso)} at ${time}`;
+}
+
+export function askLine(build: TestBuild, now = Date.now()): string {
+    if (build.ask_channel === "discord" && build.asks_at) return `Discord asks ${dayClock(build.asks_at, now)}`;
+    if (!build.asked_at) return "–";
+    if (build.ask_channel === "launcher") return "Asked on the launcher card";
+    if (build.ask_channel === "game") return "Asked on the in-game card";
+    if (build.ask_channel === "discord") return `Asked on Discord ${dayClock(build.asked_at, now)}`;
+    return "–";
+}
+
 export function lastWord(build: TestBuild, now = Date.now()): string {
     const state = buildState(build, now);
     if (state === "bad") return build.bad_reason || "Marked bad";

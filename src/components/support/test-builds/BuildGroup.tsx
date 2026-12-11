@@ -18,6 +18,7 @@ import {
     OUTCOME_LABELS,
     answerWhen,
     answersOf,
+    askLine,
     buildState,
     hasIt,
     lastWord,
@@ -476,9 +477,20 @@ function AnswersTable({ build }: { build: TestBuild }) {
                             </td>
                             <td className={cn(cell, "text-xs")}>{contactHasIt(build, row.contactId)}</td>
                             <td className={cell}>
-                                {row.answer ? <OutcomeTag outcome={row.answer.outcome} /> : <span className="text-xs text-muted-foreground">No answer yet</span>}
+                                {row.answer ? (
+                                    <span className="flex min-w-0 items-center gap-1.5">
+                                        <OutcomeTag outcome={row.answer.outcome} />
+                                        {row.answer.previous_outcome && row.answer.previous_outcome !== row.answer.outcome && (
+                                            <span className="truncate text-xs text-muted-foreground">
+                                                Changed from {OUTCOME_LABELS[row.answer.previous_outcome]}
+                                            </span>
+                                        )}
+                                    </span>
+                                ) : (
+                                    <span className="text-xs text-muted-foreground">No answer yet</span>
+                                )}
                             </td>
-                            <td className={cn(cell, "text-xs text-muted-foreground")}>{row.answer ? answerWhen(row.answer) : "–"}</td>
+                            <td className={cn(cell, "text-xs text-muted-foreground")}>{row.answer ? answerWhen(row.answer) : askLine(build)}</td>
                         </tr>
                     ))}
                 </tbody>
