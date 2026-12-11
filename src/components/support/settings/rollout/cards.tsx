@@ -253,7 +253,7 @@ function crossedText(running: RunningCanary): string {
 }
 
 function rollbackText(ending: Ending, live: string): string {
-    const day = canaryDay(ending.started_at, ending.ended_at);
+    const day = ending.day ?? canaryDay(ending.started_at, ending.ended_at);
     const resolved = ending.canary?.resolved;
     const when = [day !== null ? `on day ${day}` : null, resolved !== null && resolved !== undefined ? `after ${resolved} resolved tickets` : null]
         .filter(Boolean)
@@ -449,7 +449,7 @@ function CanaryStep({ admin, regression }: { admin: boolean; regression: Regress
         );
     }
 
-    const day = canaryDay(ending.started_at, ending.ended_at);
+    const day = ending.day ?? canaryDay(ending.started_at, ending.ended_at);
     const prompt = ending.prompt ? `prompt ${ending.prompt}` : "the canary";
     const by = ending.actor ?? "An admin";
     const on = `on ${shortDate(ending.ended_at)}${day !== null ? `, day ${day}` : ""}`;
@@ -515,7 +515,9 @@ function CanaryStep({ admin, regression }: { admin: boolean; regression: Regress
             <span className="block text-foreground">
                 {by} stopped the canary for {prompt} {on}. {live} stays live for everyone.
             </span>
-            <span className="mt-2.5 block">Its resolved tickets stay in the review queue.</span>
+            <span className="mt-2.5 block">
+                {ending.canary?.resolved != null ? `Its ${ending.canary.resolved} resolved tickets stay in the review queue.` : "Its resolved tickets stay in the review queue."}
+            </span>
             {startButton(false)}
             {dialog}
         </Step>

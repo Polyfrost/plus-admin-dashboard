@@ -6,6 +6,7 @@ import type { SettingsHistoryRow } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { InsetDialog, Spinner } from "@/components/support/shared";
 import { shortDate } from "@/components/support/settings/agent/ui";
 import type { Regression } from "@/components/support/settings/rollout/data";
@@ -40,9 +41,40 @@ export interface RunningCanary {
 
 export interface EndedCanary {
     prompt_version: string | null;
+    model?: string | null;
     ended_at: string;
     reason: string | null;
     ended_by: number | null;
+    ended_by_name?: string | null;
+    day?: number | null;
+    resolved?: number | null;
+    limit?: string | null;
+    numbers?: { canary: CohortView; live: CohortView } | null;
+}
+
+export interface VersionOption {
+    version: string;
+    first_seen_at: string | null;
+    last_seen_at: string | null;
+    gate_passed: boolean | null;
+}
+
+export interface GateResult {
+    prompt_version: string;
+    model: string | null;
+    passed: boolean;
+    stale: boolean;
+}
+
+type Gate = boolean | "stale" | null;
+
+export interface CanaryOptions {
+    live_prompt_version: string | null;
+    live_model: string | null;
+    prompt_versions: VersionOption[];
+    models: string[];
+    baseline_version: string;
+    gates: GateResult[];
 }
 
 export interface CanaryState {
@@ -67,6 +99,7 @@ export interface Ending {
     prompt: string | null;
     started_at: string | null;
     ended_at: string;
+    day: number | null;
     actor: string | null;
     limit: string | null;
     canary: Numbers | null;
@@ -80,6 +113,9 @@ interface StartBody {
 }
 
 const DEFAULT_SHARE = 10;
+const SAME_MODEL = "__live";
+const DEFAULT_MODEL = "sonnet";
+const MODEL_TIERS = ["haiku", "sonnet", "opus"];
 const MAX_SHARE = 50;
 export const PROMOTE_DAYS = 3;
 const DAY = 86_400_000;
@@ -87,8 +123,10 @@ const ENDS: EndReason[] = ["canary_promote", "canary_stop", "canary_rollback", "
 
 const ERRORS: Record<string, string> = {
     canary_running: "A canary is already running. Stop or promote it first.",
-    already_live: "That version is already live.",
+    already_live: "That version and model are already live.",
     gate_failed: "The regression gate scored this version lower than the live one, so it can't run as a canary.",
+    gate_not_run: "This version hasn't been through the regression gate with this model yet. Run the regression set against live first.",
+    gate_stale: "The regression set changed since this version's last gate run. Run the regression set against live again first.",
     no_canary: "No canary is running anymore.",
     not_ready: "Promote opens after day 3 and 100 resolved.",
 };
@@ -132,25 +170,29 @@ function readNumbers(value: unknown): Numbers | null {
     };
 }
 
+const EMPTY: Numbers = { resolved: null, thumbs_down: null, flags: null, reopens: null, harmful: null };
+
 export function readEnding(rows: SettingsHistoryRow[], fallback: EndedCanary | null): Ending | null {
     const reasonOf = (row: SettingsHistoryRow) => {
         const reason = obj(row.data)?.reason;
         return typeof reason === "string" && ENDS.includes(reason as EndReason) ? (reason as EndReason) : null;
     };
-    const last = rows.find((row) => reasonOf(row) !== null);
-    if (!last) {
-        if (!fallback || !fallback.reason || !ENDS.includes(fallback.reason as EndReason)) return null;
+    if (fallback?.reason && ENDS.includes(fallback.reason as EndReason)) {
+        const canary = readNumbers(fallback.numbers?.canary);
         return {
             reason: fallback.reason as EndReason,
             prompt: fallback.prompt_version,
             started_at: null,
             ended_at: fallback.ended_at,
-            actor: null,
-            limit: null,
-            canary: null,
-            live: null,
+            day: fallback.day ?? null,
+            actor: fallback.ended_by_name ?? null,
+            limit: fallback.limit ?? null,
+            canary: canary ?? (fallback.resolved != null ? { ...EMPTY, resolved: fallback.resolved } : null),
+            live: readNumbers(fallback.numbers?.live),
         };
     }
+    const last = rows.find((row) => reasonOf(row) !== null);
+    if (!last) return null;
     const group = rows.filter((row) => row.created_at === last.created_at && reasonOf(row) === reasonOf(last));
     const before = (leaf: string) => group.find((row) => row.key === `support_agent.canary.${leaf}`)?.before;
     const data = obj(last.data) ?? {};
@@ -162,6 +204,7 @@ export function readEnding(rows: SettingsHistoryRow[], fallback: EndedCanary | n
         prompt: typeof prompt === "string" ? prompt : (fallback?.prompt_version ?? null),
         started_at: typeof started === "string" ? started : null,
         ended_at: last.created_at,
+        day: num(data.day),
         actor: last.actor_name,
         limit: typeof data.limit === "string" ? data.limit : null,
         canary: readNumbers(numbers?.canary),
@@ -185,6 +228,40 @@ export function useCanaryAction() {
     );
 }
 
+function useCanaryOptions(open: boolean) {
+    return useSupportQuery<CanaryOptions>(["canary", "options"], open ? "/admin/support/agent/canary/options" : null, { staleTime: 60_000 });
+}
+
+function sameModel(a: string, b: string): boolean {
+    if (a === b) return true;
+    const tier = (tier: string, id: string) => MODEL_TIERS.includes(tier) && id.split("-").includes(tier);
+    return tier(a, b) || tier(b, a);
+}
+
+export function modelName(model: string): string {
+    const lower = model.toLowerCase();
+    if (lower.includes("opus")) return "Opus";
+    if (lower.includes("sonnet")) return "Sonnet";
+    if (lower.includes("haiku")) return "Haiku";
+    return model;
+}
+
+function gateFor(options: CanaryOptions | undefined, option: VersionOption, model: string | null): Gate {
+    if (!options?.gates) return option.gate_passed;
+    const gate = options.gates.find((item) => item.prompt_version === option.version && item.model === model);
+    if (!gate) return null;
+    return gate.passed && gate.stale ? "stale" : gate.passed;
+}
+
+function versionLabel(option: VersionOption, live: string | null, passed: Gate): string {
+    if (option.version === live) return `${option.version} · live`;
+    const parts = [option.version];
+    if (option.first_seen_at) parts.push(`first seen ${shortDate(option.first_seen_at)}`);
+    if (passed === false) parts.push("failed the gate");
+    if (passed === "stale") parts.push("gate out of date");
+    return parts.join(" · ");
+}
+
 function useStartCanary() {
     return useSupportMutation<StartBody, CanaryState>(
         (session, body) => supportRequest<CanaryState>(session, "PUT", "/admin/support/agent/canary", body),
@@ -201,17 +278,37 @@ function Rule({ icon, children }: { icon: ReactNode; children: ReactNode }) {
     );
 }
 
-function gateHelp(state: CanaryState | undefined, regression: Regression | null | undefined, prompt: string): string | null {
+function gateHelp(
+    live: string | null | undefined,
+    regression: Regression | null | undefined,
+    prompt: string,
+    option: VersionOption | undefined,
+    model: string,
+    options: CanaryOptions | undefined,
+    gateModel: string | null,
+): string | null {
     const parts: string[] = [];
-    if (state?.live_prompt_version) parts.push(`Live: ${state.live_prompt_version}.`);
+    if (live) parts.push(`Live: ${live}.`);
     const version = prompt.trim();
-    if (version && regression?.last_version === version && regression.last_run_at) {
-        parts.push(
-            regression.last_passed === false
-                ? `It failed the regression gate on ${shortDate(regression.last_run_at)}.`
-                : `It passed the regression gate on ${shortDate(regression.last_run_at)}.`,
-        );
+    if (version && version === live && !model) {
+        parts.push("Pick a different model to try the live version on it.");
+        return parts.join(" ");
     }
+    if (version && option && options?.gates) {
+        const passed = gateFor(options, option, gateModel);
+        const against = `against ${options.baseline_version === live ? "live" : options.baseline_version}${gateModel ? ` with ${modelName(gateModel)}` : ""}`;
+        if (passed === true) parts.push(`It passed the regression gate ${against}.`);
+        else if (passed === false) parts.push(`It failed the regression gate ${against}.`);
+        else if (passed === "stale") parts.push(`Out of date, run again. The regression set changed after it passed ${against}.`);
+        else if (gateModel) parts.push("Not run for this model yet.");
+        else parts.push("It hasn't been through the regression gate yet.");
+        return parts.join(" ");
+    }
+    const dated = version && regression?.last_version === version && regression.last_run_at ? ` on ${shortDate(regression.last_run_at)}` : "";
+    const passed = option?.gate_passed ?? (dated ? regression?.last_passed : null);
+    if (version && passed === false) parts.push(`It failed the regression gate${dated}.`);
+    else if (version && passed === true) parts.push(`It passed the regression gate${dated}.`);
+    else if (version && option && option.version !== live) parts.push("It hasn't been through the regression gate yet.");
     return parts.length ? parts.join(" ") : null;
 }
 
@@ -227,23 +324,45 @@ export function StartCanaryDialog({
     regression: Regression | null | undefined;
 }) {
     const start = useStartCanary();
+    const options = useCanaryOptions(open);
     const [prompt, setPrompt] = useState("");
     const [model, setModel] = useState("");
     const [percent, setPercent] = useState(String(DEFAULT_SHARE));
-    const suggested = regression?.last_passed && regression.last_version && regression.last_version !== state?.live_prompt_version ? regression.last_version : "";
+    const live = options.data?.live_prompt_version ?? state?.live_prompt_version ?? options.data?.baseline_version ?? null;
+    const liveModel = options.data?.live_model ?? state?.live_model ?? DEFAULT_MODEL;
+    const versions = options.data?.prompt_versions ?? [];
+    const models = (options.data?.models ?? []).filter((item) => !sameModel(item, liveModel));
+    const suggested = regression?.last_passed && regression.last_version && regression.last_version !== live ? regression.last_version : "";
+    const gateModel = model.trim() || liveModel;
 
     useEffect(() => {
         if (!open) return;
-        setPrompt(suggested);
+        setPrompt("");
         setModel("");
         setPercent(String(DEFAULT_SHARE));
         start.reset();
     }, [open]);
 
+    useEffect(() => {
+        if (!open || prompt || !options.data) return;
+        const pick =
+            versions.find((option) => option.version === suggested) ??
+            versions.find((option) => option.version !== live && gateFor(options.data, option, liveModel) !== false);
+        if (pick) setPrompt(pick.version);
+    }, [open, options.data]);
+
     const shareValue = Number(percent);
     const shareValid = Number.isInteger(shareValue) && shareValue >= 1 && shareValue <= MAX_SHARE;
-    const valid = prompt.trim().length > 0 && shareValid;
-    const help = gateHelp(state, regression, prompt);
+    const valid = prompt.trim().length > 0 && (prompt.trim() !== live || model.trim().length > 0) && shareValid;
+    const help = gateHelp(
+        live,
+        regression,
+        prompt,
+        versions.find((option) => option.version === prompt.trim()),
+        model.trim(),
+        options.data,
+        gateModel,
+    );
 
     const submit = () => {
         if (!valid) return;
@@ -291,33 +410,51 @@ export function StartCanaryDialog({
             >
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor="canary-prompt">Prompt version</Label>
-                    <Input
-                        id="canary-prompt"
-                        value={prompt}
-                        onChange={(event) => setPrompt(event.target.value)}
-                        list="canary-prompt-versions"
-                        maxLength={100}
-                        autoComplete="off"
-                    />
-                    {suggested && (
-                        <datalist id="canary-prompt-versions">
-                            <option value={suggested} />
-                        </datalist>
+                    {options.error ? (
+                        <Input
+                            id="canary-prompt"
+                            value={prompt}
+                            onChange={(event) => setPrompt(event.target.value)}
+                            maxLength={100}
+                            autoComplete="off"
+                        />
+                    ) : (
+                        <Select value={prompt} onValueChange={setPrompt} disabled={options.isPending}>
+                            <SelectTrigger id="canary-prompt" className="w-full">
+                                <SelectValue placeholder={options.isPending ? "Loading versions…" : "Pick a prompt version"} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {versions.map((option) => (
+                                    <SelectItem key={option.version} value={option.version} disabled={option.version === live && !model}>
+                                        {versionLabel(option, live, gateFor(options.data, option, gateModel))}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     )}
-                    {help && <span className="text-xs text-muted-foreground">{help}</span>}
+                    {options.error ? (
+                        <span className="text-xs text-muted-foreground">Couldn't load the prompt versions. Type one instead.</span>
+                    ) : (
+                        help && <span className="text-xs text-muted-foreground">{help}</span>
+                    )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor="canary-model">
                         Model <span className="font-normal text-muted-foreground">(optional)</span>
                     </Label>
-                    <Input
-                        id="canary-model"
-                        value={model}
-                        onChange={(event) => setModel(event.target.value)}
-                        placeholder={state?.live_model ? `Same as live: ${state.live_model}` : "Same as live"}
-                        maxLength={100}
-                        autoComplete="off"
-                    />
+                    <Select value={model || SAME_MODEL} onValueChange={(next) => setModel(next === SAME_MODEL ? "" : next)} disabled={options.isPending}>
+                        <SelectTrigger id="canary-model" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={SAME_MODEL}>Same as live: {modelName(liveModel)}</SelectItem>
+                            {models.map((item) => (
+                                <SelectItem key={item} value={item}>
+                                    {modelName(item) === item ? item : `${modelName(item)} · ${item}`}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor="canary-share">Share of players</Label>
