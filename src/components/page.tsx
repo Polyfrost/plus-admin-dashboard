@@ -49,7 +49,7 @@ export function LinkTabs<T extends string>({
 }) {
     if (tabs.length < 2) return null;
     return (
-        <nav aria-label="Sections" className="-mt-2 flex gap-1 overflow-x-auto border-b">
+        <nav aria-label="Sections" className="-mt-2 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]">
             {tabs.map((tab) => (
                 <Link
                     key={tab.id}
@@ -57,7 +57,7 @@ export function LinkTabs<T extends string>({
                     search={{ tab: tab.id } as never}
                     aria-current={tab.id === active ? "page" : undefined}
                     className={cn(
-                        "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                        "shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
                         tab.id === active
                             ? "border-primary text-foreground"
                             : "border-transparent text-muted-foreground hover:text-foreground",

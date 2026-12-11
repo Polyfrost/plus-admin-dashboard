@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CircleAlert, History, RefreshCw, Search } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { isUuid, normalizeUuid, resolvePlayer, usePlayerSend } from "@/lib/players-api";
@@ -9,6 +9,8 @@ import {
     VIAS,
     auditPath,
     isUuidLike,
+    rowKey,
+    useAuditEvent,
     useAuditRows,
     viaLabel,
     type AuditFilters,
@@ -23,14 +25,14 @@ import { ListSkeleton } from "@/components/store/kit";
 import { EmptyState } from "@/components/support/shared";
 import { FilterChip } from "@/components/support/settings/projects/parts";
 import { ActiveImpersonations } from "@/components/moderation/impersonations";
-import { AuditTable, DateRangeFilter, TextFilterChip, rangeSuffix, useAuditNames } from "@/components/audit/parts";
+import { AuditTable, DateRangeFilter, TextFilterChip, loadErrorText, rangeSuffix, useAuditNames } from "@/components/audit/parts";
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
 
 export const Route = createFileRoute("/audit")({
     component: AuditLog,
-    validateSearch: (search: Record<string, unknown>): AuditFilters => ({
+    validateSearch: (search: Record<string, unknown>): AuditFilters & { entry?: number } => ({
         actor: text(search.actor),
         via: VIAS.find((option) => option.value === search.via)?.value,
         route: text(search.route),
@@ -40,6 +42,7 @@ export const Route = createFileRoute("/audit")({
         from: day(search.from),
         to: day(search.to),
         impersonation: typeof search.impersonation === "string" && isUuidLike(search.impersonation) ? search.impersonation : undefined,
+        entry: typeof search.entry === "number" && Number.isSafeInteger(search.entry) ? search.entry : undefined,
     }),
 });
 
@@ -74,13 +77,22 @@ function AuditLog() {
     }
 
     const log = useAuditRows(session, auditPath(search));
-    const names = useAuditNames(session, log.rows, [search.actor]);
+    const entry = useAuditEvent(session, search.entry);
+    const rows = useMemo(() => {
+        const linked = entry.data;
+        if (!linked || log.rows.some((row) => rowKey(row) === rowKey(linked))) return log.rows;
+        const at = new Date(linked.created_at).getTime();
+        const index = log.rows.findIndex((row) => new Date(row.created_at).getTime() < at);
+        return index < 0 ? [...log.rows, linked] : [...log.rows.slice(0, index), linked, ...log.rows.slice(index)];
+    }, [log.rows, entry.data]);
+    const names = useAuditNames(session, rows, [search.actor]);
     const filtered = FILTER_KEYS.some((key) => search[key]);
     const actorName = search.actor?.startsWith(TOKEN_PREFIX) ? search.actor : search.actor ? names(search.actor) : undefined;
+    const selected = search.entry !== undefined ? `audit${search.entry}` : undefined;
 
     const apply = (patch: Partial<AuditFilters>) => {
         setInputError(null);
-        void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false });
+        void navigate({ search: (prev) => ({ ...prev, ...patch, entry: undefined }), replace: true, resetScroll: false });
     };
     const clear = () => apply(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])));
 
@@ -107,7 +119,7 @@ function AuditLog() {
         }
     };
 
-    const count = log.rows.length;
+    const count = rows.length;
     const countText = `${count}${log.hasMore ? "+" : ""} ${count === 1 && !log.hasMore ? "row" : "rows"}${rangeSuffix(search.from, search.to)}`;
 
     return (
@@ -172,14 +184,14 @@ function AuditLog() {
                 {!log.isPending && !log.error && <span className="ml-auto text-xs text-muted-foreground">{countText}</span>}
             </div>
 
-            <ErrorBanner error={inputError} />
+            <ErrorBanner error={inputError ?? (entry.error ? new Error("The linked audit entry didn't load.") : null)} />
             {log.isPending ? (
                 <ListSkeleton rows={8} />
             ) : log.error && !count ? (
                 <EmptyState
                     icon={<CircleAlert />}
                     title="The audit log didn't load"
-                    description={<LoadError error={log.error} />}
+                    description={`${loadErrorText(log.error, "You don't have permission to see the audit log.")} Your filters are kept.`}
                     action={
                         <Button variant="outline" size="sm" onClick={log.retry} disabled={log.retrying}>
                             <RefreshCw className={log.retrying ? "animate-spin" : undefined} />
@@ -204,7 +216,7 @@ function AuditLog() {
                 )
             ) : (
                 <>
-                    <AuditTable rows={log.rows} names={names} onFilter={(patch) => apply(patch)} />
+                    <AuditTable rows={rows} names={names} selected={selected} onFilter={(patch) => apply(patch)} />
                     {log.hasMore && (
                         <Button variant="outline" size="sm" className="self-center" onClick={log.loadMore} disabled={log.loadingMore}>
                             {log.loadingMore ? "Loading…" : "Load more"}
@@ -214,11 +226,4 @@ function AuditLog() {
             )}
         </Page>
     );
-}
-
-function LoadError({ error }: { error: Error }) {
-    const status = (error as { status?: number }).status;
-    if (status === 403) return <>You don't have permission to see the audit log. Your filters are kept.</>;
-    if (status === 400) return <>{error.message} Your filters are kept.</>;
-    return <>The server didn't answer in time. Your filters are kept.</>;
 }

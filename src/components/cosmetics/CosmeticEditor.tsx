@@ -143,7 +143,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                 </TabsContent>
                 {canHistory && (
                     <TabsContent value="history">
-                        <AuditHistory target={String(unit.first.id)} name={unit.name} noun="cosmetic" />
+                        <AuditHistory kind="cosmetic" id={unit.first.id} also={unit.variants.map((v) => v.id)} name={unit.name} />
                     </TabsContent>
                 )}
                 <TabsContent value="danger">

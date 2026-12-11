@@ -359,7 +359,7 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
                                 <SheetDescription>History</SheetDescription>
                             </SheetHeader>
                             <div className="p-4">
-                                <AuditHistory target={String(history.id)} name={history.name} noun="discount" />
+                                <AuditHistory kind="discount" id={history.id} name={history.name} />
                             </div>
                         </>
                     )}

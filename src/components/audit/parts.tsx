@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
     CalendarDays,
     ChevronDown,
@@ -37,13 +37,14 @@ import {
 } from "@/lib/audit";
 import { cn } from "@/lib/utils";
 import { useNames } from "@/components/chat/shared";
-import { PlayerLink, Table } from "@/components/store/shared";
+import { PlayerLink } from "@/components/store/shared";
 import { PlayerAvatar, Tag } from "@/components/support/shared";
 import { ModeBadge } from "@/components/moderation/impersonations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table as UiTable, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Names = (uuid: string) => string;
 type Who = Pick<AuditEvent, "actor_uuid" | "actor_username" | "api_token_id" | "api_token_label">;
@@ -191,7 +192,7 @@ export function Targets({ targets, names, self }: { targets: AuditTarget[]; name
             <TwoLine top={<Person name={playerName(first, names)} uuid={first.id} />} bottom={[more, ...rest].filter(Boolean).join(" · ") || undefined} />
         );
     }
-    return <TwoLine top={rest[0]} bottom={rest.slice(1).join(" · ") || undefined} />;
+    return <TwoLine top={<span className="truncate">{rest[0]}</span>} bottom={rest.slice(1).join(" · ") || undefined} />;
 }
 
 function Time({ iso, showDay }: { iso: string; showDay?: boolean }) {
@@ -241,51 +242,116 @@ function AccessOutcome({ row }: { row: AccessEvent }) {
 
 const MODE_TEXT = { read_only: "Read only", full: "Allow changes" } as const;
 
+type Column = "action" | "actor" | "source" | "target" | "outcome" | "time";
+
+const COLUMNS: Record<Column, { label: string; width?: string }> = {
+    action: { label: "Action" },
+    actor: { label: "Actor", width: "14%" },
+    source: { label: "Source", width: "20%" },
+    target: { label: "Target", width: "14%" },
+    outcome: { label: "Outcome", width: "136px" },
+    time: { label: "Time", width: "92px" },
+};
+
+function visibleColumns(width: number | null): Column[] {
+    if (width === null || width >= 860) return ["action", "actor", "source", "target", "outcome", "time"];
+    if (width >= 600) return ["action", "actor", "target", "outcome", "time"];
+    if (width >= 440) return ["action", "outcome", "time"];
+    return ["action", "outcome"];
+}
+
+function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number | null] {
+    const ref = useRef<T>(null);
+    const [width, setWidth] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const node = ref.current;
+        if (!node) return;
+        setWidth(node.clientWidth);
+        const observer = new ResizeObserver(() => setWidth(node.clientWidth));
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+    return [ref, width];
+}
+
+const whenText = (iso: string) => `${dayLabel(iso)} ${shortTime(iso)}`;
+
 export function AuditTable({
     rows,
     names,
     showDay,
     self,
+    selected,
     onFilter,
 }: {
     rows: AuditRow[];
     names: Names;
     showDay?: boolean;
     self?: string;
+    selected?: string;
     onFilter?: (patch: { actor?: string; route?: string }) => void;
 }) {
     const [open, setOpen] = useState<string | null>(null);
+    const selectedRow = useRef<HTMLTableRowElement>(null);
+    const found = !!selected && rows.some((row) => rowKey(row) === selected);
+
+    const [box, width] = useWidth<HTMLDivElement>();
+    const columns = visibleColumns(width);
+    const show = (column: Column) => columns.includes(column);
+
+    useEffect(() => {
+        if (!found || !selected) return;
+        setOpen(selected);
+        selectedRow.current?.scrollIntoView({ block: "center" });
+    }, [found, selected]);
 
     return (
-        <Table headers={["Action", "Actor", "Source", "Target", "Outcome", "Time"]} empty={false}>
-            {rows.map((row) => {
-                const key = rowKey(row);
-                const expanded = open === key;
-                const toggle = () => setOpen(expanded ? null : key);
-                return (
-                    <Fragment key={key}>
-                        <tr className={cn("cursor-pointer", expanded && "bg-primary/[0.09] hover:bg-primary/[0.09]")} onClick={toggle}>
-                            {row.kind === "audit" ? (
-                                <EventCells event={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} />
-                            ) : (
-                                <AccessCells row={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} />
-                            )}
-                        </tr>
-                        {expanded && (
-                            <tr className="bg-primary/[0.04] hover:bg-primary/[0.04]">
-                                <td colSpan={6} className="px-4 py-3.5">
+        <div ref={box} className="overflow-hidden rounded-xl border">
+            <UiTable className="table-fixed [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-middle [&_tbody_tr]:border-b [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-muted/40">
+                <TableHeader className="bg-muted/40">
+                    <TableRow>
+                        {columns.map((column) => (
+                            <TableHead key={column} className="px-3" style={{ width: COLUMNS[column].width }}>
+                                {COLUMNS[column].label}
+                            </TableHead>
+                        ))}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {rows.map((row) => {
+                        const key = rowKey(row);
+                        const expanded = open === key;
+                        const toggle = () => setOpen(expanded ? null : key);
+                        return (
+                            <Fragment key={key}>
+                                <tr
+                                    ref={key === selected ? selectedRow : undefined}
+                                    className={cn("cursor-pointer", expanded && "bg-primary/[0.09] hover:bg-primary/[0.09]")}
+                                    onClick={toggle}
+                                >
                                     {row.kind === "audit" ? (
-                                        <EventDetails event={row} names={names} onFilter={onFilter} />
+                                        <EventCells event={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} show={show} />
                                     ) : (
-                                        <AccessDetails row={row} names={names} />
+                                        <AccessCells row={row} names={names} self={self} showDay={showDay} expanded={expanded} onToggle={toggle} show={show} />
                                     )}
-                                </td>
-                            </tr>
-                        )}
-                    </Fragment>
-                );
-            })}
-        </Table>
+                                </tr>
+                                {expanded && (
+                                    <tr className="bg-primary/[0.04] hover:bg-primary/[0.04]">
+                                        <td colSpan={columns.length} className="px-4 py-3.5">
+                                            {row.kind === "audit" ? (
+                                                <EventDetails event={row} names={names} onFilter={onFilter} />
+                                            ) : (
+                                                <AccessDetails row={row} names={names} />
+                                            )}
+                                        </td>
+                                    </tr>
+                                )}
+                            </Fragment>
+                        );
+                    })}
+                </TableBody>
+            </UiTable>
+        </div>
     );
 }
 
@@ -313,6 +379,7 @@ function EventCells({
     showDay,
     expanded,
     onToggle,
+    show,
 }: {
     event: AuditItem;
     names: Names;
@@ -320,38 +387,52 @@ function EventCells({
     showDay?: boolean;
     expanded: boolean;
     onToggle: () => void;
+    show: (column: Column) => boolean;
 }) {
     const label = actionLabel(event);
+    const withTime = show("time");
     return (
         <>
-            <td className="max-w-md">
+            <td>
                 <div className="flex min-w-0 items-start gap-1.5">
                     <ExpandButton expanded={expanded} onToggle={onToggle} label={label} />
-                    <TwoLine top={<span className="truncate font-medium">{label}</span>} bottom={`${event.method} ${event.route}`} mono />
+                    <TwoLine
+                        top={<span className="truncate font-medium">{label}</span>}
+                        bottom={withTime ? `${event.method} ${event.route}` : whenText(event.created_at)}
+                        mono={withTime}
+                    />
                 </div>
             </td>
-            <td className="max-w-44">
-                {event.impersonation_id ? (
-                    <div className="flex min-w-0 flex-col gap-px">
+            {show("actor") && (
+                <td>
+                    {event.impersonation_id ? (
+                        <div className="flex min-w-0 flex-col gap-px">
+                            <Actor who={event} names={names} />
+                            <SignedInAs name={event.impersonating ? personName(event.impersonating, names) : undefined} />
+                        </div>
+                    ) : (
                         <Actor who={event} names={names} />
-                        <SignedInAs name={event.impersonating ? personName(event.impersonating, names) : undefined} />
-                    </div>
-                ) : (
-                    <Actor who={event} names={names} />
-                )}
-            </td>
-            <td className="max-w-72">
-                <Source via={event.via} sub={eventSourceSub(event)} />
-            </td>
-            <td className="max-w-40">
-                <Targets targets={event.targets} names={names} self={self} />
-            </td>
-            <td>
+                    )}
+                </td>
+            )}
+            {show("source") && (
+                <td>
+                    <Source via={event.via} sub={eventSourceSub(event)} />
+                </td>
+            )}
+            {show("target") && (
+                <td>
+                    <Targets targets={event.targets} names={names} self={self} />
+                </td>
+            )}
+            <td className="overflow-hidden">
                 <Outcome top={<OutcomeTag outcome={event.outcome} status={event.status} />} sub={confirmedText(event)} />
             </td>
-            <td className="text-muted-foreground">
-                <Time iso={event.created_at} showDay={showDay} />
-            </td>
+            {withTime && (
+                <td className="text-muted-foreground">
+                    <Time iso={event.created_at} showDay={showDay} />
+                </td>
+            )}
         </>
     );
 }
@@ -368,6 +449,7 @@ function AccessCells({
     showDay,
     expanded,
     onToggle,
+    show,
 }: {
     row: AccessItem;
     names: Names;
@@ -375,10 +457,12 @@ function AccessCells({
     showDay?: boolean;
     expanded: boolean;
     onToggle: () => void;
+    show: (column: Column) => boolean;
 }) {
+    const withTime = show("time");
     return (
         <>
-            <td className="max-w-md">
+            <td>
                 <div className="flex min-w-0 items-start gap-1.5">
                     <ExpandButton expanded={expanded} onToggle={onToggle} label={row.action} />
                     <TwoLine
@@ -388,25 +472,33 @@ function AccessCells({
                                 <span className="truncate font-medium">{row.action}</span>
                             </>
                         }
-                        bottom={accessSub(row) || undefined}
+                        bottom={withTime ? accessSub(row) || undefined : whenText(row.created_at)}
                     />
                 </div>
             </td>
-            <td className="max-w-44">
-                <Actor who={row} names={names} />
-            </td>
-            <td>
-                <Source via={row.via ?? "panel"} />
-            </td>
-            <td className="max-w-40">
-                <Targets targets={row.targets} names={names} self={self} />
-            </td>
-            <td>
+            {show("actor") && (
+                <td>
+                    <Actor who={row} names={names} />
+                </td>
+            )}
+            {show("source") && (
+                <td>
+                    <Source via={row.via ?? "panel"} />
+                </td>
+            )}
+            {show("target") && (
+                <td>
+                    <Targets targets={row.targets} names={names} self={self} />
+                </td>
+            )}
+            <td className="overflow-hidden">
                 <AccessOutcome row={row} />
             </td>
-            <td className="text-muted-foreground">
-                <Time iso={row.created_at} showDay={showDay} />
-            </td>
+            {withTime && (
+                <td className="text-muted-foreground">
+                    <Time iso={row.created_at} showDay={showDay} />
+                </td>
+            )}
         </>
     );
 }
@@ -725,6 +817,14 @@ export function DateRangeFilter({
             </PopoverContent>
         </Popover>
     );
+}
+
+export function loadErrorText(error: Error, forbidden: string): string {
+    const status = (error as { status?: number }).status;
+    if (status === 403) return forbidden;
+    if (status === undefined || status === 408 || status === 504) return "The server didn't answer in time.";
+    if (status >= 500) return "The server ran into a problem.";
+    return error.message;
 }
 
 export function rangeSuffix(from: string | undefined, to: string | undefined): string {

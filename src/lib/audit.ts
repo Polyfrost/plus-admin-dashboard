@@ -1,4 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { adminRequest } from "@/lib/store-api";
 import type { Session } from "@/lib/session";
 
@@ -189,6 +190,68 @@ export function useAuditRows(session: Session, path: string | null) {
         loadMore: () => void list.fetchNextPage(),
         retry: () => void list.refetch(),
         retrying: list.isFetching && !list.isFetchingNextPage,
+    };
+}
+
+export function useAuditEvent(session: Session, id: number | undefined) {
+    return useQuery({
+        queryKey: ["audit", "event", session.env, id],
+        queryFn: async () => ({ ...((await adminRequest(session, "GET", `/v1/admin/audit/events/${id}`)) as AuditEvent), kind: "audit" as const }),
+        enabled: id !== undefined,
+        retry: false,
+        staleTime: 60_000,
+    });
+}
+
+export function useMergedAuditRows(session: Session, paths: string[]) {
+    const [cursors, setCursors] = useState<Record<string, string[]>>({});
+    const requests = paths.flatMap((path) => ["", ...(cursors[path] ?? [])].map((cursor) => ({ path, cursor })));
+    const results = useQueries({
+        queries: requests.map(({ path, cursor }) => ({
+            queryKey: ["audit", "merged", session.env, path, cursor],
+            queryFn: () =>
+                adminRequest(session, "GET", `${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_SIZE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`) as Promise<
+                    CursorPage<AuditRow>
+                >,
+            retry: false,
+        })),
+    });
+    const loaded = new Map<string, AuditRow>();
+    const next = new Map<string, string>();
+    let cutoff = -Infinity;
+    for (const path of paths) {
+        const mine = requests.map((request, index) => ({ request, result: results[index] })).filter(({ request }) => request.path === path);
+        const last = mine[mine.length - 1]?.result.data;
+        const items = mine.flatMap(({ result }) => result.data?.items ?? []);
+        for (const item of items) loaded.set(rowKey(item), item);
+        const waiting = mine.length > 1 && !last;
+        if (last?.cursor || waiting) {
+            if (last?.cursor) next.set(path, last.cursor);
+            const oldest = items.reduce((min, item) => Math.min(min, new Date(item.created_at).getTime()), Infinity);
+            if (oldest !== Infinity) cutoff = Math.max(cutoff, oldest);
+        }
+    }
+    const rows = [...loaded.values()]
+        .filter((row) => new Date(row.created_at).getTime() >= cutoff)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    const firsts = results.filter((_, index) => requests[index].cursor === "");
+    const fetchingMore = results.some((result, index) => requests[index].cursor !== "" && result.isFetching);
+    return {
+        rows,
+        isPending: firsts.some((result) => result.isPending),
+        error: results.find((result) => result.error)?.error ?? null,
+        hasMore: next.size > 0,
+        loadingMore: fetchingMore,
+        loadMore: () => {
+            if (fetchingMore) return;
+            setCursors((current) => {
+                const updated = { ...current };
+                for (const [path, cursor] of next) updated[path] = [...(current[path] ?? []), cursor];
+                return updated;
+            });
+        },
+        retry: () => results.forEach((result) => result.error && void result.refetch()),
+        retrying: results.some((result, index) => requests[index].cursor === "" && result.isFetching),
     };
 }
 

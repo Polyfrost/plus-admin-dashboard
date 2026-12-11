@@ -594,7 +594,7 @@ function ProductEditor({
                 )}
                 {canHistory && (
                     <TabsContent value="history" className="pt-2">
-                        <AuditHistory target={String(product.id)} name={row.name} noun="bundle" />
+                        <AuditHistory kind="bundle" id={product.id} name={row.name} />
                     </TabsContent>
                 )}
             </Tabs>

@@ -100,7 +100,10 @@ export function PlayerProfile({
             <ImpersonationTokenCard player={player} />
 
             <Tabs value={active} onValueChange={(next) => onView(next as ProfileView)}>
-                <TabsList variant="line" className="w-full justify-start overflow-x-auto border-b">
+                <TabsList
+                    variant="line"
+                    className="w-full justify-start overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)] [&_[data-slot=tabs-trigger]]:after:bottom-[-4px]!"
+                >
                     <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
                     {canOrders && <TabsTrigger value="purchases" className="flex-none">Purchases</TabsTrigger>}
                     <TabsTrigger value="subscriptions" className="flex-none">Subscriptions</TabsTrigger>
@@ -132,7 +135,7 @@ export function PlayerProfile({
                 </TabsContent>
                 {canHistory && (
                     <TabsContent value="history" className="pt-3">
-                        <AuditHistory target={player.uuid} name={player.username ?? "this player"} noun="player" />
+                        <AuditHistory kind="player" id={player.uuid} name={player.username ?? "this player"} />
                     </TabsContent>
                 )}
             </Tabs>

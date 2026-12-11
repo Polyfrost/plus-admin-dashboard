@@ -16,8 +16,10 @@ import {
     shortTime,
     dayLabel,
     targetText,
+    typedTarget,
     useAuditRows,
     useCursorPages,
+    useMergedAuditRows,
     type AuditEvent,
     type AuditFilters,
     type Outcome,
@@ -40,13 +42,19 @@ export function useCanSeeHistory() {
 
 type HistoryFilters = Pick<AuditFilters, "actor" | "via" | "outcome" | "from" | "to">;
 
-export function AuditHistory({ target, name, noun }: { target: string; name: string; noun: string }) {
+export type HistoryKind = "player" | "cosmetic" | "bundle" | "discount";
+
+export function AuditHistory({ kind, id, also = [], name }: { kind: HistoryKind; id: string | number; also?: (string | number)[]; name: string }) {
     const session = useSession();
+    const target = typedTarget(kind, id);
     const send = usePlayerSend();
     const [filters, setFilters] = useState<HistoryFilters>({});
     const [actorError, setActorError] = useState<Error | null>(null);
+    const others = [...new Set(also.map(String))].filter((other) => other !== String(id));
     const query: AuditFilters = { ...filters, target };
-    const log = useAuditRows(session, auditPath(query));
+    const single = useAuditRows(session, others.length ? null : auditPath(query));
+    const merged = useMergedAuditRows(session, others.length ? [target, ...others.map((other) => typedTarget(kind, other))].map((each) => auditPath({ ...filters, target: each })) : []);
+    const log = others.length ? merged : single;
     const names = useAuditNames(session, log.rows, [filters.actor]);
     const filtered = Object.values(filters).some(Boolean);
     const set = (patch: Partial<HistoryFilters>) => {
@@ -117,10 +125,20 @@ export function AuditHistory({ target, name, noun }: { target: string; name: str
                         }
                     />
                 ) : (
-                    <EmptyState icon={<HistoryIcon />} title="Nothing logged yet" description={`Changes to this ${noun} show up here.`} />
+                    <EmptyState icon={<HistoryIcon />} title="Nothing logged yet" description={`Changes to this ${kind} show up here.`} />
                 )
             ) : (
                 <>
+                    {log.error && (
+                        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 px-3 py-2 text-sm text-destructive">
+                            <CircleAlert className="size-4 shrink-0" />
+                            <span className="grow">Part of the history didn't load, so some rows may be missing.</span>
+                            <Button variant="outline" size="sm" onClick={log.retry} disabled={log.retrying}>
+                                <RefreshCw className={log.retrying ? "animate-spin" : undefined} />
+                                Try again
+                            </Button>
+                        </div>
+                    )}
                     <AuditTable rows={log.rows} names={names} self={target} showDay />
                     {log.hasMore && (
                         <Button variant="outline" size="sm" className="self-center" onClick={log.loadMore} disabled={log.loadingMore}>
