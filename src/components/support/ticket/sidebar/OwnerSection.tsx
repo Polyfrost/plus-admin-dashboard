@@ -1,39 +1,31 @@
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Bot, BotMessageSquare, Check, ChevronDown, Eye, Hand, LoaderCircle, Pause, Play, UserCheck, UserMinus, UserPlus } from "lucide-react";
+import { ArrowRightLeft, Bot, BotMessageSquare, Check, ChevronDown, Eye, Hand, Info, LoaderCircle, Pause, Play, Search, UserCheck, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
+import { SupportError, errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { isMe } from "@/lib/support/access";
 import { handoffLabel } from "@/lib/support/copy";
 import { DAY, HOUR, ago, age, clock, since, until } from "@/lib/support/format";
-import type { TicketDetail, TicketEvent } from "@/lib/support/types";
+import type { StaffMember, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
-import { Chip, ErrorNote, InsetDialog, Spinner } from "@/components/support/shared";
+import { Chip, ErrorNote, InsetDialog, NotBuilt, Spinner } from "@/components/support/shared";
+import { StaffAvatar as RosterAvatar } from "@/components/support/queue/TicketRows";
 import { AgentAvatar, StaffAvatar, TkBadge } from "@/components/support/ticket/ui";
+import { awayLabel, claimsLabel, rosterOf } from "@/components/support/ticket/staff";
 import { useTicket } from "@/components/support/ticket/context";
 import { draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
 import { Block, notBuiltError, putTicket, useAction, useCanWrite, useNow } from "@/components/support/ticket/sidebar/common";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
-import { useAgentLimits } from "@/components/support/queue/data";
+import { useAgentLimits, useStaff } from "@/components/support/queue/data";
 import { usePhoneSheet, useSidebarDialogOpen, useTrackSidebarDialog } from "@/components/support/ticket/sidebar/ui";
 
 const RELEASE_AFTER = 36 * HOUR;
@@ -69,8 +61,7 @@ export function OwnerSection() {
     const now = useNow();
     const action = useAction();
     const [handBack, setHandBack] = useState(false);
-    const [assignById, setAssignById] = useState(false);
-    useTrackSidebarDialog(handBack || assignById);
+    useTrackSidebarDialog(handBack);
     const compact = useSidebarDialogOpen() || selection.active;
     const phone = usePhoneSheet();
     const limits = useAgentLimits(ticket.ownership === "agent" && access.manage);
@@ -130,15 +121,14 @@ export function OwnerSection() {
         detail = [waiting, reason].filter(Boolean).join(" · ") || null;
     }
 
-    const assignTo = async (id: number) => {
+    const assignTo = async (id: number, name?: string) => {
         const result = await action.run("assign", async (session) => {
             const updated = await putTicket(session, ticket.id, { assignee_id: id });
             if (updated && updated.assignee_id !== id) throw notBuiltError();
             return updated;
         });
         if (result.ok) {
-            toast.success(id === access.userId ? "This ticket is yours now." : "Assigned.");
-            setAssignById(false);
+            toast.success(isMe(access, id, name) ? "This ticket is yours now." : name ? `Assigned to ${name}.` : "Assigned.");
         }
         return result.ok;
     };
@@ -152,21 +142,6 @@ export function OwnerSection() {
             void action.run("takeover", (session) => supportRequest(session, "POST", ticketPath(ticket.id, "/takeover")));
         }
     };
-
-    const people = useMemo(() => {
-        const seen = new Map<number, string>();
-        for (const message of ticket.messages) {
-            if (message.author_kind === "staff" && message.author_user_id !== null && message.author_name) {
-                seen.set(message.author_user_id, message.author_name);
-            }
-        }
-        for (const event of ticket.events) {
-            if (event.actor_user_id !== null && event.actor_name) seen.set(event.actor_user_id, event.actor_name);
-        }
-        return [...seen.entries()]
-            .filter(([id, name]) => id !== ticket.assignee_id && !isMe(access, id, name))
-            .map(([id, name]) => ({ id, name }));
-    }, [ticket.messages, ticket.events, ticket.assignee_id, access]);
 
     return (
         <Block title="Owner" actions={agent && canWrite ? <WatchButton /> : undefined}>
@@ -210,7 +185,7 @@ export function OwnerSection() {
                             Claim
                         </Button>
                     )}
-                    {agent && access.manage && !draftWaiting && (
+                    {agent && access.manage && (
                         <Button
                             size="sm"
                             variant="outline"
@@ -303,36 +278,14 @@ export function OwnerSection() {
                             Release
                         </Button>
                     )}
-                    {(canAssignSelf || canAssignOthers) && (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="outline" disabled={action.busy !== null}>
-                                    {action.busy === "assign" ? <Spinner /> : <UserPlus />}
-                                    Assign
-                                    <ChevronDown />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-56">
-                                {canAssignSelf && <DropdownMenuItem onSelect={assignMe}>Assign to me</DropdownMenuItem>}
-                                {canAssignOthers && people.length > 0 && (
-                                    <>
-                                        {canAssignSelf && <DropdownMenuSeparator />}
-                                        <DropdownMenuLabel className="text-xs text-muted-foreground">Staff on this ticket</DropdownMenuLabel>
-                                        {people.map((person) => (
-                                            <DropdownMenuItem key={person.id} onSelect={() => void assignTo(person.id)}>
-                                                {person.name}
-                                            </DropdownMenuItem>
-                                        ))}
-                                    </>
-                                )}
-                                {canAssignOthers && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem onSelect={() => setAssignById(true)}>Someone else, by staff ID</DropdownMenuItem>
-                                    </>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                    {canAssignOthers && (
+                        <AssignMenu
+                            busy={action.busy === "assign"}
+                            disabled={action.busy !== null}
+                            showMe={canAssignSelf}
+                            onAssignMe={assignMe}
+                            onAssign={(member) => void assignTo(member.id, member.name)}
+                        />
                     )}
                     {canWrite && !canAssignOthers && ownerIsMe && !phone && (
                         <Button size="sm" variant="outline" disabled title="Needs Assign support">
@@ -353,7 +306,6 @@ export function OwnerSection() {
             <ErrorNote error={action.error} />
 
             <HandBackDialog open={handBack} onOpenChange={setHandBack} persona={persona} />
-            <AssignByIdDialog open={assignById} onOpenChange={setAssignById} busy={action.busy === "assign"} onAssign={assignTo} error={action.error} />
         </Block>
     );
 }
@@ -451,59 +403,99 @@ function HandBackDialog({
     );
 }
 
-function AssignByIdDialog({
-    open,
-    onOpenChange,
-    onAssign,
+function AssignMenu({
     busy,
-    error,
+    disabled,
+    showMe,
+    onAssignMe,
+    onAssign,
 }: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onAssign: (id: number) => Promise<boolean>;
     busy: boolean;
-    error: unknown;
+    disabled: boolean;
+    showMe: boolean;
+    onAssignMe: () => void;
+    onAssign: (member: StaffMember) => void;
 }) {
-    const [value, setValue] = useState("");
-    const id = Number(value);
-    const valid = /^\d+$/.test(value.trim()) && id > 0;
+    const { ticket, access } = useTicket();
+    const now = useNow();
+    const [open, setOpen] = useState(false);
+    const [text, setText] = useState("");
+    const staff = useStaff(open);
+    const notBuilt = staff.error instanceof SupportError && staff.error.notBuilt;
+
+    const members = useMemo(() => {
+        const typed = text.trim().toLowerCase();
+        return rosterOf(staff.data).filter(
+            (member) =>
+                member.id !== ticket.assignee_id &&
+                !(showMe && isMe(access, member.id, member.name)) &&
+                (!typed || member.name.toLowerCase().includes(typed)),
+        );
+    }, [staff.data, text, ticket.assignee_id, showMe, access]);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-sm">
-                <DialogHeader>
-                    <DialogTitle>Assign to someone else</DialogTitle>
-                    <DialogDescription>There's no staff list yet, so enter their staff ID.</DialogDescription>
-                </DialogHeader>
-                <form
-                    className="flex flex-col gap-4"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (valid) void onAssign(id).then((ok) => ok && setValue(""));
-                    }}
-                >
-                    <FormField label="Staff ID" htmlFor="assign-staff-id">
-                        <Input
-                            id="assign-staff-id"
-                            inputMode="numeric"
-                            value={value}
-                            onChange={(event) => setValue(event.target.value)}
-                            placeholder="1042"
-                            autoFocus
+        <DropdownMenu
+            modal={false}
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (!next) setText("");
+            }}
+        >
+            <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" disabled={disabled}>
+                    {busy ? <Spinner /> : <UserPlus />}
+                    Assign
+                    <ChevronDown />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-auto min-w-[280px]">
+                {showMe && (
+                    <>
+                        <DropdownMenuItem onSelect={onAssignMe}>Assign to me</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                    </>
+                )}
+                <div className="p-1">
+                    <label className="flex h-7 items-center gap-2 rounded-lg border border-input px-2.5 text-[13px] dark:bg-input/30">
+                        <Search className="size-4 shrink-0 text-muted-foreground" />
+                        <input
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            placeholder="Find staff"
+                            aria-label="Find staff"
+                            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
                         />
-                    </FormField>
-                    {open && <ErrorNote error={error} />}
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" disabled={!valid || busy}>
-                            {busy ? <Spinner /> : <UserPlus />}
-                            Assign
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+                    </label>
+                </div>
+                <DropdownMenuSeparator />
+                {staff.isPending && (
+                    <div className="flex justify-center p-3">
+                        <Spinner />
+                    </div>
+                )}
+                {notBuilt && <NotBuilt what="Staff list" className="m-1" />}
+                {staff.error && !notBuilt && <p className="px-2 py-1.5 text-sm text-destructive">{errorText(staff.error)}</p>}
+                {members.map((member) => {
+                    const away = awayLabel(member, now);
+                    return (
+                        <DropdownMenuItem key={member.id} disabled={!!away} onSelect={() => onAssign(member)}>
+                            <RosterAvatar name={member.name} status={away ? "away" : "on"} />
+                            <span className="truncate">{isMe(access, member.id, member.name) ? `${member.name} (you)` : member.name}</span>
+                            <span className="ml-auto pl-4 text-xs text-muted-foreground">{away ?? claimsLabel(member.claims)}</span>
+                        </DropdownMenuItem>
+                    );
+                })}
+                {!staff.isPending && !staff.error && members.length === 0 && (
+                    <p className="px-2 py-1.5 text-sm text-muted-foreground">Nobody matches.</p>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled>
+                    <Info className="text-muted-foreground" />
+                    Assigned tickets don't count toward claims
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

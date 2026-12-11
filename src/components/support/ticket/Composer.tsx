@@ -9,7 +9,7 @@ import { isSupportError, supportRequest, ticketPath, useInvalidateSupport } from
 import { describeError } from "@/lib/support/copy";
 import { useStreamEvent } from "@/lib/support/events";
 import { useShortcut } from "@/lib/support/shortcuts";
-import type { Macro, PostMessage, Suggestion } from "@/lib/support/types";
+import type { Macro, PostMessage, StaffMember, Suggestion } from "@/lib/support/types";
 import { Chip, ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,6 +33,7 @@ import { setResolveSender } from "./composer/bridge";
 import { dataNumber, dataString } from "./timeline/lib";
 import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer/Handover";
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
+import { MentionMenu, insertMention, mentionAt, useMentionStaff } from "./composer/MentionMenu";
 import { OwnershipPrompt, type PromptChoice, type PromptKind } from "./composer/OwnershipPrompt";
 import { Suggestions } from "./composer/Suggestions";
 
@@ -79,6 +80,10 @@ export function Composer() {
     const [slashClosed, setSlashClosed] = useState<string | null>(null);
     const [slashActive, setSlashActive] = useState(0);
     const slashId = useId();
+    const [caret, setCaret] = useState(0);
+    const [mentionClosed, setMentionClosed] = useState<string | null>(null);
+    const [mentionActive, setMentionActive] = useState(0);
+    const mentionId = useId();
 
     const closed = ticket.status === "closed";
     const takenFromMe = takeover !== null;
@@ -94,16 +99,17 @@ export function Composer() {
         ticket.ownership === "agent" ||
         !!ticket.info_gathering ||
         ticket.messages.some((message) => message.author_kind === "agent") ||
-        ticket.events.some((event) => event.kind === "handoff" || event.kind === "takeover" || event.kind === "hand_back");
+        ticket.events.some(
+            (event) =>
+                event.kind === "handoff" || event.kind === "hand_back" || (event.kind === "takeover" && event.data.from === "agent"),
+        );
     const draftWaiting =
         ticket.ownership === "agent" &&
         (!!ticket.draft_ready ||
             ticket.messages.some((message) => message.draft_state === "pending" && !message.deleted_at));
-    const canWhisper = agentRelated && ticket.can_note && !draftWaiting && !takenFromMe;
-    const agentWorking =
-        ticket.ownership === "agent" &&
-        !draftWaiting &&
-        !(ticket.agent_paused_until && new Date(ticket.agent_paused_until).getTime() > Date.now());
+    const canWhisper = agentRelated && ticket.can_note && !takenFromMe;
+    const agentPaused = !!ticket.agent_paused_until && new Date(ticket.agent_paused_until).getTime() > Date.now();
+    const agentWorking = ticket.ownership === "agent" && !draftWaiting && !agentPaused;
     const discordOnly =
         ticket.contact_discord ?? (!ticket.user && !!ticket.contact && !ticket.contact.linked && !!ticket.contact.discord_user_id);
     const ownedByOther = (ticket.ownership === "claimed" || ticket.ownership === "assigned") && !mine;
@@ -191,6 +197,26 @@ export function Composer() {
     useEffect(() => {
         setSlashActive(0);
     }, [slashQuery]);
+
+    const rosterAllowed = access.view || access.rules;
+    const mentionAtCaret =
+        mode === "note" && rosterAllowed && focused && !removed && !slashOpen ? mentionAt(composer.text, Math.min(caret, composer.text.length)) : null;
+    const mention = mentionAtCaret && mentionClosed !== `${mentionAtCaret.start}:${composer.text}` ? mentionAtCaret : null;
+    const mentionStaff = useMentionStaff(mention?.query ?? null, mode === "note" && rosterAllowed, access);
+    const mentionOpen = mention !== null;
+    const mentionIndex = Math.min(mentionActive, Math.max(0, mentionStaff.items.length - 1));
+
+    useEffect(() => {
+        setMentionActive(0);
+    }, [mention?.query]);
+
+    const pickMention = (member: StaffMember) => {
+        if (!mention) return;
+        const next = insertMention(textRef.current, mention, member.name);
+        composer.setText(next.text);
+        setCaret(next.caret);
+        requestAnimationFrame(() => boxRef.current?.setSelectionRange(next.caret, next.caret));
+    };
 
     const macros = useMacros(macro !== null);
     const macroInfo: Macro | undefined = macro ? macros.data?.find((item) => item.id === macro.id) : undefined;
@@ -517,7 +543,9 @@ export function Composer() {
         mode === "note"
             ? "Write a note for the team. Type / for macros."
             : mode === "whisper"
-              ? agentWorking
+              ? draftWaiting && !agentPaused
+                  ? `Whisper to ${agent}. It starts a new turn that replaces this draft.`
+                  : agentWorking
                   ? `Whisper to ${agent}. It starts a turn right away.`
                   : `Whisper to ${agent}. It reads this before its next reply.`
               : draftWaiting
@@ -589,12 +617,31 @@ export function Composer() {
                         onPick={(picked) => void pick(picked, true)}
                     />
                 )}
+                {mention && (
+                    <MentionMenu
+                        id={mentionId}
+                        query={mention.query}
+                        items={mentionStaff.items}
+                        active={mentionIndex}
+                        pending={mentionStaff.pending}
+                        error={mentionStaff.error}
+                        now={Date.now()}
+                        onActive={setMentionActive}
+                        onPick={pickMention}
+                    />
+                )}
                 <Textarea
                     ref={boxRef}
-                    role={slashOpen ? "combobox" : undefined}
-                    aria-expanded={slashOpen ? true : undefined}
-                    aria-controls={slashOpen ? slashId : undefined}
-                    aria-activedescendant={slashOpen && slash.items.length > 0 ? `${slashId}-${slashIndex}` : undefined}
+                    role={slashOpen || mentionOpen ? "combobox" : undefined}
+                    aria-expanded={slashOpen || mentionOpen ? true : undefined}
+                    aria-controls={slashOpen ? slashId : mentionOpen ? mentionId : undefined}
+                    aria-activedescendant={
+                        slashOpen && slash.items.length > 0
+                            ? `${slashId}-${slashIndex}`
+                            : mentionOpen && mentionStaff.items.length > 0
+                              ? `${mentionId}-${mentionIndex}`
+                              : undefined
+                    }
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
                     value={composer.text}
@@ -609,9 +656,34 @@ export function Composer() {
                     )}
                     onChange={(event) => {
                         setSlashClosed(null);
+                        setCaret(event.target.selectionStart);
                         composer.setText(event.target.value);
                     }}
+                    onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
                     onKeyDown={(event) => {
+                        if (mention) {
+                            const count = mentionStaff.items.length;
+                            if (event.key === "ArrowDown" && count > 0) {
+                                event.preventDefault();
+                                setMentionActive((mentionIndex + 1) % count);
+                                return;
+                            }
+                            if (event.key === "ArrowUp" && count > 0) {
+                                event.preventDefault();
+                                setMentionActive((mentionIndex - 1 + count) % count);
+                                return;
+                            }
+                            if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && !event.ctrlKey && !event.metaKey && count > 0) {
+                                event.preventDefault();
+                                pickMention(mentionStaff.items[mentionIndex]);
+                                return;
+                            }
+                            if (event.key === "Escape") {
+                                event.preventDefault();
+                                setMentionClosed(`${mention.start}:${composer.text}`);
+                                return;
+                            }
+                        }
                         if (slashOpen) {
                             const count = slash.items.length;
                             if (event.key === "ArrowDown" && count > 0) {
