@@ -3,6 +3,7 @@ import {
     createHashHistory,
     createRouter,
     RouterProvider,
+    useRouterState,
 } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
@@ -13,6 +14,17 @@ import { routeTree } from "./routeTree.gen";
 import "./styles.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { restoreSignInRoute } from "@/lib/microsoft";
+
+function routeConsentLink() {
+    const request = new URLSearchParams(location.search).get("request");
+    const atConnect = /\/connect\/?$/.test(location.pathname) || location.hash.startsWith("#/connect");
+    if (!request || !atConnect) return;
+    history.replaceState(null, "", `${import.meta.env.BASE_URL}#/connect?request=${encodeURIComponent(request)}`);
+}
+
+routeConsentLink();
+restoreSignInRoute();
 
 // Tanstack Query Client
 const queryClient = new QueryClient({
@@ -48,6 +60,11 @@ declare module "@tanstack/react-router" {
     }
 }
 
+function AppToaster() {
+    const support = useRouterState({ router, select: (state) => state.location.pathname.startsWith("/support") });
+    return support ? null : <Toaster position="bottom-right" />;
+}
+
 // Render the app
 const rootElement = document.getElementById("app");
 if (rootElement && !rootElement.innerHTML) {
@@ -57,7 +74,7 @@ if (rootElement && !rootElement.innerHTML) {
             <QueryClientProvider client={queryClient}>
                 <TooltipProvider delayDuration={300}>
                     <RouterProvider router={router} />
-                    <Toaster position="bottom-right" />
+                    <AppToaster />
                 </TooltipProvider>
             </QueryClientProvider>
         </StrictMode>,

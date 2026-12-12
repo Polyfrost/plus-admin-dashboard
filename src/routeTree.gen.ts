@@ -17,10 +17,26 @@ import { Route as LinksRouteImport } from './routes/links'
 import { Route as GiftCodesRouteImport } from './routes/gift-codes'
 import { Route as EventsRouteImport } from './routes/events'
 import { Route as CosmeticsRouteImport } from './routes/cosmetics'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AccessRouteImport } from './routes/access'
+import { Route as SupportRouteRouteImport } from './routes/support/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SupportIndexRouteImport } from './routes/support/index'
+import { Route as SupportTestBuildsRouteImport } from './routes/support/test-builds'
+import { Route as SupportStatsRouteImport } from './routes/support/stats'
+import { Route as SupportSettingsRouteImport } from './routes/support/settings'
+import { Route as SupportRulesRouteImport } from './routes/support/rules'
+import { Route as SupportMeRouteImport } from './routes/support/me'
+import { Route as SupportMacrosRouteImport } from './routes/support/macros'
+import { Route as SupportIssuesRouteImport } from './routes/support/issues'
+import { Route as SupportFeedRouteImport } from './routes/support/feed'
+import { Route as SupportCrashesRouteImport } from './routes/support/crashes'
+import { Route as SupportTicketsIndexRouteImport } from './routes/support/tickets/index'
+import { Route as SupportIncidentsIndexRouteImport } from './routes/support/incidents/index'
+import { Route as SupportTicketsTicketIdRouteImport } from './routes/support/tickets/$ticketId'
+import { Route as SupportIncidentsIncidentIdRouteImport } from './routes/support/incidents/$incidentId'
 
 const StoreRoute = StoreRouteImport.update({
   id: '/store',
@@ -62,6 +78,11 @@ const CosmeticsRoute = CosmeticsRouteImport.update({
   path: '/cosmetics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -77,17 +98,95 @@ const AccessRoute = AccessRouteImport.update({
   path: '/access',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupportRouteRoute = SupportRouteRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupportIndexRoute = SupportIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportTestBuildsRoute = SupportTestBuildsRouteImport.update({
+  id: '/test-builds',
+  path: '/test-builds',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportStatsRoute = SupportStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportSettingsRoute = SupportSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportRulesRoute = SupportRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportMeRoute = SupportMeRouteImport.update({
+  id: '/me',
+  path: '/me',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportMacrosRoute = SupportMacrosRouteImport.update({
+  id: '/macros',
+  path: '/macros',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportIssuesRoute = SupportIssuesRouteImport.update({
+  id: '/issues',
+  path: '/issues',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportFeedRoute = SupportFeedRouteImport.update({
+  id: '/feed',
+  path: '/feed',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportCrashesRoute = SupportCrashesRouteImport.update({
+  id: '/crashes',
+  path: '/crashes',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportTicketsIndexRoute = SupportTicketsIndexRouteImport.update({
+  id: '/tickets/',
+  path: '/tickets/',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportIncidentsIndexRoute = SupportIncidentsIndexRouteImport.update({
+  id: '/incidents/',
+  path: '/incidents/',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportTicketsTicketIdRoute = SupportTicketsTicketIdRouteImport.update({
+  id: '/tickets/$ticketId',
+  path: '/tickets/$ticketId',
+  getParentRoute: () => SupportRouteRoute,
+} as any)
+const SupportIncidentsIncidentIdRoute =
+  SupportIncidentsIncidentIdRouteImport.update({
+    id: '/incidents/$incidentId',
+    path: '/incidents/$incidentId',
+    getParentRoute: () => SupportRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -96,12 +195,27 @@ export interface FileRoutesByFullPath {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/crashes': typeof SupportCrashesRoute
+  '/support/feed': typeof SupportFeedRoute
+  '/support/issues': typeof SupportIssuesRoute
+  '/support/macros': typeof SupportMacrosRoute
+  '/support/me': typeof SupportMeRoute
+  '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
+  '/support/stats': typeof SupportStatsRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
+  '/support/': typeof SupportIndexRoute
+  '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
+  '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
+  '/support/incidents/': typeof SupportIncidentsIndexRoute
+  '/support/tickets/': typeof SupportTicketsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -110,13 +224,29 @@ export interface FileRoutesByTo {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/crashes': typeof SupportCrashesRoute
+  '/support/feed': typeof SupportFeedRoute
+  '/support/issues': typeof SupportIssuesRoute
+  '/support/macros': typeof SupportMacrosRoute
+  '/support/me': typeof SupportMeRoute
+  '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
+  '/support/stats': typeof SupportStatsRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
+  '/support': typeof SupportIndexRoute
+  '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
+  '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
+  '/support/incidents': typeof SupportIncidentsIndexRoute
+  '/support/tickets': typeof SupportTicketsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
   '/chat': typeof ChatRoute
+  '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
   '/events': typeof EventsRoute
   '/gift-codes': typeof GiftCodesRoute
@@ -125,14 +255,30 @@ export interface FileRoutesById {
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
   '/store': typeof StoreRoute
+  '/support/crashes': typeof SupportCrashesRoute
+  '/support/feed': typeof SupportFeedRoute
+  '/support/issues': typeof SupportIssuesRoute
+  '/support/macros': typeof SupportMacrosRoute
+  '/support/me': typeof SupportMeRoute
+  '/support/rules': typeof SupportRulesRoute
+  '/support/settings': typeof SupportSettingsRoute
+  '/support/stats': typeof SupportStatsRoute
+  '/support/test-builds': typeof SupportTestBuildsRoute
+  '/support/': typeof SupportIndexRoute
+  '/support/incidents/$incidentId': typeof SupportIncidentsIncidentIdRoute
+  '/support/tickets/$ticketId': typeof SupportTicketsTicketIdRoute
+  '/support/incidents/': typeof SupportIncidentsIndexRoute
+  '/support/tickets/': typeof SupportTicketsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/support'
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -141,12 +287,27 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/crashes'
+    | '/support/feed'
+    | '/support/issues'
+    | '/support/macros'
+    | '/support/me'
+    | '/support/rules'
+    | '/support/settings'
+    | '/support/stats'
+    | '/support/test-builds'
+    | '/support/'
+    | '/support/incidents/$incidentId'
+    | '/support/tickets/$ticketId'
+    | '/support/incidents/'
+    | '/support/tickets/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -155,12 +316,28 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/crashes'
+    | '/support/feed'
+    | '/support/issues'
+    | '/support/macros'
+    | '/support/me'
+    | '/support/rules'
+    | '/support/settings'
+    | '/support/stats'
+    | '/support/test-builds'
+    | '/support'
+    | '/support/incidents/$incidentId'
+    | '/support/tickets/$ticketId'
+    | '/support/incidents'
+    | '/support/tickets'
   id:
     | '__root__'
     | '/'
+    | '/support'
     | '/access'
     | '/analytics'
     | '/chat'
+    | '/connect'
     | '/cosmetics'
     | '/events'
     | '/gift-codes'
@@ -169,13 +346,29 @@ export interface FileRouteTypes {
     | '/sets'
     | '/settings'
     | '/store'
+    | '/support/crashes'
+    | '/support/feed'
+    | '/support/issues'
+    | '/support/macros'
+    | '/support/me'
+    | '/support/rules'
+    | '/support/settings'
+    | '/support/stats'
+    | '/support/test-builds'
+    | '/support/'
+    | '/support/incidents/$incidentId'
+    | '/support/tickets/$ticketId'
+    | '/support/incidents/'
+    | '/support/tickets/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SupportRouteRoute: typeof SupportRouteRouteWithChildren
   AccessRoute: typeof AccessRoute
   AnalyticsRoute: typeof AnalyticsRoute
   ChatRoute: typeof ChatRoute
+  ConnectRoute: typeof ConnectRoute
   CosmeticsRoute: typeof CosmeticsRoute
   EventsRoute: typeof EventsRoute
   GiftCodesRoute: typeof GiftCodesRoute
@@ -244,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CosmeticsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chat': {
       id: '/chat'
       path: '/chat'
@@ -265,6 +465,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccessRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -272,14 +479,152 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/support/': {
+      id: '/support/'
+      path: '/'
+      fullPath: '/support/'
+      preLoaderRoute: typeof SupportIndexRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/test-builds': {
+      id: '/support/test-builds'
+      path: '/test-builds'
+      fullPath: '/support/test-builds'
+      preLoaderRoute: typeof SupportTestBuildsRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/stats': {
+      id: '/support/stats'
+      path: '/stats'
+      fullPath: '/support/stats'
+      preLoaderRoute: typeof SupportStatsRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/settings': {
+      id: '/support/settings'
+      path: '/settings'
+      fullPath: '/support/settings'
+      preLoaderRoute: typeof SupportSettingsRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/rules': {
+      id: '/support/rules'
+      path: '/rules'
+      fullPath: '/support/rules'
+      preLoaderRoute: typeof SupportRulesRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/me': {
+      id: '/support/me'
+      path: '/me'
+      fullPath: '/support/me'
+      preLoaderRoute: typeof SupportMeRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/macros': {
+      id: '/support/macros'
+      path: '/macros'
+      fullPath: '/support/macros'
+      preLoaderRoute: typeof SupportMacrosRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/issues': {
+      id: '/support/issues'
+      path: '/issues'
+      fullPath: '/support/issues'
+      preLoaderRoute: typeof SupportIssuesRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/feed': {
+      id: '/support/feed'
+      path: '/feed'
+      fullPath: '/support/feed'
+      preLoaderRoute: typeof SupportFeedRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/crashes': {
+      id: '/support/crashes'
+      path: '/crashes'
+      fullPath: '/support/crashes'
+      preLoaderRoute: typeof SupportCrashesRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/tickets/': {
+      id: '/support/tickets/'
+      path: '/tickets'
+      fullPath: '/support/tickets/'
+      preLoaderRoute: typeof SupportTicketsIndexRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/incidents/': {
+      id: '/support/incidents/'
+      path: '/incidents'
+      fullPath: '/support/incidents/'
+      preLoaderRoute: typeof SupportIncidentsIndexRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/tickets/$ticketId': {
+      id: '/support/tickets/$ticketId'
+      path: '/tickets/$ticketId'
+      fullPath: '/support/tickets/$ticketId'
+      preLoaderRoute: typeof SupportTicketsTicketIdRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
+    '/support/incidents/$incidentId': {
+      id: '/support/incidents/$incidentId'
+      path: '/incidents/$incidentId'
+      fullPath: '/support/incidents/$incidentId'
+      preLoaderRoute: typeof SupportIncidentsIncidentIdRouteImport
+      parentRoute: typeof SupportRouteRoute
+    }
   }
 }
 
+interface SupportRouteRouteChildren {
+  SupportCrashesRoute: typeof SupportCrashesRoute
+  SupportFeedRoute: typeof SupportFeedRoute
+  SupportIssuesRoute: typeof SupportIssuesRoute
+  SupportMacrosRoute: typeof SupportMacrosRoute
+  SupportMeRoute: typeof SupportMeRoute
+  SupportRulesRoute: typeof SupportRulesRoute
+  SupportSettingsRoute: typeof SupportSettingsRoute
+  SupportStatsRoute: typeof SupportStatsRoute
+  SupportTestBuildsRoute: typeof SupportTestBuildsRoute
+  SupportIndexRoute: typeof SupportIndexRoute
+  SupportIncidentsIncidentIdRoute: typeof SupportIncidentsIncidentIdRoute
+  SupportTicketsTicketIdRoute: typeof SupportTicketsTicketIdRoute
+  SupportIncidentsIndexRoute: typeof SupportIncidentsIndexRoute
+  SupportTicketsIndexRoute: typeof SupportTicketsIndexRoute
+}
+
+const SupportRouteRouteChildren: SupportRouteRouteChildren = {
+  SupportCrashesRoute: SupportCrashesRoute,
+  SupportFeedRoute: SupportFeedRoute,
+  SupportIssuesRoute: SupportIssuesRoute,
+  SupportMacrosRoute: SupportMacrosRoute,
+  SupportMeRoute: SupportMeRoute,
+  SupportRulesRoute: SupportRulesRoute,
+  SupportSettingsRoute: SupportSettingsRoute,
+  SupportStatsRoute: SupportStatsRoute,
+  SupportTestBuildsRoute: SupportTestBuildsRoute,
+  SupportIndexRoute: SupportIndexRoute,
+  SupportIncidentsIncidentIdRoute: SupportIncidentsIncidentIdRoute,
+  SupportTicketsTicketIdRoute: SupportTicketsTicketIdRoute,
+  SupportIncidentsIndexRoute: SupportIncidentsIndexRoute,
+  SupportTicketsIndexRoute: SupportTicketsIndexRoute,
+}
+
+const SupportRouteRouteWithChildren = SupportRouteRoute._addFileChildren(
+  SupportRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SupportRouteRoute: SupportRouteRouteWithChildren,
   AccessRoute: AccessRoute,
   AnalyticsRoute: AnalyticsRoute,
   ChatRoute: ChatRoute,
+  ConnectRoute: ConnectRoute,
   CosmeticsRoute: CosmeticsRoute,
   EventsRoute: EventsRoute,
   GiftCodesRoute: GiftCodesRoute,

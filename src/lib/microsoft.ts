@@ -12,6 +12,7 @@ interface Pending {
     env: string;
     state: string;
     verifier: string;
+    hash?: string;
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -39,7 +40,7 @@ function redirectUri(): string {
 }
 
 export async function startMicrosoftSignIn(env: string) {
-    const pending: Pending = { env, state: randomString(), verifier: randomString() };
+    const pending: Pending = { env, state: randomString(), verifier: randomString(), hash: location.hash };
     sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
     setEnv(env);
 
@@ -59,6 +60,19 @@ export async function startMicrosoftSignIn(env: string) {
         prompt: "select_account",
     }).toString();
     location.assign(url);
+}
+
+export function restoreSignInRoute() {
+    if (!isMicrosoftCallback() || location.hash) return;
+    let pending: Pending | null = null;
+    try {
+        pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null");
+    } catch {
+        return;
+    }
+    if (pending?.hash?.startsWith("#/")) {
+        history.replaceState(null, "", `${location.pathname}${location.search}${pending.hash}`);
+    }
 }
 
 /** Whether this page load is Microsoft redirecting back. */
