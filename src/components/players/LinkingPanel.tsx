@@ -2,16 +2,12 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { CircleCheck, ExternalLink, Search } from "lucide-react";
 import { useSession } from "@/lib/session";
-import { adminRequest } from "@/lib/store-api";
+import { adminRequest, LINK_PROVIDERS as PROVIDERS, LINK_PROVIDER_LABELS as PROVIDER_LABELS } from "@/lib/store-api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorBanner, Field, inputClass } from "@/components/store/shared";
-
-/** Mirrors the backend's `LinkProvider`. */
-const PROVIDERS = ["discord"] as const;
-const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = { discord: "Discord" };
 
 export function LinkingPanel() {
     return (

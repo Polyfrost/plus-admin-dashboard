@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { toast } from "sonner";
-import { formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit } from "@/lib/store-api";
+import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkProvider } from "@/lib/store-api";
 import {
     buildCreateForm,
     buildReplaceForm,
@@ -376,14 +376,21 @@ function CoverUpload({
     );
 }
 
+const UNLOCK_LINK_OPTIONS = [
+    { value: "", label: "Nothing, sold or granted only" },
+    ...LINK_PROVIDERS.map((provider) => ({ value: provider, label: LINK_PROVIDER_LABELS[provider] })),
+] as const;
+
 /** Group-wide fields; price, collection and listing live in Store → Products. */
 function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const [name, setName] = useState(unit.name);
     const [description, setDescription] = useState(unit.description ?? "");
+    const [unlockLink, setUnlockLink] = useState<LinkProvider | "">(unit.unlock_link ?? "");
     const body = {
         cosmetic_id: unit.first.id,
         ...(name !== unit.name && { name }),
         ...(description !== (unit.description ?? "") && { description: description.trim() || null }),
+        ...(unlockLink !== (unit.unlock_link ?? "") && { unlock_link: unlockLink || null }),
     };
     const save = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/update", body }));
 
@@ -401,6 +408,12 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
             <Field label="Description" help="Shown in the store and the wardrobe.">
                 <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} className={inputClass} />
             </Field>
+            <Field
+                label="Free for linking an account"
+                help="Everyone who links it gets every variant, including players already linked when you save. Clearing it stops new grants but doesn't take any back."
+            >
+                <OptionSelect value={unlockLink} onChange={setUnlockLink} options={UNLOCK_LINK_OPTIONS} />
+            </Field>
             <ErrorBanner error={save.error} />
             <FormActions
                 dirty={Object.keys(body).length > 1}
@@ -408,6 +421,7 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
                 onReset={() => {
                     setName(unit.name);
                     setDescription(unit.description ?? "");
+                    setUnlockLink(unit.unlock_link ?? "");
                 }}
             />
         </form>

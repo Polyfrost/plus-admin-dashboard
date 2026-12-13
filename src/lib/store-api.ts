@@ -147,6 +147,11 @@ export function useAdminMutation<TVariables>(
     });
 }
 
+/** Mirrors the backend's `LinkProvider`. */
+export const LINK_PROVIDERS = ["discord"] as const;
+export type LinkProvider = (typeof LINK_PROVIDERS)[number];
+export const LINK_PROVIDER_LABELS: Record<LinkProvider, string> = { discord: "Discord" };
+
 export interface CatalogCosmetic {
     id: number;
     name: string | null;
@@ -169,6 +174,8 @@ export interface CatalogCosmetic {
     tag_ids: number[];
     created_at: string;
     variant_key?: string | null;
+    /** Linking this account grants it for free. */
+    unlock_link?: LinkProvider | null;
     asset_id?: number | null;
     slots?: string[];
     color_slots?: CatalogColorSlot[];
@@ -226,6 +233,8 @@ export interface CosmeticUnit {
     base_price: number | null;
     collection: number | null;
     description: string | null;
+    /** Shared by every variant. */
+    unlock_link: LinkProvider | null;
     cover_url: string | null;
     preview_url: string | null;
     /** Sum over the variants. */
@@ -268,6 +277,7 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             base_price: cosmetic.base_price,
             collection: cosmetic.collection,
             description: cosmetic.description,
+            unlock_link: cosmetic.unlock_link ?? null,
             cover_url: cosmetic.cover_url,
             preview_url: cosmetic.preview_url,
             purchase_count: cosmetic.purchase_count,
