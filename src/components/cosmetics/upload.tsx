@@ -55,8 +55,7 @@ export const typeHint = (type: CosmeticType) =>
             ? "Trails, moments and sounds"
             : `Worn on: ${DEFAULT_SLOTS[type].join(", ")}`;
 
-export const previewSlot = (type: string) =>
-    DEFAULT_SLOTS[type as CosmeticType]?.[0] ?? "hat";
+export { previewSlot } from "@/lib/cosmetics-api";
 
 export const relativePath = (file: File) =>
     (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
@@ -202,7 +201,6 @@ export function useBundleReport(type: string, picked: Picked): ReportState {
 
 export const reportProblems = (report: ReportState) => (report && report !== "busy" ? report.problems : []);
 export const reportKeys = (report: ReportState) => (report && report !== "busy" ? report.variantKeys : []);
-export const reportManifest = (report: ReportState) => (report && report !== "busy" ? report.manifest : false);
 export const reportColorways = (report: ReportState) => (report && report !== "busy" ? report.colorways : []);
 export const reportInvalid = (report: ReportState) => (report && report !== "busy" ? report.invalid : false);
 export const keySuggestions = (keys: string[], report: ReportState) => (keys.length ? keys : reportColorways(report));
@@ -447,7 +445,7 @@ export function AutoCoverPicker({ manual, auto, onChange }: { manual: File | nul
             <CoverPicker file={manual ?? auto.file} auto={!manual && auto.file !== null} pending={!manual && auto.busy} onChange={onChange} optional />
             {!manual && auto.error && (
                 <p className="text-xs text-amber-400">
-                    Couldn't make a cover from the preview ({auto.error}). Add one yourself, or upload without one.
+                    Couldn't make a cover from the preview ({auto.error}). Add one yourself to upload.
                 </p>
             )}
         </div>

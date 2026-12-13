@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { Renderer } from "@/vendor/plusrenderer/index.js";
 import { instantiate } from "@/vendor/plusrenderer/nameplate.js";
 import { PreviewPlayer, type EmoteSession } from "@/vendor/plusrenderer/preview.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
-import { coverMode, coverProblems, skipsPlayer } from "@/lib/cosmetics-api";
+import { coverProblems, previewSlot, skipsPlayer } from "@/lib/cosmetics-api";
 import { captureFitted } from "./capture";
 import { petOptions } from "./manifest";
 import { coverPng, loadNameplate, nameplateEngine, variantOf } from "./nameplateRaster";
 import { previewError } from "./SessionPreview";
-import { bundleFiles, resolveEntries, type PreviewSource } from "./source";
+import { blobOf, bundleFiles, resolveEntries, type Entry, type PreviewSource } from "./source";
 
 const STEP = 1 / 30;
 const SIZE = 384;
@@ -20,6 +21,8 @@ const SETTLE = 0.4;
 const AFTER_FIRE = 0.35;
 const PET_IDLE = 0.6;
 const EMOTE_AT = 1;
+const PLAYER = 0;
+const COSMETIC = 1;
 
 export interface CoverRequest {
     source: PreviewSource;
@@ -27,9 +30,10 @@ export interface CoverRequest {
     variantKey?: string | null;
     seconds?: number | null;
     skipPlayer?: boolean;
+    /** Where a legacy model attaches. */
+    bodySlot?: string | null;
+    slim?: boolean;
 }
-
-export const needsDashboardCover = (type: string, hasManifest: boolean) => coverMode(type, hasManifest) === "upload";
 
 let wasm: Promise<WebAssembly.Exports> | null = null;
 function sharedWasm() {
@@ -79,6 +83,9 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
     const type = request?.type ?? "";
     const variantKey = request?.variantKey ?? null;
     const skipPlayer = request?.skipPlayer;
+    const seconds = request?.seconds ?? null;
+    const bodySlot = request?.bodySlot ?? null;
+    const slim = request?.slim;
 
     useEffect(() => {
         if (!source) {
@@ -88,7 +95,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
         let live = true;
         setState({ file: null, busy: true, error: null });
         const timer = setTimeout(() => {
-            makeCoverFile({ source, type, variantKey, skipPlayer }).then(
+            makeCoverFile({ source, type, variantKey, skipPlayer, seconds, bodySlot, slim }).then(
                 (file) => live && setState({ file, busy: false, error: null }),
                 (error: Error) => live && setState({ file: null, busy: false, error: error.message }),
             );
@@ -97,17 +104,21 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
             live = false;
             clearTimeout(timer);
         };
-    }, [source, type, variantKey, skipPlayer, delay]);
+    }, [source, type, variantKey, skipPlayer, seconds, bodySlot, slim, delay]);
 
     return state;
 }
 
 const GAME_TEXTURE_COVER = "This nameplate draws game textures, which only show as placeholder art here. Upload a cover made in game or in Blockbench instead.";
 
-async function drawCover({ source, type, variantKey = null, seconds = null, skipPlayer }: CoverRequest): Promise<Blob> {
+async function drawCover({ source, type, variantKey = null, seconds = null, skipPlayer, bodySlot, slim = false }: CoverRequest): Promise<Blob> {
     const entries = await resolveEntries(source);
     const files = bundleFiles(entries);
-    if (!files) throw new Error("Only bundles with a manifest.json get a cover made here");
+    const skip = skipsPlayer(type, skipPlayer ?? null);
+    if (!files) {
+        if (type === "nameplate") throw new Error("Nameplates need a bundle with a manifest.json");
+        return drawLegacy(entries, type, bodySlot ?? previewSlot(type), seconds, skip, slim);
+    }
     if (type === "nameplate") {
         const plate = loadNameplate(await nameplateEngine(), files);
         try {
@@ -119,7 +130,7 @@ async function drawCover({ source, type, variantKey = null, seconds = null, skip
         }
     }
     try {
-        return await drawScene(files, type, variantKey, seconds, skipsPlayer(type, skipPlayer ?? null));
+        return await drawScene(files, type, variantKey, seconds, skip, slim);
     } catch (error) {
         throw new Error(previewError(error));
     }
@@ -131,11 +142,10 @@ async function drawScene(
     variantKey: string | null,
     seconds: number | null,
     skipPlayer: boolean,
+    slim: boolean,
 ): Promise<Blob> {
     const [exports, image] = await Promise.all([sharedWasm(), sharedSkin()]);
-    const canvas = document.createElement("canvas");
-    canvas.style.cssText = `position:fixed;left:-${SIZE * 4}px;top:0;width:${SIZE}px;height:${SIZE}px;pointer-events:none;`;
-    document.body.appendChild(canvas);
+    const canvas = hiddenCanvas();
     let time = 0;
     let player: PreviewPlayer | null = null;
     let asset: { free(): void } | null = null;
@@ -153,7 +163,7 @@ async function drawScene(
         asset = parsed;
         const kind = parsed.meta()?.kind;
         if (kind === "pet") {
-            player.setPlayers(skipPlayer ? [] : [{ skin: image }]);
+            player.setPlayers(skipPlayer ? [] : [{ skin: image, slim }]);
             const pets = player.showPet(parsed, petOptions(parsed.meta(), files, variantKey));
             player.focus();
             if (seconds === null) {
@@ -163,7 +173,7 @@ async function drawScene(
                 player.render();
             }
         } else if (kind === "emote" || type === "emote") {
-            player.setPlayers([{ skin: image }]);
+            player.setPlayers([{ skin: image, slim }]);
             const session: EmoteSession = player.playEmote(parsed, { loop: false, files });
             player.focus();
             player.render();
@@ -175,7 +185,7 @@ async function drawScene(
                 player.render();
             }
         } else {
-            player.setPlayers([{ skin: skipPlayer ? hiddenSkin() : image }]);
+            player.setPlayers([{ skin: skipPlayer ? hiddenSkin() : image, slim }]);
             const worn = player.wear(parsed);
             const colorway = variantKey ? worn.colorways.indexOf(variantKey) : -1;
             if (colorway >= 0) worn.setColorway(colorway);
@@ -195,6 +205,57 @@ async function drawScene(
     } finally {
         player?.dispose();
         asset?.free();
+        canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+        canvas.remove();
+    }
+}
+
+function hiddenCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = `position:fixed;left:-${SIZE * 4}px;top:0;width:${SIZE}px;height:${SIZE}px;pointer-events:none;`;
+    document.body.appendChild(canvas);
+    return canvas;
+}
+
+/** Plain capes, .geo.json models and emotes without a manifest. */
+async function drawLegacy(
+    entries: Entry[],
+    type: string,
+    bodySlot: string,
+    seconds: number | null,
+    skipPlayer: boolean,
+    slim: boolean,
+): Promise<Blob> {
+    const image = await sharedSkin();
+    const canvas = hiddenCanvas();
+    try {
+        const renderer = await Renderer.create(canvas);
+        renderer.loadPlayer(PLAYER, slim);
+        renderer.setTexture(PLAYER, image);
+        renderer.setVisible(PLAYER, !skipPlayer);
+        const [geometry, animation, texture, sheet] = renderer.bundleParts(entries.map((entry) => entry.path)).map((i) => entries[i]);
+        const text = (entry: Entry) => blobOf(entry.bytes).text();
+        const bitmap = (entry: Entry) => createImageBitmap(blobOf(entry.bytes));
+        if (type === "emote" || (animation && !geometry)) {
+            if (!animation) throw new Error("No animation (.json) in this emote");
+            renderer.loadAnimation(PLAYER, await text(animation));
+            renderer.play(PLAYER, 0);
+        } else if (geometry) {
+            if (!texture) throw new Error("A model needs a .geo.json and a .png");
+            renderer.loadCosmetic(COSMETIC, await text(geometry), bodySlot, await bitmap(texture));
+            if (animation) {
+                renderer.loadAnimation(COSMETIC, await text(animation));
+                renderer.play(COSMETIC, 0);
+            }
+        } else if (texture) {
+            renderer.loadCape(COSMETIC, await bitmap(texture), sheet && (await bitmap(sheet)), sheet?.path ?? "");
+        } else {
+            throw new Error("Nothing to draw in this file");
+        }
+        const yaw = WORN_ON_BACK.has(type) ? BEHIND : FRONT;
+        renderer.draw({ yaw, pitch: 10, distance: 60, targetY: 18 }, seconds ?? EMOTE_AT);
+        return await captureFitted(canvas, COVER_SIDE);
+    } finally {
         canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
         canvas.remove();
     }

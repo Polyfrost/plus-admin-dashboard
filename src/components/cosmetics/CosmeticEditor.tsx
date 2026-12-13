@@ -7,8 +7,6 @@ import {
     buildCreateForm,
     buildReplaceForm,
     buildVariantUpdate,
-    canSkipPlayer,
-    coverMode,
     needsVariantKey,
     parseUploadOutcome,
     reorderVariants,
@@ -24,8 +22,8 @@ import { Perm, has } from "@/lib/permissions";
 import { useRequiredMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview } from "@/components/CosmeticPreview";
-import { makeCoverFile, needsDashboardCover, useAutoCover } from "@/components/preview/autoCover";
-import { useCoverMaker, useCoverUpload, type CoverMade } from "@/components/preview/coverMaker";
+import { makeCoverFile, useAutoCover } from "@/components/preview/autoCover";
+import { useCoverMaker, useCoverUpload, variantCoverRequest } from "@/components/preview/coverMaker";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -60,7 +58,6 @@ import {
     previewSlot,
     reportInvalid,
     reportKeys,
-    reportManifest,
     reportProblems,
     slotItems,
     useBundleReport,
@@ -264,16 +261,16 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
     const [colorways, setColorways] = useState<string[]>([]);
     const [captured, setCaptured] = useState<File | null>(null);
     const [captureProblems, setCaptureProblems] = useState<string[]>([]);
-    const renders = coverMode(unit.type) === "render";
+    const timed = unit.type !== "nameplate";
     const key = variant.variant_key ?? null;
     const makeCover = useCoverMaker();
-    const [remake, setRemake] = useState<"busy" | CoverMade | Error | null>(null);
+    const [remake, setRemake] = useState<"busy" | "done" | Error | null>(null);
     const regenerate = () => {
         setRemake("busy");
-        makeCover(variant, renders ? coverSeconds : null, skipPlayer).then(
-            (made) => {
-                setRemake(made);
-                toast.success(made === "server" ? "Cover re-rendered" : "Cover made from the preview and uploaded");
+        makeCover(variant, timed ? coverSeconds : null, skipPlayer).then(
+            () => {
+                setRemake("done");
+                toast.success("Cover made from the preview and uploaded");
             },
             (error: Error) => setRemake(error),
         );
@@ -287,7 +284,7 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
                     type={unit.type}
                     bodySlot={variant.slots?.[0] ?? previewSlot(unit.type)}
                     className="h-[26rem] w-full"
-                    frozenAt={renders ? coverSeconds : null}
+                    frozenAt={timed ? coverSeconds : null}
                     skipPlayer={skipPlayer}
                     variantKey={unit.type === "nameplate" ? key : null}
                     colorway={key && colorways.includes(key) ? key : undefined}
@@ -308,15 +305,12 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
                     {remake === "busy" ? "Making the cover…" : "Regenerate cover"}
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                    {renders
-                        ? "Bundles with a manifest.json get their cover made here from the preview, at a set frame."
-                        : `The server doesn't make ${unit.type} covers, so this makes one from the preview.`}{" "}
-                    To use the frame you see, press Save as cover under the preview.
+                    Covers are made here from the preview. To use the frame you see, press Save as cover under the preview.
                 </p>
-                {(renders || canSkipPlayer(unit.type)) && (
+                {timed && (
                     <Advanced summary="Cover options">
                         <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
-                        {renders && <FramePicker value={coverSeconds} onChange={setCoverSeconds} />}
+                        <FramePicker value={coverSeconds} onChange={setCoverSeconds} />
                     </Advanced>
                 )}
                 <CoverUpload cosmeticId={variant.id} hasPreview={variant.preview_url !== null} cover={captured} onCoverChange={setCaptured} />
@@ -589,11 +583,10 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     const replace = useAdminMutation<NamedBlob>((file) => ({
         method: "POST",
         path: "/cosmetics/manage/replace-asset",
-        body: buildReplaceForm(variant.id, file, canSkipPlayer(variant.type) ? skipPlayer : undefined),
+        body: buildReplaceForm(variant.id, file),
     }));
     const uploadCover = useCoverUpload();
     const [covers, setCovers] = useState<{ busy: boolean; made: number; failed: string[] } | null>(null);
-    const coversFromFile = needsDashboardCover(variant.type, reportManifest(report));
 
     const remakeCovers = async (source: File[]) => {
         const targets = variant.type === "nameplate" ? [variant, ...shared] : [variant];
@@ -602,7 +595,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
         setCovers({ busy: true, made, failed });
         for (const target of targets) {
             try {
-                const file = await makeCoverFile({ source, type: variant.type, variantKey: target.variant_key ?? null, skipPlayer });
+                const file = await makeCoverFile({ ...variantCoverRequest(target), source, skipPlayer });
                 await uploadCover.mutateAsync({ id: target.id, file });
                 made++;
             } catch (error) {
@@ -618,13 +611,12 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
         try {
             const file = await prepareChecked(variant.type, picked);
             const source = picked.files;
-            const remake = coversFromFile;
             replace.mutate(file, {
                 onSuccess: (data) => {
                     setOutcome(parseUploadOutcome(data));
                     setPicked(NOTHING);
                     toast.success("File replaced");
-                    if (remake) void remakeCovers(source);
+                    void remakeCovers(source);
                 },
             });
         } catch (error) {
@@ -706,11 +698,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
 
             <Section
                 title="Replace the file"
-                hint={
-                    coversFromFile
-                        ? "A new bundle. A new cover is made from it here once it's uploaded."
-                        : "A new model, texture or emote bundle; the cover re-renders from it."
-                }
+                hint="A new model, texture or bundle. A new cover is made from it here once it's uploaded."
                 action={
                     variant.url && (
                         <a href={variant.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
@@ -785,12 +773,18 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
             unit.variants.map((variant) => variant.variant_key),
         ),
     ];
-    const needsCover = needsDashboardCover(unit.type, !reuse && reportManifest(report));
     const fileReady = reuse ? true : picked.files.length > 0 && report !== null && report !== "busy" && !reportInvalid(report);
     const coverSource = reuse ? (unit.variants.find((variant) => variant.id === Number(reuse))?.url ?? null) : picked.files;
     const auto = useAutoCover(
-        needsCover && !cover && fileReady && problems.length === 0 && coverSource
-            ? { source: coverSource, type: unit.type, variantKey: variantKey.trim() || null, skipPlayer }
+        !cover && fileReady && problems.length === 0 && coverSource
+            ? {
+                  source: coverSource,
+                  type: unit.type,
+                  variantKey: variantKey.trim() || null,
+                  skipPlayer,
+                  bodySlot: groupSlots(unit)[0] ?? null,
+                  slim: model === "slim",
+              }
             : null,
     );
     const sentCover = cover ?? auto.file;
@@ -811,7 +805,6 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                     variantKey,
                     assetFrom: reuse ? Number(reuse) : undefined,
                     slots: groupSlots(unit),
-                    skipPlayer,
                 },
                 file,
                 sentCover ? { blob: sentCover, name: sentCover.name } : null,
@@ -873,7 +866,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                 {!reuse && <FilePicker picked={picked} onChange={setPicked} />}
                 <BundleNotes report={reuse ? null : report} problems={problems} keys={reportKeys(report)} />
                 <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
-                {needsCover ? <AutoCoverPicker manual={cover} auto={auto} onChange={setCover} /> : <CoverPicker file={cover} onChange={setCover} optional />}
+                <AutoCoverPicker manual={cover} auto={auto} onChange={setCover} />
                 <ProblemBanner error={localError ?? create.error} />
                 <OutcomeNotes outcome={outcome} />
                 <Button
@@ -886,6 +879,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                         (!reuse && reportInvalid(report)) ||
                         problems.length > 0 ||
                         auto.busy ||
+                        !sentCover ||
                         create.isPending
                     }
                 >

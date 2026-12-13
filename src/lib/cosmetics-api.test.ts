@@ -4,11 +4,9 @@ import {
     ApiError,
     bundleProblems,
     buildCreateForm,
-    buildReplaceForm,
     buildSetCoverForm,
     buildVariantUpdate,
     catalogNeedsMerge,
-    coverMode,
     coverProblems,
     errorIssues,
     errorMessage,
@@ -29,7 +27,6 @@ import {
     uploadVisibility,
     validateSlots,
     variantKeyProblems,
-    needsManualCover,
 } from "./cosmetics-api";
 import type { Catalog, CatalogCosmetic } from "./store-api";
 
@@ -97,13 +94,6 @@ describe("slot rules", () => {
         expect(hat).not.toContain("nameplate");
         expect(hat).not.toContain("effect_a");
         for (const slot of hat) expect(validateSlots("hat", [slot])).toBeNull();
-    });
-
-    test("effects and nameplates never get a rendered cover", () => {
-        expect(coverMode("effect")).toBe("upload");
-        expect(coverMode("nameplate")).toBe("upload");
-        expect(coverMode("hat")).toBe("render");
-        expect(coverMode("hat", true)).toBe("upload");
     });
 });
 
@@ -191,6 +181,7 @@ describe("error parsing", () => {
 
 describe("multipart bodies", () => {
     const file = { blob: new Blob(["x"]), name: "bundle.zip" };
+    const cover = { blob: new Blob(["png"]), name: "cover.png" };
 
     test("create sends the new parts", () => {
         const form = buildCreateForm(
@@ -205,7 +196,7 @@ describe("multipart bodies", () => {
                 enabled: false,
             },
             file,
-            { blob: new Blob(["png"]), name: "cover.png" },
+            cover,
         );
         expect(form.get("type")).toBe("nameplate");
         expect(form.get("name")).toBe("Gold");
@@ -222,28 +213,32 @@ describe("multipart bodies", () => {
         const form = buildCreateForm(
             { type: "nameplate", name: "Gold", slots: ["nameplate"], group: "Gold", assetFrom: 12, variantKey: "dark" },
             null,
+            cover,
         );
         expect(form.get("asset_from")).toBe("12");
         expect(form.get("file")).toBeNull();
         expect(() =>
-            buildCreateForm({ type: "hat", name: "Hat", slots: ["hat"], assetFrom: 12 }, null),
+            buildCreateForm({ type: "hat", name: "Hat", slots: ["hat"], assetFrom: 12 }, null, cover),
         ).toThrow();
         expect(() =>
-            buildCreateForm({ type: "nameplate", name: "Gold", slots: ["nameplate"], assetFrom: 12 }, file),
+            buildCreateForm({ type: "nameplate", name: "Gold", slots: ["nameplate"], assetFrom: 12 }, file, cover),
         ).toThrow();
     });
 
     test("effects need a name and emotes send no slots", () => {
-        expect(() => buildCreateForm({ type: "effect", name: " ", slots: ["effect_a"] }, file)).toThrow();
-        expect(buildCreateForm({ type: "effect", name: "", group: "Sparks", slots: ["effect_a"] }, file).get("group")).toBe(
+        expect(() => buildCreateForm({ type: "effect", name: " ", slots: ["effect_a"] }, file, cover)).toThrow();
+        expect(buildCreateForm({ type: "effect", name: "", group: "Sparks", slots: ["effect_a"] }, file, cover).get("group")).toBe(
             "Sparks",
         );
-        expect(buildCreateForm({ type: "emote", name: "Wave", slots: [] }, file).getAll("slots")).toEqual([]);
-        expect(() => buildCreateForm({ type: "hat", name: "Hat", slots: ["effect_a"] }, file)).toThrow();
+        expect(buildCreateForm({ type: "emote", name: "Wave", slots: [] }, file, cover).getAll("slots")).toEqual([]);
+        expect(() => buildCreateForm({ type: "hat", name: "Hat", slots: ["effect_a"] }, file, cover)).toThrow();
+    });
+
+    test("create needs a cover", () => {
+        expect(() => buildCreateForm({ type: "hat", name: "Hat", slots: ["hat"] }, file, null)).toThrow("cover");
     });
 
     test("set-cover sends clear_preview only when asked", () => {
-        const cover = { blob: new Blob(["png"]), name: "cover.png" };
         expect(buildSetCoverForm(3, cover, true).get("clear_preview")).toBe("true");
         const plain = buildSetCoverForm(3, cover, false);
         expect(plain.get("clear_preview")).toBeNull();
@@ -398,30 +393,6 @@ describe("variant keys", () => {
         expect(["pet", "hat", "emote", "nameplate"].map((type) => skipsPlayer(type))).toEqual([true, false, false, false]);
         expect(["pet", "hat", "emote"].map((type) => skipsPlayer(type, true))).toEqual([true, true, false]);
         expect(skipsPlayer("pet", false)).toBe(false);
-
-        const file = { blob: new Blob(["x"]), name: "a.png" };
-        const sent = (type: string, slots: string[], skipPlayer: boolean) =>
-            buildCreateForm({ type, name: "A", slots, skipPlayer }, file).get("skip_player");
-        expect(sent("hat", ["hat"], true)).toBe("true");
-        expect(sent("pet", ["pet"], false)).toBe("false");
-        expect(sent("emote", [], false)).toBeNull();
-        expect(buildReplaceForm(1, file, true).get("skip_player")).toBe("true");
-        expect(buildReplaceForm(1, file).get("skip_player")).toBeNull();
-    });
-
-    test("render-cover refusals that point at set-cover are spotted", () => {
-        expect(
-            needsManualCover(
-                new ApiError(400, {
-                    message: "Bundles with a manifest.json can't get an automatic cover yet. Upload one with /set-cover",
-                    issues: [],
-                }),
-            ),
-        ).toBe(true);
-        expect(needsManualCover(new ApiError(400, { message: "The cosmetic has no source asset to render", issues: [] }))).toBe(
-            false,
-        );
-        expect(needsManualCover(new Error("/set-cover"))).toBe(false);
     });
 });
 

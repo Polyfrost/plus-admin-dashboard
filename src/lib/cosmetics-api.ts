@@ -126,11 +126,7 @@ export function validateSlots(type: string, slots: readonly string[]): string | 
     return null;
 }
 
-export type CoverMode = "render" | "upload";
-
-export function coverMode(type: string, hasManifest = false): CoverMode {
-    return type === "effect" || type === "nameplate" || hasManifest ? "upload" : "render";
-}
+export const previewSlot = (type: string) => DEFAULT_SLOTS[type as CosmeticType]?.[0] ?? "hat";
 
 /** Emotes draw nothing but the player, and nameplates never draw one. */
 export const canSkipPlayer = (type: string) => type !== "emote" && type !== "nameplate";
@@ -575,8 +571,6 @@ export interface CreateFields {
     variantOrder?: number;
     modelVariant?: string;
     variantKey?: string;
-    coverSeconds?: number | null;
-    skipPlayer?: boolean;
     enabled?: boolean;
     assetFrom?: number;
 }
@@ -586,12 +580,13 @@ export interface NamedBlob {
     name: string;
 }
 
-export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, cover: NamedBlob | null = null): FormData {
+export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, cover: NamedBlob | null): FormData {
     const name = fields.name.trim();
     const group = fields.group?.trim();
     if (fields.type === "effect" && !name && !group) throw new Error("Effects need a name.");
     if (file && fields.assetFrom !== undefined) throw new Error("Send a file or reuse another variant's file, not both.");
     if (!file && fields.assetFrom === undefined) throw new Error("Pick a file first.");
+    if (!cover) throw new Error("Add a cover first.");
     if (fields.assetFrom !== undefined && fields.type !== "nameplate") {
         throw new Error("Only nameplates can reuse another variant's file.");
     }
@@ -605,8 +600,6 @@ export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, co
     if (name) form.append("name", name);
     const description = fields.description?.trim();
     if (description) form.append("description", description);
-    if (fields.coverSeconds != null) form.append("cover_seconds", String(fields.coverSeconds));
-    if (fields.skipPlayer !== undefined && canSkipPlayer(fields.type)) form.append("skip_player", String(fields.skipPlayer));
     for (const slot of fields.type === "emote" ? [] : fields.slots) form.append("slots", slot);
     if (group) {
         form.append("group", group);
@@ -618,15 +611,14 @@ export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, co
     const variantKey = fields.variantKey?.trim();
     if (variantKey) form.append("variant_key", variantKey);
     if (fields.enabled !== undefined) form.append("enabled", String(fields.enabled));
-    if (cover) form.append("cover", cover.blob, cover.name);
+    form.append("cover", cover.blob, cover.name);
     return form;
 }
 
-export function buildReplaceForm(cosmeticId: number, file: NamedBlob, skipPlayer?: boolean): FormData {
+export function buildReplaceForm(cosmeticId: number, file: NamedBlob): FormData {
     const form = new FormData();
     form.append("cosmetic_id", String(cosmeticId));
     form.append("file", file.blob, file.name);
-    if (skipPlayer !== undefined) form.append("skip_player", String(skipPlayer));
     return form;
 }
 
@@ -732,6 +724,3 @@ export function variantKeyProblems(
     return problems;
 }
 
-export function needsManualCover(error: unknown): boolean {
-    return error instanceof ApiError && error.status === 400 && /set-cover/i.test(error.message);
-}

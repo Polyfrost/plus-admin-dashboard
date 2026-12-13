@@ -16,7 +16,6 @@ import {
 import {
     DEFAULT_SLOTS,
     buildCreateForm,
-    coverMode,
     inferEffectSlots,
     needsVariantKey,
     parseUploadOutcome,
@@ -32,7 +31,7 @@ import {
 import { groupByKind, kindLabel } from "@/lib/cosmetics";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview, type PreviewSource } from "@/components/CosmeticPreview";
-import { needsDashboardCover, useAutoCover, type AutoCover, type CoverRequest } from "@/components/preview/autoCover";
+import { useAutoCover, type AutoCover, type CoverRequest } from "@/components/preview/autoCover";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { Button } from "@/components/ui/button";
@@ -70,7 +69,6 @@ import {
     reportColorways,
     reportInvalid,
     reportKeys,
-    reportManifest,
     reportProblems,
     slotItems,
     typeHint,
@@ -200,8 +198,6 @@ function Wizard({ onClose }: { onClose: () => void }) {
         if (type !== "effect" || slotsPicked) return;
         setSlots(guessedSlots ? (guessedSlots.split(",") as BodySlot[]) : []);
     }, [type, guessedSlots, slotsPicked]);
-    const anyManifest = shownDrafts.some((draft) => reportManifest(reports[draft.key]));
-    const coversByUpload = type !== null && coverMode(type, anyManifest) === "upload";
 
     const onReport = useCallback(
         (key: string, report: ReportState) => setReports((all) => (all[key] === report ? all : { ...all, [key]: report })),
@@ -223,15 +219,22 @@ function Wizard({ onClose }: { onClose: () => void }) {
         const files = sourceDraft(draft)?.files ?? draft.files;
         return files.length ? files : (sourceCosmetic(draft)?.url ?? null);
     };
-    const coverNeeded = (draft: Draft) =>
-        type !== null && needsDashboardCover(type, reportManifest(reports[sourceDraft(draft)?.key ?? draft.key]));
     const coverRequest = (draft: Draft): CoverRequest | null => {
         const source = sourceOf(draft);
-        if (!type || !source || draft.cover || states[draft.key] === "done" || !coverNeeded(draft)) return null;
-        return { source, type, variantKey: draft.variantKey.trim() || null, skipPlayer };
+        if (!type || !source || draft.cover || states[draft.key] === "done") return null;
+        return {
+            source,
+            type,
+            variantKey: draft.variantKey.trim() || null,
+            skipPlayer,
+            seconds: isNameplate ? null : coverSeconds,
+            bodySlot: slots[0] ?? null,
+            slim: draft.model === "slim",
+        };
     };
     const coverFor = (draft: Draft) => draft.cover ?? autoCovers[draft.key]?.file ?? null;
     const makingCovers = shownDrafts.some((draft) => coverRequest(draft) && autoCovers[draft.key]?.busy !== false);
+    const missingCover = shownDrafts.some((draft) => states[draft.key] !== "done" && !coverFor(draft));
 
     const draftProblems = (draft: Draft) => {
         const others = shownDrafts.filter((other) => other.key !== draft.key).map((other) => other.variantKey.trim());
@@ -307,8 +310,6 @@ function Wizard({ onClose }: { onClose: () => void }) {
                         variantOrder: baseOrder + index,
                         modelVariant: draft.model,
                         variantKey: draft.variantKey,
-                        coverSeconds: coverNeeded(draft) ? null : coverSeconds,
-                        skipPlayer,
                         enabled: plan.enabled,
                         assetFrom,
                     },
@@ -379,7 +380,9 @@ function Wizard({ onClose }: { onClose: () => void }) {
               : "Make the group live"
           : makingCovers
             ? "Making covers…"
-            : Object.keys(states).length
+            : missingCover
+              ? "Add the missing covers"
+              : Object.keys(states).length
               ? "Retry the rest"
               : `Upload ${shownDrafts.length > 1 ? `${shownDrafts.length} variants` : isEmote ? "emote" : "cosmetic"}`;
 
@@ -601,7 +604,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                     type={type}
                                     bodySlot={slots[0] ?? previewSlot(type)}
                                     className="h-80 w-full"
-                                    frozenAt={coversByUpload ? null : coverSeconds}
+                                    frozenAt={isNameplate ? null : coverSeconds}
                                     skipPlayer={skipPlayer}
                                     variantKey={isNameplate ? shownKey || null : null}
                                     colorway={shownKey && previewColorways.includes(shownKey) ? shownKey : undefined}
@@ -609,17 +612,11 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                 />
                                 {captureProblems.length > 0 && <ProblemList problems={captureProblems} />}
                                 <SkipPlayerToggle type={type} value={skipPlayer} onChange={setSkipPicked} />
-                                {coversByUpload ? (
-                                    <p className="text-xs text-muted-foreground">
-                                        {type === "effect" || isNameplate
-                                            ? `The server doesn't make covers for ${type}s,`
-                                            : "The server doesn't make covers for bundles with a manifest.json,"}{" "}
-                                        so one is made from the preview and shown on the next step. To pick the frame yourself, press Save as cover
-                                        {grouped ? ` for ${preview.label.trim() || "this variant"}` : ""} or add a PNG.
-                                    </p>
-                                ) : (
-                                    <FramePicker value={coverSeconds} onChange={setCoverSeconds} />
-                                )}
+                                <p className="text-xs text-muted-foreground">
+                                    A cover is made from the preview and shown on the next step. To pick the frame yourself, press Save as cover
+                                    {grouped ? ` for ${preview.label.trim() || "this variant"}` : ""} or add a PNG.
+                                </p>
+                                {!isNameplate && <FramePicker value={coverSeconds} onChange={setCoverSeconds} />}
                             </div>
                         </div>
                     </Step>
@@ -655,7 +652,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                         summary={draftSummary(draft)}
                                         state={states[draft.key]}
                                         outcome={outcomes[draft.key] ?? null}
-                                        showCover={states[draft.key] !== "done" && (coverNeeded(draft) || draft.cover !== null)}
+                                        showCover={states[draft.key] !== "done"}
                                         request={coverRequest(draft)}
                                         onAutoCover={onAutoCover}
                                         onCover={(cover) => patchDraft(draft.key, { cover })}
@@ -697,7 +694,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                             Done
                         </Button>
                     ) : (
-                        <Button onClick={() => void uploadAll()} disabled={uploading || makingCovers || groupUnknown}>
+                        <Button onClick={() => void uploadAll()} disabled={uploading || makingCovers || (missingCover && !allDone) || groupUnknown}>
                             <Upload />
                             {uploadLabel}
                         </Button>
@@ -857,7 +854,7 @@ function DraftCard({
             )}
             {!draft.reuse && <FilePicker picked={draft} onChange={(picked) => onPatch(picked)} />}
             <BundleNotes report={draft.reuse ? null : report} problems={problems} keys={draft.reuse ? [] : bundleKeys} />
-            <Advanced summary={draft.cover ? "Cover: your own PNG" : "Cover (optional)"} hint="Otherwise it's rendered or made from the preview.">
+            <Advanced summary={draft.cover ? "Cover: your own PNG" : "Cover"} hint="Otherwise it's made from the preview.">
                 <CoverPicker file={draft.cover} onChange={(cover) => onPatch({ cover })} optional />
             </Advanced>
         </div>
