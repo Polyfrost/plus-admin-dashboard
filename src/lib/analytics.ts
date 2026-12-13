@@ -224,47 +224,6 @@ export interface CatalogResponse {
     items: CatalogItem[];
 }
 
-export interface MonetizationDay {
-    day: string;
-    gross_revenue_minor: number;
-    refund_amount_minor: number;
-    chargeback_amount_minor: number;
-    discount_amount_minor: number;
-    transactions_completed: number;
-    transactions_refunded: number;
-    transactions_partially_refunded: number;
-    transactions_charged_back: number;
-    paying_users: number;
-    gift_transactions: number;
-}
-
-export interface MonetizationResponse {
-    start: string;
-    end: string;
-    gross_revenue_minor: number;
-    refund_amount_minor: number;
-    chargeback_amount_minor: number;
-    /**
-     * Gross booked in the period minus refunds and chargebacks processed in
-     * it. Both are booked on the day they were processed, not the day of the
-     * original sale.
-     */
-    net_revenue_minor: number;
-    discount_amount_minor: number;
-    /** Sales made in the period, including ones refunded later. */
-    transactions_completed: number;
-    /** Sales made in the period that have since been refunded in full. */
-    transactions_refunded: number;
-    /** Refunded in part only, so some of their cosmetics are still owned. */
-    transactions_partially_refunded: number;
-    /** Disputed with the buyer's bank. */
-    transactions_charged_back: number;
-    gift_transactions: number;
-    /** Distinct payers per day, summed. Not distinct across the period. */
-    paying_user_days: number;
-    days: MonetizationDay[];
-}
-
 export interface ClientBreakdown {
     /** Empty when the client did not report this field. */
     value: string;

@@ -23,7 +23,6 @@ import {
     type PerfAfkResponse,
     type PerfProfile,
     type PerfResponse,
-    type MonetizationResponse,
     type OrdersResponse,
     type OverviewResponse,
     type QueryParams,
@@ -59,7 +58,6 @@ import { RetentionSection } from "@/components/analytics/retention-section";
 import { ActivitySection } from "@/components/analytics/activity-section";
 import { SessionsSection } from "@/components/analytics/sessions-section";
 import { CatalogSection } from "@/components/analytics/catalog-section";
-import { MonetizationSection } from "@/components/analytics/monetization-section";
 import { ClientsSection } from "@/components/analytics/clients-section";
 import { ModsSection } from "@/components/analytics/mods-section";
 import { PerfSection } from "@/components/analytics/perf-section";
@@ -210,10 +208,6 @@ function Analytics() {
         enabled: on("catalog"),
         params: { ...params, sort: catalogSort, limit: catalogLimit },
     });
-    const monetization = useAnalyticsQuery<MonetizationResponse>(
-        "/monetization",
-        { ...base, enabled: on("revenue") && canSeeRevenue, params },
-    );
     const orders = useAnalyticsQuery<OrdersResponse>("/orders", {
         ...base,
         enabled: on("revenue") && canSeeRevenue,
@@ -284,7 +278,6 @@ function Analytics() {
         sessions,
         countries,
         catalog,
-        monetization,
         orders,
         ordersBefore,
         events,
@@ -395,13 +388,10 @@ function Analytics() {
                     />
                 )}
                 {tab === "revenue" && canSeeRevenue && (
-                    <>
-                        <OrdersSection
-                            query={orders}
-                            previous={previous ? ordersBefore : undefined}
-                        />
-                        <MonetizationSection query={monetization} />
-                    </>
+                    <OrdersSection
+                        query={orders}
+                        previous={previous ? ordersBefore : undefined}
+                    />
                 )}
                 {tab === "events" && (
                     <EventsSection
