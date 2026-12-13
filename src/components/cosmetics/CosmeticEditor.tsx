@@ -707,7 +707,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                     )
                 }
             >
-                <FilePicker picked={picked} onChange={setPicked} />
+                <FilePicker type={variant.type} picked={picked} onChange={setPicked} />
                 <SkipPlayerToggle type={variant.type} value={skipPlayer} onChange={setSkipPicked} />
                 {variant.type === "nameplate" && (
                     <p className="text-xs text-amber-400">
@@ -863,7 +863,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                         />
                     </Field>
                 )}
-                {!reuse && <FilePicker picked={picked} onChange={setPicked} />}
+                {!reuse && <FilePicker type={unit.type} picked={picked} onChange={setPicked} />}
                 <BundleNotes report={reuse ? null : report} problems={problems} keys={reportKeys(report)} />
                 <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
                 <AutoCoverPicker manual={cover} auto={auto} onChange={setCover} />

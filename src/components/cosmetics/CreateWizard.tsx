@@ -852,7 +852,7 @@ function DraftCard({
                     <OptionSelect value={draft.reuse} onChange={(reuse) => onPatch({ reuse })} options={[{ value: "", label: "Its own file" }, ...reuseOptions]} />
                 </Field>
             )}
-            {!draft.reuse && <FilePicker picked={draft} onChange={(picked) => onPatch(picked)} />}
+            {!draft.reuse && <FilePicker type={type} picked={draft} onChange={(picked) => onPatch(picked)} />}
             <BundleNotes report={draft.reuse ? null : report} problems={problems} keys={draft.reuse ? [] : bundleKeys} />
             <Advanced summary={draft.cover ? "Cover: your own PNG" : "Cover"} hint="Otherwise it's made from the preview.">
                 <CoverPicker file={draft.cover} onChange={(cover) => onPatch({ cover })} optional />

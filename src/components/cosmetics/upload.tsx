@@ -31,6 +31,19 @@ import { IssueList } from "@/components/IssueList";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import type { AutoCover } from "@/components/preview/autoCover";
+import {
+    CAPE_FRAME_MS,
+    MIN_FRAMES,
+    MODEL_FRAME_MS,
+    capeSheetName,
+    clampCapeMs,
+    decodeAnimatedPng,
+    isAnimatedPng,
+    resample,
+    stackFrames,
+    suggestedCapeMs,
+    type AnimatedPng,
+} from "@/lib/sheet";
 
 export const TYPES = COSMETIC_TYPES;
 
@@ -273,7 +286,7 @@ async function droppedFolder(entry: FileSystemDirectoryEntry): Promise<File[]> {
 }
 
 /** One file or a whole folder, by button or drag and drop; a folder is zipped before it is sent. */
-export function FilePicker({ picked, onChange }: { picked: Picked; onChange: (picked: Picked) => void }) {
+export function FilePicker({ type, picked, onChange }: { type: string; picked: Picked; onChange: (picked: Picked) => void }) {
     const file = useRef<HTMLInputElement>(null);
     const folder = useRef<HTMLInputElement>(null);
     const [over, setOver] = useState(false);
@@ -323,6 +336,7 @@ export function FilePicker({ picked, onChange }: { picked: Picked; onChange: (pi
                 </Button>
             </div>
             <p className="text-xs text-muted-foreground">or drop a file, .zip or folder here</p>
+            <SheetMaker type={type} picked={picked} onChange={onChange} />
             <input ref={file} type="file" hidden onChange={(event) => pick(event, false)} />
             <input
                 ref={(el) => {
@@ -334,6 +348,146 @@ export function FilePicker({ picked, onChange }: { picked: Picked; onChange: (pi
                 hidden
                 onChange={(event) => pick(event, true)}
             />
+        </div>
+    );
+}
+
+const withPath = (blob: Blob, path: string) => {
+    const file = new File([blob], path.split("/").pop()!, { type: "image/png" });
+    Object.defineProperty(file, "webkitRelativePath", { value: path });
+    return file;
+};
+
+interface FoundSheet {
+    file: File;
+    png: AnimatedPng;
+    /** The .geo.json's declared texture size, when there is one. */
+    geo: [number, number] | null;
+}
+
+async function findAnimated(files: File[]): Promise<FoundSheet | null> {
+    for (const file of files) {
+        if (!file.name.toLowerCase().endsWith(".png") || !isAnimatedPng(new Uint8Array(await file.arrayBuffer()))) continue;
+        const geoFile = files.find((other) => other.name.toLowerCase().endsWith(".geo.json"));
+        let geo: [number, number] | null = null;
+        if (geoFile) {
+            try {
+                const description = JSON.parse(await geoFile.text())["minecraft:geometry"]?.[0]?.description ?? {};
+                geo = [Number(description.texture_width), Number(description.texture_height)];
+            } catch {
+                geo = null;
+            }
+        }
+        return { file, png: await decodeAnimatedPng(file), geo };
+    }
+    return null;
+}
+
+/** Turns an animated PNG into the sheet a cape or .geo.json model plays. */
+function SheetMaker({ type, picked, onChange }: { type: string; picked: Picked; onChange: (picked: Picked) => void }) {
+    const [found, setFound] = useState<FoundSheet | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [ms, setMs] = useState(CAPE_FRAME_MS.default);
+    const [still, setStill] = useState(1);
+    const [busy, setBusy] = useState(false);
+    const isCape = type === "cape";
+    const usable = !["emote", "nameplate", "effect"].includes(type);
+
+    useEffect(() => {
+        setFound(null);
+        setError(null);
+        if (!usable) return;
+        let live = true;
+        let decoded: FoundSheet | null = null;
+        findAnimated(picked.files).then(
+            (next) => {
+                decoded = next;
+                if (!live) return next?.png.frames.forEach((frame) => frame.close());
+                setFound(next);
+                setStill(1);
+                if (next) setMs(suggestedCapeMs(next.png.durations));
+            },
+            (e: Error) => live && setError(e.message),
+        );
+        return () => {
+            live = false;
+            decoded?.png.frames.forEach((frame) => frame.close());
+        };
+    }, [picked.files, usable]);
+
+    if (error) return <p className="text-xs text-destructive">{error}</p>;
+    if (!found) return null;
+
+    const { png, geo, file } = found;
+    const order = resample(png.durations, isCape ? ms : MODEL_FRAME_MS);
+    const min = isCape ? MIN_FRAMES.cape : MIN_FRAMES.model;
+    const problems = [
+        ...(order.length < min ? [`That's ${order.length} frame${order.length === 1 ? "" : "s"}; a sheet needs at least ${min}.`] : []),
+        ...(!isCape && !geo ? ["Choose the folder with the .geo.json too, so the sheet can match its texture size."] : []),
+        ...(!isCape && geo && (geo[0] !== png.width || geo[1] !== png.height)
+            ? [`The model declares a ${geo[0]}×${geo[1]} texture but the frames are ${png.width}×${png.height}. They have to match to animate.`]
+            : []),
+    ];
+
+    const make = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const sheet = await stackFrames(png, order);
+            if (isCape) {
+                const folder = relativePath(file).includes("/") ? relativePath(file).split("/")[0] : "cape";
+                const cover = await stackFrames(png, [still - 1]);
+                const rest = picked.folder ? picked.files.filter((other) => other !== file && !other.name.endsWith(".sheet")) : [];
+                onChange({ files: [withPath(cover, `${folder}/cape.png`), withPath(sheet, `${folder}/${capeSheetName(ms)}`), ...rest], folder: true });
+            } else {
+                const made = withPath(sheet, relativePath(file));
+                onChange({ files: picked.files.map((other) => (other === file ? made : other)), folder: picked.folder });
+            }
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="flex w-full flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-left text-xs">
+            <p className="font-medium">
+                {file.name} is animated: {png.frames.length} frames, {png.width}×{png.height}
+            </p>
+            {isCape ? (
+                <div className="flex flex-wrap gap-3">
+                    <Field label="Frame length (ms)" help={`${CAPE_FRAME_MS.min}–${CAPE_FRAME_MS.max} ms. The animation is resampled to it.`}>
+                        <input
+                            type="number"
+                            min={CAPE_FRAME_MS.min}
+                            max={CAPE_FRAME_MS.max}
+                            step={10}
+                            value={ms}
+                            onChange={(event) => setMs(Number(event.target.value))}
+                            onBlur={() => setMs(clampCapeMs(ms))}
+                            className={cn(inputClass, "w-28")}
+                        />
+                    </Field>
+                    <Field label="Still frame" help="Shown where capes don't animate.">
+                        <input
+                            type="number"
+                            min={1}
+                            max={png.frames.length}
+                            value={still}
+                            onChange={(event) => setStill(Math.min(png.frames.length, Math.max(1, Math.round(Number(event.target.value)) || 1)))}
+                            className={cn(inputClass, "w-20")}
+                        />
+                    </Field>
+                </div>
+            ) : (
+                <p className="text-muted-foreground">Model textures play at 10 fps, so the animation is resampled to {MODEL_FRAME_MS} ms frames.</p>
+            )}
+            <p className="text-muted-foreground">Makes a sheet of {order.length} frames.</p>
+            {problems.length > 0 && <ProblemList problems={problems} />}
+            <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => void make()} disabled={busy || problems.length > 0}>
+                {busy ? "Making the sheet…" : isCape ? "Make a cape sheet" : "Make a texture sheet"}
+            </Button>
         </div>
     );
 }
