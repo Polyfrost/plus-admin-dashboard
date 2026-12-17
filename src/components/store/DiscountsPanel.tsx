@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { History, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
     cosmeticUnits,
@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 import {
     Badge,
     CheckList,
@@ -45,6 +47,7 @@ import {
     formatDate,
     useStoreSearch,
 } from "./kit";
+import { plural } from "@/components/impact";
 
 export interface Targets {
     collections: number[];
@@ -214,6 +217,8 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
     const productItems = useCosmeticItems("key", { bundles: true });
     // A discount to edit, or `null` for a new one.
     const [editing, setEditing] = useState<Discount | null | undefined>();
+    const [history, setHistory] = useState<Discount | null>(null);
+    const canHistory = useCanSeeHistory();
     const noun = kind === "sale" ? "sales" : "coupons";
 
     const toggle = useAdminMutation<Discount>((discount) => ({
@@ -314,6 +319,7 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
                             kind={kind}
                             scope={discount.applies_to_all ? "Everything" : items.nameOf(discount.targets) || "—"}
                             onEdit={() => setEditing(discount)}
+                            onHistory={canHistory ? () => setHistory(discount) : undefined}
                             onToggle={() =>
                                 toggle.mutate(discount, {
                                     onSuccess: () =>
@@ -342,6 +348,23 @@ export function DiscountsPanel({ kind }: { kind: Kind }) {
             {editing !== undefined && (
                 <DiscountForm kind={kind} items={items} initial={editing ?? undefined} onClose={() => setEditing(undefined)} />
             )}
+            <Sheet open={!!history} onOpenChange={(next) => !next && setHistory(null)}>
+                <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-5xl">
+                    {history && (
+                        <>
+                            <SheetHeader className="border-b pr-12">
+                                <SheetTitle className={kind === "coupon" && history.code ? "font-mono" : undefined}>
+                                    {kind === "coupon" && history.code ? history.code : history.name}
+                                </SheetTitle>
+                                <SheetDescription>History</SheetDescription>
+                            </SheetHeader>
+                            <div className="p-4">
+                                <AuditHistory kind="discount" id={history.id} name={history.name} />
+                            </div>
+                        </>
+                    )}
+                </SheetContent>
+            </Sheet>
         </div>
     );
 }
@@ -351,6 +374,7 @@ function DiscountRow({
     kind,
     scope,
     onEdit,
+    onHistory,
     onToggle,
     onDelete,
     pending,
@@ -359,6 +383,7 @@ function DiscountRow({
     kind: Kind;
     scope: string;
     onEdit: () => void;
+    onHistory?: () => void;
     onToggle: () => void;
     onDelete: () => void;
     pending: boolean;
@@ -430,11 +455,34 @@ function DiscountRow({
                         </TooltipTrigger>
                         <TooltipContent>Edit</TooltipContent>
                     </Tooltip>
+                    {onHistory && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button variant="ghost" size="icon-sm" onClick={onHistory} aria-label={`History of ${discount.name}`}>
+                                    <History />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>History</TooltipContent>
+                        </Tooltip>
+                    )}
                     <ConfirmDelete
                         title={`Delete "${discount.name}"?`}
                         description="Its redemption history goes with it. Disabling keeps it."
                         onConfirm={onDelete}
                         pending={pending}
+                        impact={{
+                            operation: "deleteDiscount",
+                            key: discount.id,
+                            input: () => ({ id: discount.id }),
+                            counting: "Counting how often it was used.",
+                            describe: (impact) => {
+                                const uses = impact.number("uses");
+                                if (uses === undefined) return undefined;
+                                const codes = impact.number("creator_codes") ?? 0;
+                                const linked = codes > 0 ? `, and ${plural(codes, "creator code points", "creator codes point")} at it` : "";
+                                return `It was used ${plural(uses, "time", "times")}${linked}. Its redemption history goes with it. Disabling keeps it.`;
+                            },
+                        }}
                     />
                 </div>
             </td>

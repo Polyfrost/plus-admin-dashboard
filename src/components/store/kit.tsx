@@ -26,6 +26,7 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DeleteButton, ErrorBanner } from "./shared";
+import { CountFailed, useImpact, type ImpactResult } from "@/components/impact";
 
 /**
  * Small pieces the store tabs share: URL-synced list filters, a toolbar,
@@ -183,6 +184,14 @@ export function More({ title, children, defaultOpen }: { title: string; children
     );
 }
 
+export interface DeleteImpact {
+    operation: string;
+    key: unknown;
+    input: () => Record<string, unknown>;
+    counting: string;
+    describe: (impact: ImpactResult) => ReactNode | undefined;
+}
+
 /** A trash icon that asks first. */
 export function ConfirmDelete({
     title,
@@ -190,14 +199,19 @@ export function ConfirmDelete({
     onConfirm,
     pending,
     label = "Delete",
+    impact,
 }: {
     title: string;
     description: ReactNode;
     onConfirm: () => void;
     pending: boolean;
     label?: string;
+    impact?: DeleteImpact;
 }) {
     const [open, setOpen] = useState(false);
+    const counted = useImpact(impact?.operation ?? "", impact?.key ?? null, impact?.input ?? (() => ({})), open && !!impact);
+    const shown = !impact ? description : counted.counting ? impact.counting : counted.failed ? description : (impact.describe(counted) ?? description);
+    const blocked = !!impact && (counted.counting || counted.failed);
     return (
         <>
             <DeleteButton label={label} pending={pending} onDelete={() => setOpen(true)} />
@@ -205,11 +219,12 @@ export function ConfirmDelete({
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>{title}</AlertDialogTitle>
-                        <AlertDialogDescription>{description}</AlertDialogDescription>
+                        <AlertDialogDescription>{shown}</AlertDialogDescription>
                     </AlertDialogHeader>
+                    {impact && counted.failed && <CountFailed label="Couldn't count who this affects." onRetry={counted.retry} />}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction variant="destructive" onClick={onConfirm}>
+                        <AlertDialogAction variant="destructive" onClick={onConfirm} disabled={blocked}>
                             {label}
                         </AlertDialogAction>
                     </AlertDialogFooter>

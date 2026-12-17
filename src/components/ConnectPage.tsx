@@ -1,13 +1,25 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, ExternalLink, Globe, LoaderCircle, Monitor, Plug, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, ExternalLink, Globe, LoaderCircle, Monitor, TriangleAlert } from "lucide-react";
 import { ENV_OPTIONS, meKey, signOut, useRequiredMe, useSession } from "@/lib/session";
 import { SupportError } from "@/lib/support/api";
 import { atClock } from "@/lib/support/format";
-import { GONE_TEXT, requestErrorText, useDecideOauthRequest, useOauthRequest, type OauthRequest } from "@/lib/support/oauth";
+import { toHex } from "@/lib/permissions";
+import {
+    GONE_TEXT,
+    limitsValid,
+    normalizeLimits,
+    requestErrorText,
+    useDecideOauthRequest,
+    useOauthRequest,
+    type ClientLimits,
+    type OauthRequest,
+} from "@/lib/support/oauth";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PlayerAvatar } from "@/components/support/shared";
+import { LimitOptions } from "@/components/support/me/ClientLimits";
 
 function Shell({ children }: { children: ReactNode }) {
     return (
@@ -101,15 +113,18 @@ function Consent({
     const queryClient = useQueryClient();
     const decide = useDecideOauthRequest();
     const [choice, setChoice] = useState<boolean | null>(null);
+    const [limits, setLimits] = useState<ClientLimits | null>(null);
     const name = request.client.name;
     const gone = decide.error instanceof SupportError && decide.error.status === 410;
     const locked = decide.isPending || gone;
     const envLabel = ENV_OPTIONS.find((option) => option.value === session.env)?.label ?? session.env;
+    const role = [...me.roles].sort((a, b) => b.position - a.position)[0];
+    const myName = me.username ?? me.id;
 
     function answer(allow: boolean) {
         setChoice(allow);
         decide.mutate(
-            { id: request.id, allow },
+            { id: request.id, allow, limits: allow ? normalizeLimits(limits) : undefined },
             {
                 onSuccess: ({ redirect_to }) => {
                     onDone({ allowed: allow, name });
@@ -120,113 +135,106 @@ function Consent({
     }
 
     return (
-        <Shell>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                    <Plug className="size-5 text-primary" aria-hidden />
-                    <h1 className="min-w-0 break-words">Connect {name}?</h1>
-                </CardTitle>
-                <CardDescription>
-                    {name} wants to use the support tools as you. It can do anything your roles allow in the panel,
-                    such as reading tickets and sending replies.
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-                <dl className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
-                    <div className="flex items-start gap-2.5">
+        <main className="flex min-h-svh items-center justify-center bg-background p-6">
+            <Card className="w-full max-w-[520px] gap-[18px] p-6">
+                <div className="flex items-center gap-2.5">
+                    <span aria-hidden className="grid size-8 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+                        P+
+                    </span>
+                    <b className="text-sm">Poly+ Admin</b>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <h1 className="text-xl leading-7 font-semibold tracking-[-0.02em] break-words">{name} wants to use your staff account</h1>
+                    <p className="text-sm text-muted-foreground">It signs in as you, like the panel does.</p>
+                </div>
+                <div className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5">
+                    <PlayerAvatar name={myName} size="md" className="rounded-md" />
+                    <div className="flex min-w-0 grow flex-col">
+                        <span className="truncate text-sm font-medium">{myName}</span>
+                        <span className="truncate text-xs" style={role?.color != null ? { color: toHex(role.color) } : undefined}>
+                            {role ? `${role.name} · ${envLabel}` : envLabel}
+                        </span>
+                    </div>
+                    <Button
+                        variant="link"
+                        size="xs"
+                        className="px-0"
+                        disabled={decide.isPending}
+                        onClick={async () => {
+                            await signOut(session).catch(() => {});
+                            queryClient.setQueryData(meKey(session.env), null);
+                        }}
+                    >
+                        Not you?
+                    </Button>
+                </div>
+                <dl className="flex flex-col gap-2 text-xs">
+                    <div className="flex items-start gap-2">
                         {request.local_app ? (
-                            <Monitor className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <Monitor className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                         ) : (
-                            <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <Globe className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                         )}
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                            <dt className="text-xs text-muted-foreground">Sends you back to</dt>
-                            <dd className="break-all">
-                                {request.local_app
-                                    ? request.redirect_host
-                                        ? `An app on this computer (${request.redirect_host})`
-                                        : "An app on this computer"
-                                    : (request.redirect_host ?? request.redirect_uri)}
-                            </dd>
-                        </div>
+                        <dt className="text-muted-foreground">Sends you back to</dt>
+                        <dd className="min-w-0 break-all">
+                            {request.local_app
+                                ? request.redirect_host
+                                    ? `An app on this computer (${request.redirect_host})`
+                                    : "An app on this computer"
+                                : (request.redirect_host ?? request.redirect_uri)}
+                        </dd>
                     </div>
                     {request.client.uri && (
-                        <div className="flex items-start gap-2.5">
-                            <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                                <dt className="text-xs text-muted-foreground">App website</dt>
-                                <dd className="break-all">
-                                    <a
-                                        href={request.client.uri}
-                                        target="_blank"
-                                        rel="noreferrer noopener"
-                                        className="underline underline-offset-2 hover:text-primary"
-                                    >
-                                        {request.client.uri}
-                                    </a>
-                                </dd>
-                            </div>
-                        </div>
-                    )}
-                    <div className="flex items-start gap-2.5">
-                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                            <dt className="text-xs text-muted-foreground">Signed in as</dt>
-                            <dd className="break-words">
-                                {me.username ?? me.id} on {envLabel}
+                        <div className="flex items-start gap-2">
+                            <ExternalLink className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                            <dt className="text-muted-foreground">App website</dt>
+                            <dd className="min-w-0 break-all">
+                                <a
+                                    href={request.client.uri}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    className="underline underline-offset-2 hover:text-primary"
+                                >
+                                    {request.client.uri}
+                                </a>
                             </dd>
                         </div>
-                    </div>
+                    )}
                 </dl>
                 {!request.local_app && (
                     <Alert className="border-amber-500/40 text-amber-700 dark:text-amber-400 *:data-[slot=alert-description]:text-current">
                         <TriangleAlert />
                         <AlertDescription>
-                            This app runs on a website, not on your computer. If you allow it,{" "}
-                            {request.redirect_host ?? "that site"} gets access to your support tools.
+                            This app runs on a website, not on your computer. If you allow it, {request.redirect_host ?? "that site"} can use
+                            your staff account.
                         </AlertDescription>
                     </Alert>
                 )}
-                <p className="text-xs text-muted-foreground">
-                    Only allow this if you just started connecting {name} yourself. You can disconnect it any time from
-                    Connect a client, under My status. This request expires {atClock(request.expires_at)}.
-                </p>
+                <div className="flex flex-col gap-2.5">
+                    <span className="font-semibold">What can this client do?</span>
+                    <LimitOptions value={limits} onChange={setLimits} name="client-limits" />
+                </div>
                 {decide.error && (
                     <Alert variant="destructive" aria-live="polite">
                         <CircleAlert />
                         <AlertDescription>{requestErrorText(decide.error)}</AlertDescription>
                     </Alert>
                 )}
-            </CardContent>
-            <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-                <Button
-                    variant="link"
-                    size="sm"
-                    className="px-0 text-muted-foreground"
-                    disabled={decide.isPending}
-                    onClick={async () => {
-                        await signOut(session).catch(() => {});
-                        queryClient.setQueryData(meKey(session.env), null);
-                    }}
-                >
-                    Use another account
-                </Button>
-                <div className="flex w-full gap-2 sm:w-auto">
-                    <Button
-                        variant="outline"
-                        className="flex-1 sm:flex-none"
-                        disabled={locked}
-                        onClick={() => answer(false)}
-                    >
+                <p className="text-xs text-muted-foreground">
+                    Only allow this if you just started connecting {name} yourself. This request expires {atClock(request.expires_at)}.
+                </p>
+                <div className="flex justify-end gap-2">
+                    <Button variant="outline" disabled={locked} onClick={() => answer(false)}>
                         {decide.isPending && choice === false && <LoaderCircle className="animate-spin" />}
-                        Deny
+                        Cancel
                     </Button>
-                    <Button className="flex-1 sm:flex-none" disabled={locked} onClick={() => answer(true)}>
-                        {decide.isPending && choice === true && <LoaderCircle className="animate-spin" />}
+                    <Button disabled={locked || !limitsValid(limits)} onClick={() => answer(true)}>
+                        {decide.isPending && choice === true ? <LoaderCircle className="animate-spin" /> : <Check />}
                         Allow
                     </Button>
                 </div>
-            </CardFooter>
-        </Shell>
+                <span className="text-center text-xs text-muted-foreground">You can change this later under Connect a client in your account menu.</span>
+            </Card>
+        </main>
     );
 }

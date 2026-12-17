@@ -28,6 +28,8 @@ import {
     LoaderCircle,
     LogOut,
     MessagesSquare,
+    Plug,
+    ScrollText,
     Shield,
     Shirt,
     SlidersHorizontal,
@@ -47,6 +49,8 @@ import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStat
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
 import { MyImpersonationBanner } from "@/components/moderation/impersonations";
+import { MyActivityDialog } from "@/components/audit/History";
+import { ConnectClientDialog } from "@/components/support/me/ConnectClientCard";
 import {
     Sidebar,
     SidebarContent,
@@ -93,6 +97,7 @@ const ICONS: Record<string, LucideIcon> = {
     chat: MessagesSquare,
     link: Link2,
     chart: ChartColumn,
+    audit: ScrollText,
     shield: Shield,
     sliders: SlidersHorizontal,
     lifebuoy: LifeBuoy,
@@ -187,6 +192,8 @@ function AppSidebar() {
     const topRole = me.roles.find((role) => role.color !== null) ?? me.roles[0];
     const badges = useSupportNavBadges(me.permissions);
     const away = useAwayDot(me.permissions);
+    const [activity, setActivity] = useState(false);
+    const [clients, setClients] = useState(false);
     const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
         .map((page) => page.to)
         .filter((to) => pathname.startsWith(to))
@@ -291,6 +298,14 @@ function AppSidebar() {
                                     ))}
                                 </DropdownMenuLabel>
                                 <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setActivity(true)}>
+                                    <History />
+                                    My activity
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setClients(true)}>
+                                    <Plug />
+                                    Connect a client
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onSelect={async () => {
                                         await signOut(session).catch(() => {});
@@ -302,6 +317,8 @@ function AppSidebar() {
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
+                        <MyActivityDialog open={activity} onOpenChange={setActivity} />
+                        <ConnectClientDialog open={clients} onOpenChange={setClients} />
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>

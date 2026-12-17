@@ -19,6 +19,7 @@ import { useRequiredMe } from "@/lib/session";
 import { Perm, has, hasAny } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, Counting, useImpact } from "@/components/impact";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge, ErrorBanner, Field, OptionSelect, Pager, PlayerLink, Table, fromLocalInput, inputClass, toLocalInput } from "./shared";
 import {
@@ -99,6 +100,14 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
         path: `/v1/admin/subscriptions/${subscription.id}/cancel`,
         body: { at_period_end: at === "end" },
     }));
+    const impact = useImpact(
+        "adminCancelSubscription",
+        [subscription.id, when],
+        () => ({ id: subscription.id, body: { at_period_end: when === "end" } }),
+        open,
+    );
+    const plan = impact.text("plan");
+    const renews = impact.text("renews_at");
     if (subscription.status === "canceled") return null;
 
     const ending = subscription.cancel_at_period_end || !subscription.renews;
@@ -120,11 +129,9 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                 open={open}
                 onCancel={() => setOpen(false)}
                 title={`Cancel ${label}?`}
-                description={
-                    staff
-                        ? "Staff granted this, so canceling now takes back the plan's cosmetics it gave."
-                        : "Either way the player keeps what they already paid for: access lapses on its own when the paid period ends. Refund the order to take it back sooner."
-                }
+                description={when === "end" ? "It won't renew." : "It ends now."}
+                cancelLabel="Keep it"
+                pending={impact.counting || impact.failed}
                 action={when === "end" ? "Cancel at period end" : "Cancel now"}
                 onConfirm={() => {
                     setOpen(false);
@@ -135,6 +142,28 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                     });
                 }}
             >
+                {impact.failed && <CountFailed label="Couldn't check the plan." onRetry={impact.retry} />}
+                {impact.counting ? (
+                    <Counting label="Checking the plan…" />
+                ) : (
+                    plan && (
+                        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
+                            <dt className="text-muted-foreground">Plan</dt>
+                            <dd className="break-words">{plan}</dd>
+                            {renews && (
+                                <>
+                                    <dt className="text-muted-foreground">Renews</dt>
+                                    <dd>{new Date(renews).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</dd>
+                                </>
+                            )}
+                        </dl>
+                    )
+                )}
+                <p className="text-xs text-muted-foreground">
+                    {staff
+                        ? "Staff granted this, so canceling now takes back the plan's cosmetics it gave."
+                        : "Either way the player keeps what they already paid for: access lapses on its own when the paid period ends. Refund the order to take it back sooner."}
+                </p>
                 <OptionSelect<When>
                     aria-label="When to cancel"
                     value={when}

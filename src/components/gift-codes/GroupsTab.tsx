@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DeleteButton, ErrorBanner, IconAction, Pager, Table } from "@/components/store/shared";
 import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar } from "@/components/store/kit";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, plural, useImpact } from "@/components/impact";
 import {
     GROUP_SORTS,
     RECIPIENT_KINDS,
@@ -57,6 +58,9 @@ export function GroupsTab({
     const csv = useCsvExport();
     const [deleting, setDeleting] = useState<GiftCodeGroup | null>(null);
     const remove = useGiftMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/gift-code-groups/${id}` }));
+    const impact = useImpact("deleteGiftCodeGroup", deleting?.id ?? null, () => ({ id: deleting?.id }), deleting !== null);
+    const groupCodes = impact.number("codes");
+    const redeemers = impact.number("players");
 
     const shown = list.data?.items ?? [];
     useRefetchWhile(
@@ -179,17 +183,24 @@ export function GroupsTab({
                 onCancel={() => setDeleting(null)}
                 title={`Delete ${deleting?.name ?? "group"}?`}
                 description={
-                    deleting
-                        ? `This deletes every code in the group (${codesLabel(deleting.codes)}). They stop working and their redemption history goes with them. What players already received is kept.`
-                        : undefined
+                    !deleting
+                        ? undefined
+                        : impact.counting
+                          ? "Counting its codes and who redeemed them."
+                          : `This deletes every code in the group (${codesLabel(groupCodes ?? deleting.codes)}). They stop working and their redemption history goes with them. ${
+                                redeemers ? `${plural(redeemers, "player", "players")} redeemed one and keep what they got.` : "What players already received is kept."
+                            }`
                 }
                 action="Delete group"
+                pending={impact.counting || impact.failed}
                 onConfirm={() => {
                     const target = deleting!;
                     setDeleting(null);
                     remove.mutate(target.id, { onSuccess: () => toast.success(`Deleted ${target.name}`) });
                 }}
-            />
+            >
+                {impact.failed && <CountFailed label="Couldn't count who redeemed its codes." onRetry={impact.retry} />}
+            </ConfirmDialog>
         </div>
     );
 }

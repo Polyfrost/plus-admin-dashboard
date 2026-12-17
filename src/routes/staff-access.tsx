@@ -5,7 +5,7 @@ import { Badge, ErrorBanner, Muted, Table } from "@/components/store/shared";
 import { EmptyList, FilterSelect, ListSkeleton, Toolbar, formatDate, friendlyError } from "@/components/store/kit";
 import { MoreButton, useCursorList, useNames } from "@/components/chat/shared";
 import { NamedPlayer, PlayerFilter, useResolvedPlayer } from "@/components/moderation/shared";
-import { ActiveImpersonations, ModeBadge, SignInStateBadge, timeOnly, type ImpersonationMode } from "@/components/moderation/impersonations";
+import { ModeBadge, SignInStateBadge, timeOnly, type ImpersonationMode } from "@/components/moderation/impersonations";
 
 const SIGN_IN_LENGTH_MS = 60 * 60_000;
 
@@ -76,7 +76,6 @@ function StaffAccess() {
                 title="Staff access log"
                 description="Every time staff signed in as a player, read a message's history or opened a report, with the reason they gave."
             />
-            <ActiveImpersonations />
             <Toolbar>
                 <FilterSelect label="Kind" value={search.scope} onChange={(scope) => set({ scope })} options={SCOPES} all="All kinds" />
                 <PlayerFilter label="Staff member" value={search.staff} onChange={(next) => set({ staff: next })} />

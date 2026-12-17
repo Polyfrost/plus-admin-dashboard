@@ -23,6 +23,9 @@ export function ConfirmDialog({
     description,
     action,
     destructive = true,
+    pending,
+    cancelLabel = "Cancel",
+    footLeft,
     children,
 }: {
     open: boolean;
@@ -32,6 +35,9 @@ export function ConfirmDialog({
     description?: ReactNode;
     action: string;
     destructive?: boolean;
+    pending?: boolean;
+    cancelLabel?: string;
+    footLeft?: ReactNode;
     /** Extra controls between the text and the buttons. */
     children?: ReactNode;
 }) {
@@ -43,9 +49,12 @@ export function ConfirmDialog({
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
                 </AlertDialogHeader>
                 {children}
-                <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
+                <AlertDialogFooter className={footLeft ? "sm:items-center" : undefined}>
+                    {footLeft && (
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground sm:mr-auto [&>svg]:size-3">{footLeft}</span>
+                    )}
+                    <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+                    <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={pending}>
                         {action}
                     </AlertDialogAction>
                 </AlertDialogFooter>

@@ -29,6 +29,7 @@ import { errorText, supportRequest, useSupportMutation, useSupportQuery } from "
 import { useSupportAccess } from "@/lib/support/access";
 import { alertLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
 import { ticketTitle } from "@/lib/support/discord-text";
+import { VIAS, adminAlertText, dayKey } from "@/lib/audit";
 import { ago, clock, since, until, waitTone, DAY, HOUR, MINUTE, clockInline } from "@/lib/support/format";
 import type { Feed, FeedItem, FeedReason, LinkApproval, Page as ListPage, TicketSummary } from "@/lib/support/types";
 import { Page, PageHeader } from "@/components/page";
@@ -663,11 +664,14 @@ function AlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
     const access = useSupportAccess();
     const kind = item.alert.kind;
     const data = item.alert.data ?? {};
-    const summary = alertSummary(data) ?? (kind === "agent_cap_paused" ? capSummary(item) : null);
+    const summary =
+        alertSummary(data) ?? (kind === "agent_cap_paused" ? capSummary(item) : kind === "admin_alert" ? adminAlertText(data) : null);
     const line = alertLine(item);
     const ticketId = text(data.ticket_id);
     const ticketNumber = text(data.number) ?? text(data.ticket_number);
     const incidentId = text(data.incident_id);
+    const auditId = kind === "admin_alert" && typeof data.audit_id === "number" ? data.audit_id : null;
+    const auditDay = dayKey(new Date(item.alert.created_at));
     const confirm = useSupportMutation<string>(
         (session, id) => supportRequest(session, "POST", `/admin/support/incidents/${id}/overflow/confirm`),
         [["feed"], ["incidents"]],
@@ -720,6 +724,16 @@ function AlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
                     <Button variant="outline" size="xs" asChild>
                         <Link to="/support/tickets" search={{ tab: "live" }}>
                             Open Live
+                        </Link>
+                    </Button>
+                )}
+                {auditId !== null && (
+                    <Button variant="outline" size="xs" asChild>
+                        <Link
+                            to="/audit"
+                            search={{ entry: auditId, from: auditDay, to: auditDay, via: VIAS.find((option) => option.value === data.via)?.value }}
+                        >
+                            View in audit log
                         </Link>
                     </Button>
                 )}

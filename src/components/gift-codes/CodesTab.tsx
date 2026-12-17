@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge, DeleteButton, ErrorBanner, IconAction, Pager, Table } from "@/components/store/shared";
 import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, errorMessage, formatDate } from "@/components/store/kit";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, plural, useImpact } from "@/components/impact";
 import {
     CODE_SORTS,
     NO_GROUP,
@@ -71,6 +72,12 @@ export function CodesTab({
     const [revoking, setRevoking] = useState<GiftCode | null>(null);
     const [bulkRevoking, setBulkRevoking] = useState<number[] | null>(null);
     const remove = useGiftMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/gift-codes/${id}` }));
+    const deleteImpact = useImpact("deleteGiftCode", deleting?.id ?? null, () => ({ id: deleting?.id }), deleting !== null);
+    const revokeImpact = useImpact("bulkGiftCodes", ["revoke", bulkRevoking], () => ({ body: { action: "revoke", ids: bulkRevoking ?? [] } }), bulkRevoking !== null);
+    const bulkDeleteImpact = useImpact("bulkGiftCodes", ["delete", bulkDeleting], () => ({ body: { action: "delete", ids: bulkDeleting ?? [] } }), bulkDeleting !== null);
+    const deleteRedeemers = deleteImpact.number("players");
+    const revokeRedeemers = revokeImpact.number("players");
+    const bulkDeleteRedeemers = bulkDeleteImpact.number("players");
     const bulk = useGiftMutation<{ ids: number[]; action: BulkAction }>((body) => ({
         method: "POST",
         path: "/v1/admin/gift-codes/bulk",
@@ -352,37 +359,64 @@ export function CodesTab({
                 open={deleting !== null}
                 onCancel={() => setDeleting(null)}
                 title={`Delete ${deleting?.code ?? "gift code"}?`}
-                description="The code stops working and its redemption history goes with it. What players already received is kept."
+                description={
+                    deleteImpact.counting
+                        ? "Counting who redeemed it."
+                        : deleteRedeemers === undefined || deleteRedeemers === 0
+                          ? "The code stops working and its redemption history goes with it. What players already received is kept."
+                          : `The code stops working and its redemption history goes with it. ${plural(deleteRedeemers, "player", "players")} redeemed it and keep what they got.`
+                }
                 action="Delete gift code"
+                pending={deleteImpact.counting || deleteImpact.failed}
                 onConfirm={() => {
                     const target = deleting!;
                     setDeleting(null);
                     remove.mutate(target.id, { onSuccess: () => toast.success(`Deleted ${target.code}`) });
                 }}
-            />
+            >
+                {deleteImpact.failed && <CountFailed label="Couldn't count who redeemed it." onRetry={deleteImpact.retry} />}
+            </ConfirmDialog>
             <RevokeCodeDialog code={revoking} onClose={() => setRevoking(null)} />
             <ConfirmDialog
                 open={bulkRevoking !== null}
                 onCancel={() => setBulkRevoking(null)}
                 title={`Take back rewards from ${codesLabel(bulkRevoking?.length ?? 0)}?`}
-                description="Everyone who redeemed them loses what these codes gave them. Cosmetics they bought themselves are kept. Coupons from these codes are switched off. External rewards can't be taken back here, so handle those by hand. The codes are disabled too."
+                description={
+                    revokeImpact.counting
+                        ? "Counting who redeemed them."
+                        : revokeRedeemers === 0
+                          ? "Nobody redeemed them, so nobody loses anything. The codes are disabled."
+                          : `${revokeRedeemers === undefined ? "Everyone who redeemed them loses" : plural(revokeRedeemers, "player loses", "players lose")} what these codes gave them. Cosmetics they bought themselves are kept. Coupons from these codes are switched off. External rewards can't be taken back here, so handle those by hand. The codes are disabled too.`
+                }
                 action="Take back rewards"
+                pending={revokeImpact.counting || revokeImpact.failed}
                 onConfirm={() => {
                     if (bulkRevoking) runBulk("revoke", bulkRevoking);
                     setBulkRevoking(null);
                 }}
-            />
+            >
+                {revokeImpact.failed && <CountFailed label="Couldn't count who redeemed them." onRetry={revokeImpact.retry} />}
+            </ConfirmDialog>
             <ConfirmDialog
                 open={bulkDeleting !== null}
                 onCancel={() => setBulkDeleting(null)}
                 title={`Delete ${codesLabel(bulkDeleting?.length ?? 0)}?`}
-                description="They stop working and their redemption history goes with them. What players already received is kept."
+                description={
+                    bulkDeleteImpact.counting
+                        ? "Counting who redeemed them."
+                        : bulkDeleteRedeemers === undefined || bulkDeleteRedeemers === 0
+                          ? "They stop working and their redemption history goes with them. What players already received is kept."
+                          : `They stop working and their redemption history goes with them. ${plural(bulkDeleteRedeemers, "player", "players")} redeemed them and keep what they got.`
+                }
                 action={`Delete ${codesLabel(bulkDeleting?.length ?? 0)}`}
+                pending={bulkDeleteImpact.counting || bulkDeleteImpact.failed}
                 onConfirm={() => {
                     if (bulkDeleting) runBulk("delete", bulkDeleting);
                     setBulkDeleting(null);
                 }}
-            />
+            >
+                {bulkDeleteImpact.failed && <CountFailed label="Couldn't count who redeemed them." onRetry={bulkDeleteImpact.retry} />}
+            </ConfirmDialog>
         </div>
     );
 }

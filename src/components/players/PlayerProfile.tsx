@@ -25,8 +25,9 @@ import { PlayerSocialTab } from "./PlayerSocial";
 import { PlayerActivityTab } from "./PlayerActivity";
 import { ImpersonateButton } from "./ImpersonateButton";
 import { ImpersonationTokenCard } from "@/components/moderation/impersonations";
+import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 
-export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity"] as const;
+export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity", "history"] as const;
 export type ProfileView = (typeof PROFILE_VIEWS)[number];
 
 export function PlayerProfile({
@@ -48,7 +49,8 @@ export function PlayerProfile({
     const session = useSession();
     const queryClient = useQueryClient();
     const summary = usePlayerResource<PlayerSummary>(uuid, "");
-    const views = PROFILE_VIEWS.filter((candidate) => candidate !== "purchases" || canOrders);
+    const canHistory = useCanSeeHistory();
+    const views = PROFILE_VIEWS.filter((candidate) => (candidate !== "purchases" || canOrders) && (candidate !== "history" || canHistory));
     const active = views.includes(view) ? view : "overview";
 
     if (summary.isPending) {
@@ -98,13 +100,17 @@ export function PlayerProfile({
             <ImpersonationTokenCard player={player} />
 
             <Tabs value={active} onValueChange={(next) => onView(next as ProfileView)}>
-                <TabsList variant="line" className="w-full justify-start overflow-x-auto border-b">
+                <TabsList
+                    variant="line"
+                    className="w-full justify-start overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)] [&_[data-slot=tabs-trigger]]:after:bottom-[-4px]!"
+                >
                     <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
                     {canOrders && <TabsTrigger value="purchases" className="flex-none">Purchases</TabsTrigger>}
                     <TabsTrigger value="subscriptions" className="flex-none">Subscriptions</TabsTrigger>
                     <TabsTrigger value="cosmetics" className="flex-none">Cosmetics</TabsTrigger>
                     <TabsTrigger value="social" className="flex-none">Social</TabsTrigger>
                     <TabsTrigger value="activity" className="flex-none">Activity</TabsTrigger>
+                    {canHistory && <TabsTrigger value="history" className="flex-none">History</TabsTrigger>}
                 </TabsList>
                 <TabsContent value="overview" className="pt-3">
                     <Overview player={player} />
@@ -127,6 +133,11 @@ export function PlayerProfile({
                 <TabsContent value="activity" className="pt-3">
                     <PlayerActivityTab uuid={uuid} catalog={catalog} />
                 </TabsContent>
+                {canHistory && (
+                    <TabsContent value="history" className="pt-3">
+                        <AuditHistory kind="player" id={player.uuid} name={player.username ?? "this player"} />
+                    </TabsContent>
+                )}
             </Tabs>
         </div>
     );

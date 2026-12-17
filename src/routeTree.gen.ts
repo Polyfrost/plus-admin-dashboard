@@ -21,6 +21,7 @@ import { Route as EventsRouteImport } from './routes/events'
 import { Route as CosmeticsRouteImport } from './routes/cosmetics'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ChatRouteImport } from './routes/chat'
+import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AccessRouteImport } from './routes/access'
 import { Route as SupportRouteRouteImport } from './routes/support/route'
@@ -101,6 +102,11 @@ const ConnectRoute = ConnectRouteImport.update({
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AnalyticsRoute = AnalyticsRouteImport.update({
@@ -216,6 +222,7 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
+  '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
   '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
@@ -249,6 +256,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
+  '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
   '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
   '/analytics': typeof AnalyticsRoute
+  '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
   '/connect': typeof ConnectRoute
   '/cosmetics': typeof CosmeticsRoute
@@ -322,6 +331,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/access'
     | '/analytics'
+    | '/audit'
     | '/chat'
     | '/connect'
     | '/cosmetics'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/'
     | '/access'
     | '/analytics'
+    | '/audit'
     | '/chat'
     | '/connect'
     | '/cosmetics'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/access'
     | '/analytics'
+    | '/audit'
     | '/chat'
     | '/connect'
     | '/cosmetics'
@@ -426,6 +438,7 @@ export interface RootRouteChildren {
   SupportRouteRoute: typeof SupportRouteRouteWithChildren
   AccessRoute: typeof AccessRoute
   AnalyticsRoute: typeof AnalyticsRoute
+  AuditRoute: typeof AuditRoute
   ChatRoute: typeof ChatRoute
   ConnectRoute: typeof ConnectRoute
   CosmeticsRoute: typeof CosmeticsRoute
@@ -524,6 +537,13 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/analytics': {
@@ -734,6 +754,7 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRouteRoute: SupportRouteRouteWithChildren,
   AccessRoute: AccessRoute,
   AnalyticsRoute: AnalyticsRoute,
+  AuditRoute: AuditRoute,
   ChatRoute: ChatRoute,
   ConnectRoute: ConnectRoute,
   CosmeticsRoute: CosmeticsRoute,

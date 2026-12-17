@@ -11,6 +11,7 @@ import { useSession } from "@/lib/session";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CountFailed, plural, useImpact } from "@/components/impact";
 import { cn } from "@/lib/utils";
 import {
     BACKGROUND_AMOUNT,
@@ -365,23 +366,34 @@ export function amountProblem(value: string): string | null {
 export function RevokeCodeDialog({ code, onClose }: { code: GiftCode | null; onClose: () => void }) {
     const [keepEnabled, setKeepEnabled] = useState(false);
     const revoke = useRevokeCode();
+    const impact = useImpact("revokeGiftCode", code?.id ?? null, () => ({ id: code?.id, body: {} }), code !== null);
+    const redeemers = impact.number("players");
     const close = () => {
         setKeepEnabled(false);
         onClose();
     };
+    const disabledNote = keepEnabled ? "" : " The code is disabled too.";
 
     return (
         <ConfirmDialog
             open={code !== null}
             onCancel={close}
             title={`Take back rewards from ${code?.code ?? "this code"}?`}
-            description={`Everyone who redeemed it loses what this code gave them. Cosmetics they bought themselves are kept. Coupons from this code are switched off. External rewards can't be taken back here, so handle those by hand.${keepEnabled ? "" : " The code is disabled too."}`}
+            description={
+                impact.counting
+                    ? "Counting who redeemed it."
+                    : redeemers === 0
+                      ? `Nobody redeemed it, so nobody loses anything.${disabledNote}`
+                      : `${redeemers === undefined ? "Everyone who redeemed it loses" : plural(redeemers, "player loses", "players lose")} what this code gave them. Cosmetics they bought themselves are kept. Coupons from this code are switched off. External rewards can't be taken back here, so handle those by hand.${disabledNote}`
+            }
             action="Take back rewards"
+            pending={impact.counting || impact.failed}
             onConfirm={() => {
                 revoke.run({ id: code!.id, disable: !keepEnabled });
                 close();
             }}
         >
+            {impact.failed && <CountFailed label="Couldn't count who redeemed it." onRetry={impact.retry} />}
             <Toggle
                 label="Keep the code enabled"
                 description="Players who haven't redeemed it can still use it."

@@ -5,6 +5,7 @@ import {
     ArrowLeft,
     Check,
     EllipsisVertical,
+    EyeOff,
     LogOut,
     MessagesSquare,
     Pencil,
@@ -68,6 +69,7 @@ import {
     type Group,
     type Message,
 } from "@/components/chat/shared";
+import { PlayerAvatar } from "@/components/support/shared";
 
 const FILTERS = {
     all: { label: "All chats", query: "" },
@@ -507,6 +509,12 @@ function Conversation({
                                     {message.content}
                                 </div>
                             )}
+                            {message.sent_by && (
+                                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                    <PlayerAvatar name={message.sent_by.username ?? "?"} className="rounded-[4px]" />
+                                    {target ? "Answered by" : "Sent by"} {message.sent_by.username ?? message.sent_by.id.slice(0, 8)}
+                                </span>
+                            )}
                             {message.session_invite && (
                                 <span className="text-xs text-muted-foreground">
                                     World invite · {message.session_invite.status}
@@ -536,7 +544,7 @@ function Conversation({
                     event.preventDefault();
                     submit();
                 }}
-                className="flex items-end gap-2 border-t p-3"
+                className={cn("flex items-end gap-2 border-t p-3", target && "pb-1.5")}
             >
                 <Textarea
                     value={draft}
@@ -549,7 +557,7 @@ function Conversation({
                     }}
                     maxLength={4000}
                     rows={1}
-                    placeholder={`Message ${title}`}
+                    placeholder={target ? `Message ${title} as ${name(viewer)}` : `Message ${title}`}
                     aria-label="Message"
                     aria-describedby={hintId}
                     className="max-h-40 min-h-9 resize-none"
@@ -559,6 +567,12 @@ function Conversation({
                     Send
                 </Button>
             </form>
+            {target && (
+                <p className="flex items-center gap-1.5 px-3 pb-3 text-xs text-muted-foreground">
+                    <EyeOff className="size-3 shrink-0" />
+                    {title} sees {name(viewer)}. Only staff see who answered. Each send is logged with your name.
+                </p>
+            )}
             <p id={hintId} className="sr-only">
                 Enter sends, Shift+Enter adds a new line.
             </p>

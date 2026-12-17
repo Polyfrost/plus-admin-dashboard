@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ErrorBanner, Field, Table } from "./shared";
 import { ConfirmDelete, EmptyList, FormDialog, ListSkeleton, SearchBox, Toolbar, errorMessage, useStoreSearch } from "./kit";
+import { plural } from "@/components/impact";
 
 export function CollectionsPanel() {
     const collections = useCollections();
@@ -84,6 +85,19 @@ export function CollectionsPanel() {
                                             title={`Delete the collection "${collection.name}"?`}
                                             description="Its products stay, just outside any collection."
                                             pending={remove.isPending}
+                                            impact={{
+                                                operation: "deleteCollection",
+                                                key: collection.id,
+                                                input: () => ({ id: collection.id }),
+                                                counting: "Counting its products.",
+                                                describe: (impact) => {
+                                                    const products = impact.number("products");
+                                                    if (products === undefined) return undefined;
+                                                    return products === 0
+                                                        ? "Nothing is in it."
+                                                        : `Its ${plural(products, "product stays", "products stay")}, just outside any collection.`;
+                                                },
+                                            }}
                                             onConfirm={() =>
                                                 remove.mutate(collection.id, {
                                                     onSuccess: () => toast.success(`Deleted ${collection.name}`),
