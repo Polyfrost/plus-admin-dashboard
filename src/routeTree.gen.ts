@@ -10,8 +10,10 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as StoreRouteImport } from './routes/store'
+import { Route as StaffAccessRouteImport } from './routes/staff-access'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetsRouteImport } from './routes/sets'
+import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as PlayersRouteImport } from './routes/players'
 import { Route as LinksRouteImport } from './routes/links'
 import { Route as GiftCodesRouteImport } from './routes/gift-codes'
@@ -46,6 +48,11 @@ const StoreRoute = StoreRouteImport.update({
   path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffAccessRoute = StaffAccessRouteImport.update({
+  id: '/staff-access',
+  path: '/staff-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -54,6 +61,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SetsRoute = SetsRouteImport.update({
   id: '/sets',
   path: '/sets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlayersRoute = PlayersRouteImport.update({
@@ -211,8 +223,10 @@ export interface FileRoutesByFullPath {
   '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
+  '/reports': typeof ReportsRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
+  '/staff-access': typeof StaffAccessRoute
   '/store': typeof StoreRoute
   '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
@@ -242,8 +256,10 @@ export interface FileRoutesByTo {
   '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
+  '/reports': typeof ReportsRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
+  '/staff-access': typeof StaffAccessRoute
   '/store': typeof StoreRoute
   '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
@@ -276,8 +292,10 @@ export interface FileRoutesById {
   '/gift-codes': typeof GiftCodesRoute
   '/links': typeof LinksRoute
   '/players': typeof PlayersRoute
+  '/reports': typeof ReportsRoute
   '/sets': typeof SetsRoute
   '/settings': typeof SettingsRoute
+  '/staff-access': typeof StaffAccessRoute
   '/store': typeof StoreRoute
   '/issues/scoring': typeof IssuesScoringRoute
   '/support/crashes': typeof SupportCrashesRoute
@@ -311,8 +329,10 @@ export interface FileRouteTypes {
     | '/gift-codes'
     | '/links'
     | '/players'
+    | '/reports'
     | '/sets'
     | '/settings'
+    | '/staff-access'
     | '/store'
     | '/issues/scoring'
     | '/support/crashes'
@@ -342,8 +362,10 @@ export interface FileRouteTypes {
     | '/gift-codes'
     | '/links'
     | '/players'
+    | '/reports'
     | '/sets'
     | '/settings'
+    | '/staff-access'
     | '/store'
     | '/issues/scoring'
     | '/support/crashes'
@@ -375,8 +397,10 @@ export interface FileRouteTypes {
     | '/gift-codes'
     | '/links'
     | '/players'
+    | '/reports'
     | '/sets'
     | '/settings'
+    | '/staff-access'
     | '/store'
     | '/issues/scoring'
     | '/support/crashes'
@@ -409,8 +433,10 @@ export interface RootRouteChildren {
   GiftCodesRoute: typeof GiftCodesRoute
   LinksRoute: typeof LinksRoute
   PlayersRoute: typeof PlayersRoute
+  ReportsRoute: typeof ReportsRoute
   SetsRoute: typeof SetsRoute
   SettingsRoute: typeof SettingsRoute
+  StaffAccessRoute: typeof StaffAccessRoute
   StoreRoute: typeof StoreRoute
 }
 
@@ -421,6 +447,13 @@ declare module '@tanstack/react-router' {
       path: '/store'
       fullPath: '/store'
       preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-access': {
+      id: '/staff-access'
+      path: '/staff-access'
+      fullPath: '/staff-access'
+      preLoaderRoute: typeof StaffAccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -435,6 +468,13 @@ declare module '@tanstack/react-router' {
       path: '/sets'
       fullPath: '/sets'
       preLoaderRoute: typeof SetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/players': {
@@ -701,8 +741,10 @@ const rootRouteChildren: RootRouteChildren = {
   GiftCodesRoute: GiftCodesRoute,
   LinksRoute: LinksRoute,
   PlayersRoute: PlayersRoute,
+  ReportsRoute: ReportsRoute,
   SetsRoute: SetsRoute,
   SettingsRoute: SettingsRoute,
+  StaffAccessRoute: StaffAccessRoute,
   StoreRoute: StoreRoute,
 }
 export const routeTree = rootRouteImport

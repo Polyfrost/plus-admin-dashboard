@@ -23,6 +23,7 @@ export const PERMISSIONS = [
     { key: "ASSIGN_SUPPORT", label: "Assign support", description: "Assign tickets to others, and release or take over someone else's ticket." },
     { key: "SUPPORT_DEV", label: "Support developer", description: "Maintainers: tickets escalated to their projects or linked to their issues, and test builds." },
     { key: "SUPPORT_AGENT", label: "Support agent", description: "The support agent's own account. Don't give this to people." },
+    { key: "MODERATE_CHAT", label: "Moderate chat", description: "Delete messages in any chat and see a message's earlier versions." },
     { key: "VIEW_REPORTS", label: "View reports", bit: 24, description: "Player reports, and appeal tickets in support." },
     { key: "VIEW_ISSUES", label: "View issues", bit: 25, description: "Read GitHub issues across every repo you can see, and save views." },
     { key: "MANAGE_ISSUES", label: "Manage issues", bit: 26, description: "Change severity, pin issues, set priority, edit any saved view and the scoring." },
@@ -99,6 +100,7 @@ export const NAV = [
             { to: "/gift-codes", label: "Gift codes", icon: "gift", perm: Perm.MANAGE_EVENTS },
             { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
             { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
+            { to: "/reports", label: "Reports", icon: "flag", perm: Perm.VIEW_REPORTS },
         ],
     },
     {
@@ -170,6 +172,7 @@ export const NAV = [
         label: "Administration",
         pages: [
             { to: "/access", label: "Access", icon: "shield", perm: Perm.MANAGE_ROLES | Perm.MANAGE_API_TOKENS },
+            { to: "/staff-access", label: "Staff access log", icon: "history", perm: Perm.ADMINISTRATOR },
             { to: "/settings", label: "Server settings", icon: "sliders", perm: Perm.ADMINISTRATOR },
         ],
     },

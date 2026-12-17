@@ -21,6 +21,8 @@ import {
     Siren,
     Workflow,
     Zap,
+    Flag,
+    History,
     Layers,
     Link2,
     LoaderCircle,
@@ -44,6 +46,7 @@ import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStatus";
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
+import { MyImpersonationBanner } from "@/components/moderation/impersonations";
 import {
     Sidebar,
     SidebarContent,
@@ -103,6 +106,8 @@ const ICONS: Record<string, LucideIcon> = {
     workflow: Workflow,
     bars: ChartColumn,
     cog: Settings2,
+    flag: Flag,
+    history: History,
 };
 
 function RootRoute() {
@@ -162,6 +167,7 @@ function RootRoute() {
                 <AppSidebar />
                 <SidebarInset className="min-w-0">
                     <TopBar />
+                    <MyImpersonationBanner />
                     <main className="flex-1">
                         <Outlet />
                     </main>
