@@ -446,11 +446,20 @@ export interface TestBuildLastWord {
     text: string;
 }
 
+export interface TestBuildBatchIssue {
+    id: string;
+    repo: string;
+    number: number;
+}
+
 export interface TestBuild {
     id: string;
     ticket_id: string;
     ticket_number?: number | null;
     ticket_numbers?: number[];
+    batch_id?: string | null;
+    batch_tickets?: number | null;
+    batch_issue?: TestBuildBatchIssue | null;
     contact_name?: string | null;
     contact_uuid?: string | null;
     report?: TestBuildReport | null;

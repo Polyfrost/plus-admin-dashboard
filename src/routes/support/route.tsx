@@ -28,7 +28,7 @@ function SupportLayout() {
     const access = useSupportAccess();
     const session = useSession();
     useWorkerApi(session.env);
-    if (!access.view && !access.dev && !access.rules) return <NoAccess />;
+    if (!access.view && !access.dev && !access.rules && !access.issues) return <NoAccess />;
     const status = access.manage || access.dev;
     return (
         <SupportEventsProvider>

@@ -1,6 +1,15 @@
 import { isMe, type SupportAccess } from "@/lib/support/access";
 import { DAY } from "@/lib/support/format";
-import type { Channel, Project, TestBuild, TestBuildAnswer, TestBuildInstall, TestBuildOutcome } from "@/lib/support/types";
+import type {
+    Channel,
+    Project,
+    TestBuild,
+    TestBuildAnswer,
+    TestBuildBatchIssue,
+    TestBuildInstall,
+    TestBuildOutcome,
+    TestBuildResults,
+} from "@/lib/support/types";
 
 export type BuildState = "bad" | "released" | "pending" | "failed" | "expired" | "soon" | "sent";
 
@@ -193,6 +202,115 @@ export function ticketLabel(build: TestBuild): string {
 export function shortDay(iso: string | null | undefined): string {
     if (!iso) return "";
     return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export interface BuildRow {
+    id: string;
+    build: TestBuild;
+    members: TestBuild[];
+}
+
+export function buildRows(builds: TestBuild[]): BuildRow[] {
+    const rows: BuildRow[] = [];
+    const batches = new Map<string, BuildRow>();
+    for (const build of builds) {
+        const seen = build.batch_id ? batches.get(build.batch_id) : undefined;
+        if (seen) {
+            seen.members.push(build);
+            continue;
+        }
+        const row = { id: build.batch_id ? `batch:${build.batch_id}` : build.id, build, members: [build] };
+        if (build.batch_id) batches.set(build.batch_id, row);
+        rows.push(row);
+    }
+    return rows;
+}
+
+export function isBatch(row: BuildRow): boolean {
+    return row.members.length > 1 || (row.build.batch_tickets ?? 0) > 1;
+}
+
+function sumResults(members: TestBuild[]): TestBuildResults | undefined {
+    if (!members.some((member) => member.results)) return undefined;
+    return members.reduce<TestBuildResults>(
+        (sum, member) => ({
+            fixed: sum.fixed + (member.results?.fixed ?? 0),
+            still_broken: sum.still_broken + (member.results?.still_broken ?? 0),
+            new_problem: sum.new_problem + (member.results?.new_problem ?? 0),
+            no_answer: sum.no_answer + (member.results?.no_answer ?? 0),
+        }),
+        { fixed: 0, still_broken: 0, new_problem: 0, no_answer: 0 },
+    );
+}
+
+export function mergedBuild(row: BuildRow): TestBuild {
+    if (row.members.length === 1) return row.build;
+    return {
+        ...row.build,
+        installs: row.members.flatMap((member) => member.installs ?? []),
+        answers: row.members.flatMap((member) => member.answers ?? []),
+        results: sumResults(row.members),
+        ticket_numbers: row.members.flatMap((member) => member.ticket_numbers ?? []),
+    };
+}
+
+export function partialBatch(row: BuildRow): string {
+    const total = row.build.batch_tickets ?? 0;
+    return total > row.members.length ? `Showing ${row.members.length} of ${total} tickets` : "";
+}
+
+const LEAD_ORDER: BuildState[] =["sent", "soon", "pending", "released", "expired", "failed", "bad"];
+
+export function batchLead(row: BuildRow, now = Date.now()): TestBuild {
+    if (row.members.length === 1) return row.build;
+    const rank = (build: TestBuild) => LEAD_ORDER.indexOf(buildState(build, now));
+    return row.members.reduce((best, member) => (rank(member) < rank(best) ? member : best), row.build);
+}
+
+const STATE_WORDS: Record<BuildState, string> = {
+    sent: "sent",
+    soon: "expiring soon",
+    pending: "uploading",
+    failed: "not sent",
+    expired: "expired",
+    released: "released",
+    bad: "bad",
+};
+
+export function mixedStates(row: BuildRow, now = Date.now()): { state: BuildState; count: number; label: string }[] {
+    const counts = new Map<BuildState, number>();
+    for (const member of row.members) {
+        const state = buildState(member, now);
+        counts.set(state, (counts.get(state) ?? 0) + 1);
+    }
+    if (counts.size < 2) return [];
+    return LEAD_ORDER.filter((state) => counts.has(state)).map((state) => ({
+        state,
+        count: counts.get(state) ?? 0,
+        label: `${counts.get(state)} ${STATE_WORDS[state]}`,
+    }));
+}
+
+export function batchTarget(row: BuildRow, can: (build: TestBuild) => boolean): TestBuild | null {
+    const member = row.members.find(can);
+    if (!member) return null;
+    if (row.members.length === 1) return member;
+    return { ...member, ticket_numbers: row.members.flatMap((item) => item.ticket_numbers ?? []) };
+}
+
+export function batchHasIt(members: TestBuild[]): { installed: number; downloaded: number } {
+    let installed = 0;
+    let downloaded = 0;
+    for (const member of members) {
+        const summary = hasIt(member);
+        if (summary.kind === "installed") installed += 1;
+        else if (summary.kind === "downloaded") downloaded += 1;
+    }
+    return { installed, downloaded };
+}
+
+export function batchIssueLabel(issue: TestBuildBatchIssue): string {
+    return `${issue.repo.slice(issue.repo.indexOf("/") + 1)}#${issue.number}`;
 }
 
 export function joinNames(names: string[]): string {

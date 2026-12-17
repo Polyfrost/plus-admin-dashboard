@@ -238,6 +238,12 @@ export function MTable({
     );
 }
 
+function decimalText(text: string): string {
+    const cleaned = text.replace(/,/g, ".").replace(/[^\d.]/g, "");
+    const dot = cleaned.indexOf(".");
+    return dot < 0 ? cleaned : `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, "")}`;
+}
+
 export function SuffixInput({
     id,
     value,
@@ -270,7 +276,7 @@ export function SuffixInput({
                 value={value}
                 disabled={disabled}
                 aria-invalid={invalid || undefined}
-                onChange={(event) => onChange(event.target.value.replace(decimal ? /[^\d.]/g : /[^\d]/g, ""))}
+                onChange={(event) => onChange(decimal ? decimalText(event.target.value) : event.target.value.replace(/[^\d]/g, ""))}
                 className="h-full min-w-0 flex-1 bg-transparent tabular-nums outline-none disabled:cursor-not-allowed"
             />
             {suffix && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{suffix}</span>}

@@ -1,10 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { IssuesPage } from "@/components/support/issues/IssuesPage";
-import { parseIssuesTab, type IssuesView } from "@/components/support/issues/data";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
+const VIEWS: Record<string, string> = { drafts: "drafts", open: "all-open" };
 
 export const Route = createFileRoute("/support/issues")({
-    component: IssuesPage,
-    validateSearch: (search: Record<string, unknown>): { tab?: IssuesView } => ({
-        tab: parseIssuesTab(search.tab),
+    validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+        tab: typeof search.tab === "string" ? search.tab : undefined,
     }),
+    beforeLoad: ({ search }) => {
+        throw redirect({ to: "/issues", search: { view: VIEWS[search.tab ?? ""] ?? "needs-you" }, replace: true });
+    },
 });

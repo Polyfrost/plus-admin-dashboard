@@ -543,7 +543,7 @@ function IssueForm({
             {outcome?.kind === "draft" && (
                 <div role="alert" className="flex flex-col gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
                     <span>GitHub didn't take the issue, so it was saved as a draft. The ticket is on hold until someone files it.</span>
-                    <Link to="/support/issues" className="self-start text-primary hover:underline">
+                    <Link to="/issues" search={{ view: "drafts" }} className="self-start text-primary hover:underline">
                         Open Issues
                     </Link>
                 </div>

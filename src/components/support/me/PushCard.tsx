@@ -77,6 +77,8 @@ const HINTS: Partial<Record<NotifyKind, string>> = {
     admin_alert: "Admins only",
 };
 
+const ISSUES_ONLY_HINT = "Scoring changes that move issues into P0";
+
 function browserError(error: unknown): Error {
     if (error instanceof SupportError) return error;
     return new Error("This browser couldn't set up push. Try again, or check the site's notification settings.");
@@ -338,9 +340,13 @@ function Preferences({ status, access }: { status: StaffStatus | undefined; acce
         void flush();
     };
 
-    const kinds: NotifyKind[] = access.devOnly
-        ? DEV_KINDS
-        : [...KINDS, ...(access.dev ? (["test_build_result"] as const) : []), "issue_alert", ...(access.admin ? (["admin_alert"] as const) : [])];
+    const issuesOnly = !access.view && !access.dev;
+    const kinds: NotifyKind[] = issuesOnly
+        ? ["issue_alert"]
+        : access.devOnly
+          ? DEV_KINDS
+          : [...KINDS, ...(access.dev ? (["test_build_result"] as const) : []), "issue_alert", ...(access.admin ? (["admin_alert"] as const) : [])];
+    const hints = issuesOnly ? { ...HINTS, issue_alert: ISSUES_ONLY_HINT } : HINTS;
 
     if (save.error instanceof SupportError && save.error.notBuilt) {
         return <NotBuilt what="Push preferences" />;
@@ -363,9 +369,7 @@ function Preferences({ status, access }: { status: StaffStatus | undefined; acce
                             {kind === "new_ticket" ? (
                                 <ProjectPicker notify={notify} onChange={update} />
                             ) : (
-                                HINTS[kind] && (
-                                    <span className="truncate text-xs leading-4 text-muted-foreground">{HINTS[kind]}</span>
-                                )
+                                hints[kind] && <span className="truncate text-xs leading-4 text-muted-foreground">{hints[kind]}</span>
                             )}
                         </div>
                     </div>

@@ -53,19 +53,23 @@ export function DraftsCard({
     access,
     projects,
     project,
+    match,
+    className,
 }: {
     access: SupportAccess;
     projects: Project[] | undefined;
     project: string | null;
+    match?: (issue: IssueRow) => boolean;
+    className?: string;
 }) {
     const drafts = useIssues({ state: "draft", project: project ?? undefined });
     const paused = !!useGithubDown();
     const [editing, setEditing] = useState<{ issue: IssueRow; error: FieldError | null } | null>(null);
     const [discarding, setDiscarding] = useState<IssueRow | null>(null);
-    const list = [...(drafts.data ?? [])].filter((issue) => issue.state === "draft").sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const list = draftList(drafts.data, match);
 
     return (
-        <Panel>
+        <Panel className={className}>
             <PanelHead icon={<FileText />} title="Drafts" right={drafts.data ? <CountPill count={list.length} /> : undefined} />
             <p className="mt-1 text-xs text-muted-foreground">
                 Saved instead of filed. {access.manage ? "Staff file, edit or discard them." : "Staff with Manage support file, edit or discard them."}
@@ -103,18 +107,26 @@ export function DraftsCard({
     );
 }
 
+function draftList(rows: IssueRow[] | undefined, match?: (issue: IssueRow) => boolean): IssueRow[] {
+    return (rows ?? [])
+        .filter((issue) => issue.state === "draft" && (!match || match(issue)))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
 export function PhoneDrafts({
     access,
     projects,
+    match,
 }: {
     access: SupportAccess;
     projects: Project[] | undefined;
+    match?: (issue: IssueRow) => boolean;
 }) {
     const drafts = useIssues({ state: "draft", project: undefined });
     const github = useGithubDown();
     const [editing, setEditing] = useState<IssueRow | null>(null);
     const [discarding, setDiscarding] = useState<IssueRow | null>(null);
-    const list = [...(drafts.data ?? [])].filter((issue) => issue.state === "draft").sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const list = draftList(drafts.data, match);
 
     return (
         <>
@@ -254,6 +266,7 @@ function DraftRow({
     return (
         <AskRow
             icon={<CircleDot />}
+            onOpen={() => onEdit(null)}
             title={<span className="break-words">{issue.title}</span>}
             meta={
                 <span className="flex flex-wrap items-center gap-1.5">

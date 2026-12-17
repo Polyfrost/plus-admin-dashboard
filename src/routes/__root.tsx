@@ -14,6 +14,7 @@ import {
     CircleDot,
     Fingerprint,
     FlaskConical,
+    Gauge,
     Inbox,
     LifeBuoy,
     Settings2,
@@ -38,6 +39,8 @@ import { NAV, hasAny, toHex } from "@/lib/permissions";
 import { supportAccess } from "@/lib/support/access";
 import { useSupportQuery, ticketPath } from "@/lib/support/api";
 import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
+import type { IssueDetail, ViewList } from "@/lib/issues-api";
+import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStatus";
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/components/SignIn";
@@ -94,6 +97,7 @@ const ICONS: Record<string, LucideIcon> = {
     siren: Siren,
     issue: CircleDot,
     fingerprint: Fingerprint,
+    gauge: Gauge,
     flask: FlaskConical,
     zap: Zap,
     workflow: Workflow,
@@ -177,6 +181,10 @@ function AppSidebar() {
     const topRole = me.roles.find((role) => role.color !== null) ?? me.roles[0];
     const badges = useSupportNavBadges(me.permissions);
     const away = useAwayDot(me.permissions);
+    const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
+        .map((page) => page.to)
+        .filter((to) => pathname.startsWith(to))
+        .sort((a, b) => b.length - a.length)[0];
 
     return (
         <Sidebar collapsible="icon">
@@ -213,7 +221,7 @@ function AppSidebar() {
                                             <SidebarMenuButton
                                                 asChild
                                                 tooltip={page.label}
-                                                isActive={pathname.startsWith(page.to)}
+                                                isActive={page.to === activeTo}
                                             >
                                                 <Link to={page.to}>
                                                     <Icon />
@@ -307,12 +315,31 @@ const SETTINGS_TABS: Record<string, string> = {
     history: "History",
 };
 
+const VIEW_NAMES: Record<string, string> = {
+    "needs-you": "Needs you",
+    next: "What to work on next",
+    "all-open": "All open",
+    drafts: "Drafts",
+};
+
 function useExtraCrumbs(pathname: string, permissions: bigint): string[] {
     const tab = useLocation({
         select: (location) => {
             const value = (location.search as Record<string, unknown>).tab;
             return typeof value === "string" ? value : null;
         },
+    });
+    const issueParams = useLocation({
+        select: (location) => {
+            const search = location.search as Record<string, unknown>;
+            return `${typeof search.view === "string" ? search.view : ""}|${typeof search.issue === "string" ? search.issue : ""}`;
+        },
+    });
+    const onIssues = /^\/issues\/?$/.test(pathname);
+    const [issueView, issueId] = onIssues ? issueParams.split("|").map((part) => part || null) : [null, null];
+    const views = useSupportQuery<ViewList>(["issues", "views"], onIssues ? "/admin/issues/views" : null, { enabled: false });
+    const issue = useSupportQuery<IssueDetail>(["issues", "detail", issueId], issueId ? `/admin/issues/${issueId}` : null, {
+        enabled: false,
     });
     const ticketId = pathname.match(/^\/support\/tickets\/([^/]+)\/?$/)?.[1] ?? null;
     const incidentId = pathname.match(/^\/support\/incidents\/([^/]+)\/?$/)?.[1] ?? null;
@@ -324,10 +351,14 @@ function useExtraCrumbs(pathname: string, permissions: bigint): string[] {
         incidentId ? `/admin/support/incidents/${incidentId}` : null,
         { enabled: false },
     );
+    if (/^\/issues\/?$/.test(pathname)) {
+        const ref = issue.data ? [issueRef(issue.data)] : [];
+        const name = issueView ? (views.data?.items.find((item) => item.slug === issueView)?.name ?? VIEW_NAMES[issueView]) : null;
+        return name ? [name, ...ref] : ref;
+    }
     if (ticketId) return ticket.data?.number !== undefined ? [`#${ticket.data.number}`] : [];
     if (incidentId) return incident.data?.title ? [incident.data.title] : [];
     if (pathname.startsWith("/support/settings")) return [SETTINGS_TABS[tab ?? "agent"] ?? "Agent"];
-    if (pathname.startsWith("/support/issues") && tab === "needs-you") return ["Needs you"];
     if (/^\/support\/tickets\/?$/.test(pathname) && tab === "review" && supportAccess(permissions).view) return ["Review"];
     return [];
 }
@@ -342,7 +373,7 @@ function TopBar() {
     const me = useMe().data!;
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const section = NAV.find((s) => s.pages.some((page) => pathname.startsWith(page.to)));
-    const page = section?.pages.find((p) => pathname.startsWith(p.to));
+    const page = section?.pages.filter((p) => pathname.startsWith(p.to)).sort((a, b) => b.to.length - a.to.length)[0];
     const allowed = !!page && hasAny(me.permissions, page.perm);
     const devOnly = supportAccess(me.permissions).devOnly;
     const extra = useExtraCrumbs(pathname, me.permissions);

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, CircleDot, CircleSlash, Copy, FileText, Github, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { toast } from "sonner";
+import { BandChip } from "@/components/issues/parts";
+import { useIssueAccess, useIssueByRef } from "@/lib/issues-api";
 import { SupportError, supportRequest, ticketPath } from "@/lib/support/api";
 import type { Issue, IssueState, LinkedIssue } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
@@ -42,6 +44,10 @@ function IssueRow({
     unlinking?: boolean;
     disabled?: boolean;
 }) {
+    const access = useIssueAccess();
+    const byRef = useIssueByRef(access.any && !issue.gone_at ? issue.repo : null, access.any && !issue.gone_at ? issue.number : null);
+    const hidden = byRef.error instanceof SupportError && (byRef.error.status === 403 || byRef.error.status === 404);
+    const tracked = hidden ? undefined : byRef.data;
     const state = STATES[issue.state] ?? STATES.open;
     const StateIcon = issue.gone_at ? Trash2 : state.icon;
     const ref = issue.number ? `${issue.repo} #${issue.number}` : issue.repo;
@@ -62,17 +68,32 @@ function IssueRow({
                 {name}
             </a>
         ) : issue.state === "draft" ? (
-            <Link to="/support/issues" className="hover:underline" title={issue.title}>
+            <Link to="/issues" search={{ view: "drafts" }} className="hover:underline" title={issue.title}>
                 {name}
             </Link>
         ) : (
             <span title={issue.title}>{name}</span>
         );
 
+    const chip = tracked ? (
+        <Link to="/issues" search={{ issue: tracked.id }} className="shrink-0" title="Open in Issues">
+            <BandChip band={tracked.band} pinned={tracked.pinned} manual={tracked.manual_band !== null} />
+        </Link>
+    ) : null;
+
     const row = (
         <ItemRow
             icon={<StateIcon className={issue.gone_at ? "text-destructive" : state.className} />}
-            title={title}
+            title={
+                chip ? (
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate">{title}</span>
+                        {chip}
+                    </span>
+                ) : (
+                    title
+                )
+            }
             sub={parts.join(" · ")}
             className="flex-1"
         />

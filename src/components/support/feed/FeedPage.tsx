@@ -8,14 +8,18 @@ import {
     CircleHelp,
     Clock,
     Flag,
+    GitPullRequest,
     Hand,
+    History,
     Hourglass,
     Inbox,
     Link2,
     Pause,
     RefreshCw,
     Siren,
+    SlidersHorizontal,
     Sparkles,
+    TrendingUp,
     TriangleAlert,
     UserRound,
 } from "lucide-react";
@@ -33,6 +37,8 @@ import { Button } from "@/components/ui/button";
 import { canClaim, claimError, isDiscordOnly, useClaim, useNow, useProjectNames } from "@/components/support/queue/data";
 import { LinkApprovalActions, hostOf } from "@/components/support/feed/LinkApproval";
 import { openMyStatus } from "@/components/support/me/MyStatusSheet";
+import { BandChip } from "@/components/issues/parts";
+import { BANDS, useIssueAccess, type Band } from "@/lib/issues-api";
 
 type TicketItem = Extract<FeedItem, { kind: "ticket" }>;
 type AlertItem = Extract<FeedItem, { kind: "alert" }>;
@@ -156,27 +162,7 @@ function sortFeed(items: FeedItem[]): FeedItem[] {
 
 export function FeedPage() {
     const access = useSupportAccess();
-    if (access.devOnly) {
-        return (
-            <div className="flex min-h-[calc(100svh-3rem)] flex-col">
-                <EmptyState
-                    icon={<Inbox />}
-                    title="The feed is for support staff"
-                    description="Your view covers tickets escalated to your projects and tickets linked to their issues."
-                    action={
-                        <Button variant="outline" size="sm" asChild>
-                            <Link to="/support/tickets">Open tickets</Link>
-                        </Button>
-                    }
-                />
-            </div>
-        );
-    }
-    return <FeedView />;
-}
-
-function FeedView() {
-    const access = useSupportAccess();
+    const alertsOnly = !access.view;
     const feed = useSupportQuery<Feed | FeedItem[]>(["feed"], "/admin/support/feed");
     const items = useMemo(() => sortFeed(asList(feed.data)), [feed.data]);
     const wantsApprovals = items.some((item) => item.kind === "ticket" && !!item.ticket.link_approval_id);
@@ -206,8 +192,12 @@ function FeedView() {
             <div className="flex min-h-[calc(100svh-3rem)] flex-col">
                 <EmptyState
                     icon={<Inbox />}
-                    title="Nothing needs a person"
-                    description="Handoffs, escalations, flags and alerts show up here as they happen."
+                    title={alertsOnly ? "Nothing needs you" : "Nothing needs a person"}
+                    description={
+                        alertsOnly
+                            ? "Alerts about issues you look after show up here as they happen."
+                            : "Handoffs, escalations, flags and alerts show up here as they happen."
+                    }
                 />
             </div>
         );
@@ -217,7 +207,11 @@ function FeedView() {
         <Page className="max-w-none gap-4">
             <PageHeader
                 title="Feed"
-                description="Tickets and alerts that need a person. It updates live, and overdue tickets move back to the top."
+                description={
+                    alertsOnly
+                        ? "Alerts about issues you look after. It updates live."
+                        : "Tickets and alerts that need a person. It updates live, and overdue tickets move back to the top."
+                }
                 actions={
                     access.manage ? (
                         <Button variant="outline" size="sm" onClick={openMyStatus}>
@@ -238,7 +232,7 @@ function FeedView() {
                 <section className="overflow-hidden rounded-xl border bg-card" aria-label="Feed items">
                     <div className="flex flex-wrap items-center gap-2 bg-muted px-4 py-2 text-xs text-muted-foreground">
                         <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
-                        <span className="ml-auto">Frost's own tickets show only when a draft waits</span>
+                        {!alertsOnly && <span className="ml-auto">Frost's own tickets show only when a draft waits</span>}
                     </div>
                     <ul>
                         {items.map((item) => (
@@ -259,7 +253,7 @@ function FeedView() {
                                         approval={item.ticket.link_approval_id ? (approvals.get(item.ticket.link_approval_id) ?? null) : null}
                                     />
                                 ) : (
-                                    <AlertFeedItem item={item} now={now} />
+                                    item.alert.kind === "issue_alert" ? <IssueAlertFeedItem item={item} now={now} /> : <AlertFeedItem item={item} now={now} />
                                 )}
                             </li>
                         ))}
@@ -545,6 +539,124 @@ function alertLine(item: AlertItem): { icon: ReactNode; text: string } | null {
     if (detail) return { icon: kind === "incident_candidate" ? <CircleDot /> : <TriangleAlert />, text: detail };
     const facts = alertFacts(data);
     return facts.length ? { icon: null, text: facts.join(" · ") } : null;
+}
+
+function bandOf(value: unknown): Band | null {
+    return typeof value === "string" && (BANDS as string[]).includes(value) ? (value as Band) : null;
+}
+
+const SCORING_PARTS: [string, string][] = [
+    ["issue_tracker.weights", "the issue weights"],
+    ["issue_tracker.bands", "the bands"],
+    ["issue_tracker.labels", "the label map"],
+    ["issue_tracker.regression_window_days", "the regression window"],
+    ["issue_tracker.reach", "reach by project"],
+    ["issue_tracker.ai", "the guesses"],
+];
+
+function scoringWho(actor: string | null, key: string | null): string {
+    const part = key ? SCORING_PARTS.find(([prefix]) => key === prefix || key.startsWith(`${prefix}.`))?.[1] : null;
+    if (!actor) return part ? `Someone changed ${part}` : "Scoring changed";
+    return `${actor} changed ${part ?? "scoring"}`;
+}
+
+function scoreText(value: number): string {
+    return String(Math.round(value * 10) / 10);
+}
+
+function IssueAlertFeedItem({ item, now }: { item: AlertItem; now: number }) {
+    const issueAccess = useIssueAccess();
+    const data = item.alert.data ?? {};
+    const kind = text(data.alert) ?? "entered_p0";
+    const issueId = text(data.issue_id);
+    const repo = text(data.repo);
+    const number = text(data.number);
+    const ref = repo && number ? `${repo.split("/").pop()} #${number}` : "An issue";
+    const band = bandOf(data.band);
+    const from = bandOf(data.from);
+    const score = typeof data.score === "number" ? data.score : null;
+    const previous = typeof data.previous_score === "number" ? data.previous_score : null;
+    const hours = typeof data.stale_hours === "number" ? data.stale_hours : null;
+    const signal = text(data.signal);
+    const meta = `Issue alert · ${ago(item.alert.created_at, now)}`;
+
+    if (kind === "scoring_change") {
+        const moved = typeof data.entered_p0 === "number" ? data.entered_p0 : null;
+        const key = text(data.settings_key);
+        return (
+            <>
+                <ItemIcon>
+                    <SlidersHorizontal />
+                </ItemIcon>
+                <ItemBody
+                    top={
+                        <>
+                            <span className="font-medium">Scoring change</span>
+                            <span className="truncate text-xs text-muted-foreground">
+                                {scoringWho(text(data.actor_name), key)} · {ago(item.alert.created_at, now)}
+                            </span>
+                        </>
+                    }
+                    subject={moved === null ? "The scoring change moved issues into P0" : `The scoring change moved ${moved} ${moved === 1 ? "issue" : "issues"} into P0`}
+                    line={key && <Reason icon={<History />}>{key}</Reason>}
+                />
+                <Button variant="outline" size="xs" className="shrink-0" asChild>
+                    {issueAccess.any ? (
+                        <Link to="/issues" search={{ band: "p0" }}>
+                            See P0 issues
+                        </Link>
+                    ) : (
+                        <Link to="/issues/scoring">Open scoring</Link>
+                    )}
+                </Button>
+            </>
+        );
+    }
+
+    const stale = kind === "stale_p0";
+    const title =
+        kind === "band_jump"
+            ? `${ref} jumped from ${(from ?? "p3").toUpperCase()} to ${(band ?? "p1").toUpperCase()}`
+            : stale
+              ? `${ref} has sat at P0${hours !== null ? ` for ${hours} h` : ""}`
+              : `${ref} entered P0`;
+    return (
+        <>
+            <ItemIcon tone={kind === "entered_p0" ? "danger" : "warn"}>{stale ? <Hourglass /> : <CircleDot />}</ItemIcon>
+            <ItemBody
+                top={
+                    <>
+                        <span className="truncate font-medium">{title}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{meta}</span>
+                    </>
+                }
+                subject={text(data.title) ?? ""}
+                line={
+                    <>
+                        <BandChip band={band ?? "p0"} />
+                        {score !== null && (
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                                Score {scoreText(score)}
+                                {previous !== null && `, was ${scoreText(previous)}`}
+                            </span>
+                        )}
+                        {stale ? (
+                            <Reason icon={<GitPullRequest />}>No open or draft PR, nobody assigned</Reason>
+                        ) : (
+                            signal && <Reason icon={<TrendingUp />}>{signal}</Reason>
+                        )}
+                    </>
+                }
+            />
+            {issueId && (
+                <Button variant="outline" size="xs" className="shrink-0" asChild>
+                    <Link to="/issues" search={{ issue: issueId }}>
+                        Open
+                    </Link>
+                </Button>
+            )}
+        </>
+    );
 }
 
 function AlertFeedItem({ item, now }: { item: AlertItem; now: number }) {

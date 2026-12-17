@@ -61,6 +61,8 @@ export function FixVersionDialog({
     const released = !!build?.released_at;
     const valid = !!version.trim() && (!bundles || !!mod.trim());
     const unchanged = version.trim() === (build?.target_version ?? "") && mod.trim() === (build?.mod_id ?? "");
+    const batchSize = build?.batch_tickets ?? 0;
+    const watched = !build ? "the ticket" : batchSize > 1 ? `each of its ${batchSize} tickets` : ticketLabel(build);
 
     const submit = () => {
         if (!build || !valid) return;
@@ -68,7 +70,11 @@ export function FixVersionDialog({
             { id: build.id, body: { target_version: version.trim(), mod_id: bundles ? mod.trim() : undefined } },
             {
                 onSuccess: () => {
-                    toast(changing ? "Fix version changed. The release watch now waits for it." : "Fix version set. A release watch was added to the ticket.");
+                    toast(
+                        changing
+                            ? "Fix version changed. The release watch now waits for it."
+                            : `Fix version set. A release watch was added to ${batchSize > 1 ? "each ticket" : "the ticket"}.`,
+                    );
                     void invalidate("ticket", build.ticket_id);
                     onClose();
                 },
@@ -82,7 +88,7 @@ export function FixVersionDialog({
             onOpenChange={(open) => !open && onClose()}
             width={420}
             title={changing ? "Change fix version" : "Set fix version"}
-            description={`The release with the fix for ${build?.label ?? "this build"}. Setting it adds a release watch to ${build ? ticketLabel(build) : "the ticket"}. OneClient reverts nothing until it's set.`}
+            description={`The release with the fix for ${build?.label ?? "this build"}. Setting it adds a release watch to ${watched}. OneClient reverts nothing until it's set.`}
             footer={
                 <>
                     <Button size="sm" variant="outline" onClick={onClose}>
@@ -130,6 +136,8 @@ export function MarkBadDialog({ build, onClose }: { build: TestBuild | null; onC
     }, [build?.id]);
 
     const tickets = build?.ticket_numbers?.length ? build.ticket_numbers : build?.ticket_number != null ? [build.ticket_number] : [];
+    const batchSize = build?.batch_tickets ?? 0;
+    const listed = tickets.length >= batchSize ? `: ${tickets.map((number) => `#${number}`).join(", ")}` : ".";
 
     const submit = () => {
         if (!build || !reason.trim()) return;
@@ -174,12 +182,19 @@ export function MarkBadDialog({ build, onClose }: { build: TestBuild | null; onC
                     onChange={(event) => setReason(event.target.value)}
                 />
             </FormField>
-            {tickets.length > 0 && (
+            {batchSize > 1 ? (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Inbox className="size-3 shrink-0" />
-                    {tickets.length === 1 ? "1 ticket got this build" : `${tickets.length} tickets got this build`}:{" "}
-                    {tickets.map((number) => `#${number}`).join(", ")}
+                    {`It went to ${batchSize} tickets in one send. All of them get the note${listed}`}
                 </p>
+            ) : (
+                tickets.length > 0 && (
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Inbox className="size-3 shrink-0" />
+                        {tickets.length === 1 ? "1 ticket got this build" : `${tickets.length} tickets got this build`}:{" "}
+                        {tickets.map((number) => `#${number}`).join(", ")}
+                    </p>
+                )
             )}
             <ErrorNote error={mutation.error} />
         </InsetDialog>
