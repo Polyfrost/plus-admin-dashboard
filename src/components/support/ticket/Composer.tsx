@@ -44,6 +44,7 @@ import { MentionMenu, insertMention, mentionAt, useMentionStaff } from "./compos
 import { OwnershipPrompt, type PromptChoice, type PromptKind } from "./composer/OwnershipPrompt";
 import { IMAGE_ACCEPT, MAX_IMAGES, imageFiles, usePendingImages } from "./composer/images";
 import { PendingImages } from "./composer/PendingImages";
+import { PublicNameLine } from "./composer/PublicName";
 import { ResolvesChip, macroResolvesAs, suggestionResolvesAs } from "./composer/Resolves";
 import { Suggestions } from "./composer/Suggestions";
 
@@ -978,6 +979,7 @@ export function Composer() {
                     )}
                 </span>
             </div>
+            <PublicNameLine />
             <OwnershipPrompt
                 kind={prompt?.kind ?? null}
                 onClose={() => setPrompt(null)}

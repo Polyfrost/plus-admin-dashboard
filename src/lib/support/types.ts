@@ -217,6 +217,7 @@ export interface StaffMessage {
     author_kind: AuthorKind;
     author_user_id: number | null;
     author_name: string | null;
+    author_account_name?: string | null;
     channel: Channel;
     content: string;
     internal: boolean;
@@ -564,6 +565,12 @@ export interface PostedMessage {
     message: StaffMessage;
     attachments?: StaffAttachment[];
     claimed: boolean;
+}
+
+export interface PublicName {
+    account_name: string;
+    public_name: string | null;
+    shown_name: string;
 }
 
 export interface UploadedImage {

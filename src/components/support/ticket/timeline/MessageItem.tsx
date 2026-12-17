@@ -487,6 +487,7 @@ function TeamMessage({
                           ? (message.author_name ?? (welcome ? "Welcome" : release ? "Release watch" : "Automatic reply"))
                           : (message.author_name ?? "Staff")}
                 </Name>
+                {!agent && !auto && <AccountName message={message} />}
                 {!agent && !auto && <span>· Polyfrost team</span>}
             </Meta>
             {editing ? (
@@ -516,6 +517,16 @@ function TeamMessage({
                 </div>
             ))}
         </Row>
+    );
+}
+
+function AccountName({ message, className }: { message: StaffMessage; className?: string }) {
+    const account = message.author_account_name;
+    if (message.author_kind !== "staff" || !account || account === message.author_name) return null;
+    return (
+        <span className={cn("font-normal text-muted-foreground", className)} title={`Players see ${message.author_name ?? "this name"}. Account name: ${account}`}>
+            {account}
+        </span>
     );
 }
 
@@ -569,7 +580,13 @@ function NoteMessage({
     const { marker, original } = useOriginal(message, extras);
     const persona = personaName(ticket);
     const automatic = message.author_kind === "auto";
-    const name = message.author_kind === "agent" ? (message.author_name ?? persona) : automatic ? message.author_name : (message.author_name ?? "Staff");
+    const staffName = (
+        <>
+            {message.author_name ?? "Staff"}
+            <AccountName message={message} className="ml-1" />
+        </>
+    );
+    const name = message.author_kind === "agent" ? (message.author_name ?? persona) : automatic ? message.author_name : staffName;
     const handoff = message.author_kind === "agent" ? parseHandoff(message.content) : null;
     const kind = message.to_agent && message.maintainer ? "maintainer" : message.to_agent ? "whisper" : "note";
     const label =
