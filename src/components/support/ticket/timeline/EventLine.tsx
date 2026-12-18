@@ -371,7 +371,7 @@ function describe(
                     return { icon: <ArrowRightLeft />, text: `Moved from ${slotLabel(from)} to ${slotNumber(to)}` };
                 }
                 if (to !== null) return { icon: <ArrowRightLeft />, text: `Moved to ${slotLabel(to)}` };
-                return { icon: <ArrowRightLeft />, text: `Moved off ${slotLabel(from)}. It waits for a free bot.` };
+                return { icon: <ArrowRightLeft />, text: from !== null ? `Moved off ${slotLabel(from)}` : "Moved to another bot" };
             }
             if (action === "merged") {
                 return { icon: <Link2 />, text: "The player linked their Discord. Their Discord-only messages were merged in." };
@@ -683,13 +683,12 @@ function describe(
         case "open_in_discord": {
             const file = dataString(data, "file_name") ?? "A file";
             const name = contactName(ticket);
-            const slot = dataNumber(data, "slot") ?? ticket.slot;
             const sent = ticket.attachments.some((item) => item.file_name === file && item.storage === "discord_ref");
             return {
                 icon: <MessageSquare />,
                 text: sent
-                    ? `${file} was over the 8 MB in-game cap · ${name} sent it to ${slotLabel(slot)} on Discord`
-                    : `${file} was over the 8 MB in-game cap · ${name} was asked to send it to ${slotLabel(slot)} on Discord`,
+                    ? `${file} was over the 8 MB in-game cap · ${name} sent it on Discord`
+                    : `${file} was over the 8 MB in-game cap · ${name} was asked to send it on Discord`,
                 time: false,
             };
         }

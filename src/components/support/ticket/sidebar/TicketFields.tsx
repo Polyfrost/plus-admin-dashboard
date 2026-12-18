@@ -9,7 +9,6 @@ import {
     categoryLabel,
     languageLabel,
     resolutionLabel,
-    slotLabel,
 } from "@/lib/support/copy";
 import type { TicketStatus, TicketUpdate } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
@@ -46,7 +45,6 @@ export function TicketFields() {
     };
 
     const categories = CATEGORIES.filter((category) => category !== "appeal" || access.reports);
-    const discordSlot = ticket.view === "full" && (ticket.source === "discord" || !!ticket.contact?.discord_user_id || ticket.contact_discord === true);
 
     return (
         <Block title="Ticket" actions={action.busy ? <Spinner className="size-3.5 text-muted-foreground" /> : undefined}>
@@ -156,15 +154,6 @@ export function TicketFields() {
                                 ? (ticket.persona ?? "Frost")
                                 : (ticket.assignee_name ?? (ticket.assignee_id !== null ? `Staff #${ticket.assignee_id}` : "Up for grabs"))}
                         </span>
-                    </Row>
-                )}
-                {!phone && discordSlot && canWrite && (
-                    <Row label="Discord">
-                        {ticket.slot === null ? (
-                            <span className="text-muted-foreground">Waiting for a free support bot on Discord</span>
-                        ) : (
-                            <span>{slotLabel(ticket.slot)}</span>
-                        )}
                     </Row>
                 )}
             </Fields>

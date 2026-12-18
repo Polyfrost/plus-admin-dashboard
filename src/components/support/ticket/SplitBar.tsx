@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Split } from "lucide-react";
 import { toast } from "sonner";
-import { errorText, isSupportError, supportRequest, ticketPath } from "@/lib/support/api";
-import { CATEGORIES, categoryLabel, slotLabel } from "@/lib/support/copy";
+import { errorText, supportRequest, ticketPath } from "@/lib/support/api";
+import { CATEGORIES, categoryLabel } from "@/lib/support/copy";
 import type { TicketSummary } from "@/lib/support/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,28 +13,6 @@ import { useTicket } from "@/components/support/ticket/context";
 import { TkBadge } from "@/components/support/ticket/ui";
 import { putTicket, useAction, useProjects } from "@/components/support/ticket/sidebar/common";
 import { FormField, ProjectSelect, projectOptions } from "@/components/support/ticket/sidebar/fields";
-import { useContactTickets } from "@/components/support/ticket/sidebar/PlayerSection";
-
-const SLOTS = [1, 2, 3];
-const NO_SLOT = "This player has no free ticket slot. All 3 are in use, so merge or close one first.";
-
-type SlotPlan = { kind: "free"; slot: number } | { kind: "take"; slot: number; from: TicketSummary } | { kind: "none" };
-
-function planSlot(tickets: TicketSummary[]): SlotPlan {
-    const holding = tickets.filter((item) => item.status !== "closed" && item.slot !== null && item.slot !== undefined);
-    const free = SLOTS.find((slot) => !holding.some((item) => item.slot === slot));
-    if (free !== undefined) return { kind: "free", slot: free };
-    const resolvedAt = (item: TicketSummary) => (item.resolved_at ? new Date(item.resolved_at).getTime() : -Infinity);
-    const solved = holding
-        .filter((item) => item.status === "resolved")
-        .sort(
-            (a, b) =>
-                resolvedAt(a) - resolvedAt(b) ||
-                new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
-                a.slot! - b.slot!,
-        )[0];
-    return solved ? { kind: "take", slot: solved.slot!, from: solved } : { kind: "none" };
-}
 
 export function SplitBar() {
     const { selection } = useTicket();
@@ -72,7 +50,6 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
     const navigate = useNavigate();
     const action = useAction();
     const projects = useProjects();
-    const contactTickets = useContactTickets();
     const appeal = ticket.category === "appeal";
     const [subject, setSubject] = useState("");
     const [category, setCategory] = useState(appeal ? "appeal" : "");
@@ -81,8 +58,6 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
     const count = selection.ids.size;
     const persona = ticket.persona ?? "Frost";
     const player = ticket.contact?.display_name ?? ticket.contact_name ?? "The player";
-    const onDiscord = !!ticket.contact?.discord_user_id || ticket.contact_discord === true;
-    const plan = contactTickets.query.isPending || contactTickets.query.isError ? null : planSlot(contactTickets.items);
     const agentOwned = ticket.ownership === "agent";
     const owner = agentOwned
         ? persona
@@ -90,13 +65,6 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
           ? "Nobody, up for grabs"
           : (ticket.assignee_name ?? "The same owner");
     const categories = CATEGORIES.filter((value) => value !== "appeal" || access.reports);
-
-    const slotText =
-        !onDiscord || !plan || plan.kind === "none"
-            ? ""
-            : plan.kind === "free"
-              ? ` On Discord it goes to ${slotLabel(plan.slot)}, ${player}'s next free bot.`
-              : ` On Discord it takes ${slotLabel(plan.slot)} from #${plan.from.number}, ${player}'s oldest solved ticket, which closes it.`;
 
     const split = async () => {
         const result = await action.run("split", async (session) => {
@@ -126,8 +94,6 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
             onClose();
             selection.cancel();
             void navigate({ to: "/support/tickets/$ticketId", params: { ticketId: created.id } });
-        } else if (!result.ok && isSupportError(result.error, "no_free_slot")) {
-            action.setError(new Error(NO_SLOT));
         }
     };
 
@@ -142,24 +108,19 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
             offset={60}
             scrim="dim"
             title={`Split ${count} ${count === 1 ? "message" : "messages"} into a new ticket`}
-            description={`Same contact. Both tickets get a line linking them, and ${player} sees the new number in both places.${slotText}`}
+            description={`Same contact. Both tickets get a line linking them, and ${player} sees the new number in both places.`}
             footer={
                 <>
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={() => void split()} disabled={count === 0 || plan?.kind === "none" || action.busy !== null}>
+                    <Button onClick={() => void split()} disabled={count === 0 || action.busy !== null}>
                         {action.busy ? <Spinner /> : <Split />}
                         Split
                     </Button>
                 </>
             }
         >
-            {plan?.kind === "none" && (
-                <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[13px] text-destructive">
-                    {NO_SLOT}
-                </p>
-            )}
             <FormField label="Subject" htmlFor="split-subject">
                 <Input
                     id="split-subject"

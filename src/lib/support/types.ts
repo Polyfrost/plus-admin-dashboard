@@ -111,7 +111,6 @@ export interface TicketSummary {
     status: TicketStatus;
     category: string | null;
     source: Channel;
-    slot: number | null;
     ownership: Ownership;
     assignee_id: number | null;
     assignee_name: string | null;

@@ -103,7 +103,7 @@ export function OwnerSection() {
         title = persona;
         detail = pausedUntil
             ? `Paused by ${pausedBy ?? "staff"} · resumes ${clock(pausedUntil)}`
-            : [`Agent · ${agentReplies} of ${replyCap} replies`, ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
+            : [`Agent · ${agentReplies} of ${replyCap} replies before a person takes over`, ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
                   .filter(Boolean)
                   .join(" · ");
     } else if (owned) {

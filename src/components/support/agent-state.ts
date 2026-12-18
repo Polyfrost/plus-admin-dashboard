@@ -152,7 +152,7 @@ export function agentState(
             return {
                 kind: "up_next",
                 label: "Answers next",
-                detail: `The player wrote last. ${persona} answers on its next turn.`,
+                detail: `The player wrote last. ${persona} answers once they stop typing for a bit.`,
                 tone: "violet",
             };
         }
