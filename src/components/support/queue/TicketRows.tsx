@@ -231,7 +231,7 @@ function reasonLine(ticket: QueueTicket, context: RowContext): ReactNode {
     if (ticket.handoff_reason) return <Reason icon={REASON_ICONS[ticket.handoff_reason] ?? User}>{reasonText(ticket)}</Reason>;
     if (ticket.escalated_at && context.tab === "escalated") return <Reason icon={CircleHelp}>{escalationText(ticket, context)}</Reason>;
     if (!ticket.category && ticket.ownership === "up_for_grabs" && ticket.status === "open") {
-        return <Reason icon={CircleHelp}>Waiting for the player to pick a category</Reason>;
+        return <Reason icon={CircleHelp}>No category yet</Reason>;
     }
     if (ticket.escalated_at && (context.tab === "all" || context.tab === "open")) {
         return <Reason icon={CircleHelp}>Escalated {spanAgo(ticket.escalated_at, context.now)}</Reason>;

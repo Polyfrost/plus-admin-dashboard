@@ -16,7 +16,6 @@ export type AgentStateKind =
     | "taken_over"
     | "cut_off"
     | "not_used"
-    | "category_wait"
     | "off"
     | "not_involved"
     | "done";
@@ -199,15 +198,6 @@ export function agentState(
 
     const mode = modeFor(ticket, options.config);
     if (options.config?.enabled === false) return { kind: "off", label: "Off", detail: `${persona} is switched off for every ticket right now.`, tone: "red" };
-    const touched = messages.some((message) => message.author_kind === "agent");
-    if (!ticket.category && ticket.ownership === "up_for_grabs" && !touched) {
-        return {
-            kind: "category_wait",
-            label: "Waiting for a category",
-            detail: `The player hasn't picked a category yet. ${persona} can only start after that.`,
-            tone: "gray",
-        };
-    }
     if (mode === "off") {
         return {
             kind: "not_used",
