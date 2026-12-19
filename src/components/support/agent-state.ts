@@ -95,8 +95,10 @@ function modeFor(ticket: AnyTicket, config: AgentConfigLite | null | undefined):
     if (config.enabled === false) return "off";
     const projectModes = ticket.project_ids.map((id) => config.project_modes?.[id]).filter((mode): mode is AgentMode => !!mode);
     if (projectModes.includes("off")) return "off";
-    const category = ticket.category ? config.category_modes?.[ticket.category] : undefined;
-    return category ?? config.mode ?? null;
+    if (ticket.category) return config.category_modes?.[ticket.category] ?? config.mode ?? null;
+    // The agent picks the category itself, so it takes uncategorised tickets while any category is on.
+    const anyOn = config.mode === "off" ? Object.values(config.category_modes ?? {}).find((mode) => mode !== "off") : undefined;
+    return anyOn ?? config.mode ?? null;
 }
 
 export function agentState(
@@ -151,7 +153,7 @@ export function agentState(
             return {
                 kind: "up_next",
                 label: "Answers next",
-                detail: `The player wrote last. ${persona} answers once they stop typing for a bit.`,
+                detail: `The player wrote last. ${persona} takes its turn once they stop typing for a bit.`,
                 tone: "violet",
             };
         }

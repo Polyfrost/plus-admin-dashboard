@@ -133,7 +133,7 @@ export function AgentStatusBanner() {
     const { ticket, access } = useTicket();
     const now = useNow();
     const persona = personaName(ticket);
-    const config = useSupportQuery<AgentConfigLite>(["agent-settings"], access.manage ? "/admin/support/agent/settings" : null, {
+    const config = useSupportQuery<AgentConfigLite>(["agent-settings"], access.view ? "/admin/support/agent/settings" : null, {
         staleTime: 15_000,
         retry: false,
     });

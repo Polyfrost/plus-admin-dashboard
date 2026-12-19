@@ -158,10 +158,6 @@ function lower(value: string): string {
     return value ? value.slice(0, 1).toLowerCase() + value.slice(1) : value;
 }
 
-function slotNumber(value: number | null): string {
-    return value === null ? "" : String(value);
-}
-
 function span(minutes: number): string {
     if (minutes < 60 || minutes % 60 !== 0) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
     const hours = minutes / 60;
@@ -368,7 +364,7 @@ function describe(
                 const from = dataNumber(data, "from");
                 const to = dataNumber(data, "to");
                 if (from !== null && to !== null) {
-                    return { icon: <ArrowRightLeft />, text: `Moved from ${slotLabel(from)} to ${slotNumber(to)}` };
+                    return { icon: <ArrowRightLeft />, text: `Moved from ${slotLabel(from)} to ${to}` };
                 }
                 if (to !== null) return { icon: <ArrowRightLeft />, text: `Moved to ${slotLabel(to)}` };
                 return { icon: <ArrowRightLeft />, text: from !== null ? `Moved off ${slotLabel(from)}` : "Moved to another bot" };

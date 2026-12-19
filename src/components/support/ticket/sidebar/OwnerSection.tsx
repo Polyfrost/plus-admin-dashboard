@@ -64,8 +64,8 @@ export function OwnerSection() {
     useTrackSidebarDialog(handBack);
     const compact = useSidebarDialogOpen() || selection.active;
     const phone = usePhoneSheet();
-    const limits = useAgentLimits(ticket.ownership === "agent" && access.manage);
-    const replyCap = limits.data?.caps?.replies_per_ticket ?? 10;
+    const limits = useAgentLimits(ticket.ownership === "agent" && access.view);
+    const replyCap = limits.data?.caps?.replies_per_ticket;
 
     const persona = ticket.persona ?? "Frost";
     const ownership = ticket.ownership;
@@ -95,7 +95,7 @@ export function OwnerSection() {
 
     const status = agentState(ticket, { persona, now, draftHeld });
 
-    const agentReplies = ticket.messages.filter((message) => message.author_kind === "agent" && !message.internal && !message.deleted_at).length;
+    const agentReplies = ticket.messages.filter((message) => message.author_kind === "agent" && !message.internal && message.delivery !== "dropped").length;
 
     let title: string;
     let detail: string | null = null;
@@ -103,7 +103,7 @@ export function OwnerSection() {
         title = persona;
         detail = pausedUntil
             ? `Paused by ${pausedBy ?? "staff"} · resumes ${clock(pausedUntil)}`
-            : [`Agent · ${agentReplies} of ${replyCap} replies before a person takes over`, ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
+            : [replyCap ? `Agent · ${agentReplies} of ${replyCap} replies before it goes to the team` : "Agent", ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
                   .filter(Boolean)
                   .join(" · ");
     } else if (owned) {
