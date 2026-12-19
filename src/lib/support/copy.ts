@@ -18,10 +18,8 @@ const ERRORS: Record<string, string> = {
     bot_offline: "Discord is unreachable right now. Try again in a minute.",
     already_linked: "This player's Discord is already linked to a Minecraft account.",
     no_discord: "This contact has no Discord account, so there's nowhere to send the button.",
-    no_slot: "This ticket is waiting for a free support bot on Discord, so the button can't go out yet.",
     issue_filing: "An issue for this ticket is being filed right now. Try again once it's done.",
     unavailable: "The player's account changed while this was saving. Try again.",
-    no_free_slot: "This player has no free ticket slot. All 3 are in use, so merge or close one first.",
     different_contact: "Only tickets from the same player can be merged.",
     draft_stale: "This draft can't be sent anymore. Something newer replaced it, or Frost no longer has the ticket.",
     released: "The fix version can't change, because its release already went out.",
@@ -292,7 +290,6 @@ export function languageLabel(code: string | null | undefined): string {
     return LANGUAGES[code] ?? code;
 }
 
-export function slotLabel(slot: number | null | undefined): string {
-    if (slot === null || slot === undefined) return "Waiting for a free bot";
+export function slotLabel(slot: number): string {
     return `Polyfrost Support ${slot}`;
 }

@@ -16,7 +16,6 @@ export type AgentStateKind =
     | "taken_over"
     | "cut_off"
     | "not_used"
-    | "category_wait"
     | "off"
     | "not_involved"
     | "done";
@@ -96,8 +95,10 @@ function modeFor(ticket: AnyTicket, config: AgentConfigLite | null | undefined):
     if (config.enabled === false) return "off";
     const projectModes = ticket.project_ids.map((id) => config.project_modes?.[id]).filter((mode): mode is AgentMode => !!mode);
     if (projectModes.includes("off")) return "off";
-    const category = ticket.category ? config.category_modes?.[ticket.category] : undefined;
-    return category ?? config.mode ?? null;
+    if (ticket.category) return config.category_modes?.[ticket.category] ?? config.mode ?? null;
+    // The agent picks the category itself, so it takes uncategorised tickets while any category is on.
+    const anyOn = config.mode === "off" ? Object.values(config.category_modes ?? {}).find((mode) => mode !== "off") : undefined;
+    return anyOn ?? config.mode ?? null;
 }
 
 export function agentState(
@@ -152,7 +153,7 @@ export function agentState(
             return {
                 kind: "up_next",
                 label: "Answers next",
-                detail: `The player wrote last. ${persona} answers on its next turn.`,
+                detail: `The player wrote last. ${persona} takes its turn once they stop typing for a bit.`,
                 tone: "violet",
             };
         }
@@ -199,15 +200,6 @@ export function agentState(
 
     const mode = modeFor(ticket, options.config);
     if (options.config?.enabled === false) return { kind: "off", label: "Off", detail: `${persona} is switched off for every ticket right now.`, tone: "red" };
-    const touched = messages.some((message) => message.author_kind === "agent");
-    if (!ticket.category && ticket.ownership === "up_for_grabs" && !touched) {
-        return {
-            kind: "category_wait",
-            label: "Waiting for a category",
-            detail: `The player hasn't picked a category yet. ${persona} can only start after that.`,
-            tone: "gray",
-        };
-    }
     if (mode === "off") {
         return {
             kind: "not_used",
