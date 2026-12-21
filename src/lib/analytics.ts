@@ -49,6 +49,10 @@ export interface OverviewResponse {
     total_users: number;
     new_users: number;
     monthly_active_users: number;
+    /** Every Minecraft account stored, logged in or not. Absent on older deployments. */
+    known_accounts?: number;
+    /** Stored accounts without a login by the end of the period. */
+    never_logged_in?: number;
     owned_items_per_user: OwnedItemsPerUser;
     playtime: Playtime;
     /** Absent on deployments older than linked account analytics. */
@@ -67,6 +71,8 @@ export interface DailyPoint {
     total_users: number;
     playtime_seconds: number;
     sessions: number;
+    /** Most players online at once in any hour. Absent on older deployments. */
+    peak_concurrent?: number;
     cosmetics_acquired: number;
     /** Null without View revenue. */
     cosmetics_acquired_paid: number | null;
@@ -350,6 +356,8 @@ export interface HealthResponse {
  * resets on restart and only covers the instance that answered.
  */
 export interface RealtimeResponse {
+    /** Players in game, each once. Absent on older deployments. */
+    players?: number;
     total: number;
     /** Held by a game client that reported mod/platform details at login. */
     game: number;

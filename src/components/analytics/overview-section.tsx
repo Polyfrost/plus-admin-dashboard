@@ -11,7 +11,9 @@ import {
     Timer,
     UserCheck,
     UserPlus,
+    UserX,
     Users,
+    UsersRound,
 } from "lucide-react";
 import {
     formatDuration,
@@ -218,6 +220,24 @@ export function OverviewSection({
                                     sub={
                                         linked
                                             ? `${percent(linked.linked_users, data.total_users)} of all users`
+                                            : undefined
+                                    }
+                                />
+                                <StatTile
+                                    icon={<UsersRound size={16} />}
+                                    label="Known Minecraft accounts"
+                                    value={optional(data.known_accounts)}
+                                    {...vs((one) => one.known_accounts)}
+                                    sub={`${asOfLabel(data.period.end)} · logged in or not`}
+                                />
+                                <StatTile
+                                    icon={<UserX size={16} />}
+                                    label="Never logged in"
+                                    value={optional(data.never_logged_in)}
+                                    {...vs((one) => one.never_logged_in)}
+                                    sub={
+                                        data.known_accounts !== undefined
+                                            ? `${percent(data.never_logged_in ?? 0, data.known_accounts)} of known accounts`
                                             : undefined
                                     }
                                 />
