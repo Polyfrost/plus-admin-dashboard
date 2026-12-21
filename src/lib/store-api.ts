@@ -89,6 +89,9 @@ export function usePagedQuery<T, R extends Paged<T> = Paged<T>>(path: string, si
     const page = at.path === path ? at.page : 1;
     const separator = path.includes("?") ? "&" : "?";
     const query = useAdminQuery<R>(`${path}${separator}page=${page}&nb=${size}`, true, true, key);
+    // The last row of the last page can go away, e.g. deleted or filtered out.
+    const lastPage = query.data && !query.isPlaceholderData ? Math.max(1, query.data.total_pages) : page;
+    if (page > lastPage) setAt({ path, page: lastPage });
     return { ...query, page, setPage: (next: number) => setAt({ path, page: next }) };
 }
 

@@ -5,11 +5,11 @@ import { useAdminMutation, usePagedQuery } from "@/lib/store-api";
 import { useRequiredMe } from "@/lib/session";
 import { KEY_FORBIDDEN, PERMISSIONS, Perm, has, permissionLabels } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Badge, DeleteButton, PermissionPicker, ErrorBanner, Field, Pager, Table, inputClass } from "@/components/store/shared";
+import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar } from "@/components/store/kit";
+import { useDebounced } from "@/components/gift-codes/api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 interface TokenInfo {
@@ -22,8 +22,34 @@ interface TokenInfo {
     revoked_at: string | null;
 }
 
+const STATUSES = [
+    { value: "active", label: "Active" },
+    { value: "revoked", label: "Revoked" },
+] as const;
+
+const PERMISSION_OPTIONS = PERMISSIONS.filter(({ key }) => (Perm[key] & KEY_FORBIDDEN) === 0n).map(({ key, label }) => ({
+    value: Perm[key].toString(),
+    label,
+}));
+
+interface TokenFilters {
+    search?: string;
+    status?: (typeof STATUSES)[number]["value"];
+    permissions?: string;
+}
+
+function tokensPath({ search, status, permissions }: TokenFilters): string {
+    const params = new URLSearchParams();
+    if (search?.trim()) params.set("search", search.trim());
+    if (status) params.set("status", status);
+    if (permissions) params.set("permissions", permissions);
+    return params.size ? `/v1/tokens?${params}` : "/v1/tokens";
+}
+
 export function TokensPanel() {
-    const tokens = usePagedQuery<TokenInfo>("/v1/tokens");
+    const [filters, setFilters] = useState<TokenFilters>({});
+    const search = useDebounced(filters.search, 300);
+    const tokens = usePagedQuery<TokenInfo>(tokensPath({ ...filters, search }));
     const [creating, setCreating] = useState(false);
     const [revoking, setRevoking] = useState<TokenInfo | null>(null);
     const revoke = useAdminMutation<number>((id) => ({ method: "DELETE", path: `/v1/tokens/${id}` }));
@@ -42,23 +68,33 @@ export function TokensPanel() {
                 </Button>
             </div>
 
+            <Toolbar>
+                <SearchBox
+                    value={filters.search ?? ""}
+                    onChange={(next) => setFilters({ ...filters, search: next || undefined })}
+                    placeholder="Search labels"
+                />
+                <FilterSelect
+                    label="Status"
+                    value={filters.status}
+                    onChange={(status) => setFilters({ ...filters, status })}
+                    options={STATUSES}
+                    all="Any status"
+                />
+                <FilterSelect
+                    label="Permission"
+                    value={filters.permissions}
+                    onChange={(permissions) => setFilters({ ...filters, permissions })}
+                    options={PERMISSION_OPTIONS}
+                    all="Any permission"
+                />
+            </Toolbar>
+
             <ErrorBanner error={tokens.error ?? revoke.error} />
             {tokens.isPending ? (
-                <div className="flex flex-col gap-2">
-                    {Array.from({ length: 4 }, (_, i) => (
-                        <Skeleton key={i} className="h-11" />
-                    ))}
-                </div>
+                <ListSkeleton />
             ) : !tokens.data?.items.length && !tokens.error ? (
-                <Empty className="border border-dashed">
-                    <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <KeyRound />
-                        </EmptyMedia>
-                        <EmptyTitle>No API tokens</EmptyTitle>
-                        <EmptyDescription>Create one for a service that calls the API as itself.</EmptyDescription>
-                    </EmptyHeader>
-                </Empty>
+                <EmptyList filtered={Object.values(filters).some(Boolean)} noun="API tokens" onReset={() => setFilters({})} />
             ) : (
                 <Table headers={["Label", "Permissions", "Exempt prefixes", "Created", "Status", ""]} empty={false}>
                     {tokens.data?.items.map((token) => (
