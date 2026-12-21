@@ -8,7 +8,7 @@ import { alphaBounds, captureFitted } from "./capture";
 import { petOptions } from "./manifest";
 import { coverPng, loadNameplate, nameplateEngine, variantOf } from "./nameplateRaster";
 import { previewError } from "./SessionPreview";
-import { COSMETIC_ONLY, defaultPreset, frameView, presetById, union, type Rect, type Region } from "./presets";
+import { COSMETIC_ONLY, frameView, presetById, union, type Rect, type Region } from "./presets";
 import { blobOf, bundleFiles, looseFiles, resolveEntries, type Entry, type PreviewSource } from "./source";
 
 const STEP = 1 / 30;
@@ -37,8 +37,8 @@ export interface CoverRequest {
     /** Where a legacy model attaches. */
     bodySlot?: string | null;
     slim?: boolean;
-    /** A preset id; the type's own when unset. */
-    preset?: string | null;
+    /** A preset id. */
+    preset: string;
 }
 
 let wasm: Promise<WebAssembly.Exports> | null = null;
@@ -92,7 +92,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
     const seconds = request?.seconds ?? null;
     const bodySlot = request?.bodySlot ?? null;
     const slim = request?.slim;
-    const preset = request?.preset ?? null;
+    const preset = request?.preset ?? "";
 
     useEffect(() => {
         if (!source) {
@@ -122,10 +122,9 @@ async function drawCover({ source, type, variantKey = null, seconds = null, skip
     const entries = await resolveEntries(source);
     const files = bundleFiles(entries) ?? (type === "emote" ? looseFiles(entries) : null);
     const skip = skipsPlayer(type, skipPlayer ?? null);
-    const framing = { preset: preset ?? defaultPreset(type, bodySlot), skipPlayer: skip };
     if (!files) {
         if (type === "nameplate") throw new Error("Nameplates need a bundle with a manifest.json");
-        return drawLegacy(entries, bodySlot ?? previewSlot(type), seconds, framing, slim);
+        return drawLegacy(entries, bodySlot ?? previewSlot(type), seconds, preset, skip, slim);
     }
     if (type === "nameplate") {
         const plate = loadNameplate(await nameplateEngine(), files);
@@ -138,7 +137,7 @@ async function drawCover({ source, type, variantKey = null, seconds = null, skip
         }
     }
     try {
-        return await drawScene(files, type, variantKey, seconds, framing, slim);
+        return await drawScene(files, type, variantKey, seconds, preset, skip, slim);
     } catch (error) {
         throw new Error(previewError(error));
     }
@@ -149,10 +148,10 @@ async function drawScene(
     type: string,
     variantKey: string | null,
     seconds: number | null,
-    framing: Framing,
+    preset: string,
+    skipPlayer: boolean,
     slim: boolean,
 ): Promise<Blob> {
-    const { skipPlayer } = framing;
     const [exports, image] = await Promise.all([sharedWasm(), sharedSkin()]);
     const canvas = hiddenCanvas();
     let time = 0;
@@ -208,7 +207,7 @@ async function drawScene(
             }
         }
         const shown = skipPlayer ? hiddenSkin() : image;
-        const camera = frame(canvas, player.camera, framing, (view, hidePlayer) => {
+        const camera = frame(canvas, player.camera, preset, skipPlayer, (view, hidePlayer) => {
             player!.camera = { ...player!.camera, ...view };
             player!.setSkin(hidePlayer ? hiddenSkin() : shown, { index: 0 });
             player!.render();
@@ -237,10 +236,10 @@ async function drawLegacy(
     entries: Entry[],
     bodySlot: string,
     seconds: number | null,
-    framing: Framing,
+    preset: string,
+    skipPlayer: boolean,
     slim: boolean,
 ): Promise<Blob> {
-    const { skipPlayer } = framing;
     const image = await sharedSkin();
     const canvas = hiddenCanvas();
     try {
@@ -267,7 +266,7 @@ async function drawLegacy(
             throw new Error("Nothing to draw in this file");
         }
         const at = seconds ?? EMOTE_AT;
-        const camera = frame(canvas, MEASURE, framing, (view, hidePlayer) => {
+        const camera = frame(canvas, MEASURE, preset, skipPlayer, (view, hidePlayer) => {
             renderer.setVisible(PLAYER, !skipPlayer && !hidePlayer);
             renderer.draw(view, at);
         });
@@ -280,13 +279,8 @@ async function drawLegacy(
     }
 }
 
-interface Framing {
-    preset: string;
-    skipPlayer: boolean;
-}
-
 /** Measures the scene from the preset's side, then frames what the preset fits. */
-function frame(canvas: HTMLCanvasElement, from: Camera, { preset: id, skipPlayer }: Framing, draw: (view: Camera, hidePlayer: boolean) => void): Camera {
+function frame(canvas: HTMLCanvasElement, from: Camera, id: string, skipPlayer: boolean, draw: (view: Camera, hidePlayer: boolean) => void): Camera {
     const preset = presetById(id);
     const { fit, margin } = skipPlayer ? COSMETIC_ONLY : preset;
     const view: Camera = { ...from, yaw: preset.yaw, pitch: 0, distance: Math.max(from.distance, MEASURE.distance) };

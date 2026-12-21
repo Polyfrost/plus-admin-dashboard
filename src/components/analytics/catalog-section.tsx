@@ -50,13 +50,14 @@ const itemName = (item: CatalogItem) =>
           ? `Group #${item.group_id}`
           : `Cosmetic #${item.cosmetic_id}`;
 
+const total = (items: CatalogItem[], read: (item: CatalogItem) => number) => items.reduce((sum, item) => sum + read(item), 0);
+
 /** How the items were acquired; Other is what the bands don't cover. */
 function acquisitionSources(items: CatalogItem[], salesKnown: boolean) {
-    const total = (read: (item: CatalogItem) => number) => items.reduce((sum, item) => sum + read(item), 0);
-    const paid = total((item) => item.acquisitions_paid ?? 0);
-    const free = total((item) => item.acquisitions_free ?? 0);
-    const granted = total((item) => item.acquisitions_granted);
-    const event = total((item) => item.acquisitions_event);
+    const paid = total(items, (item) => item.acquisitions_paid ?? 0);
+    const free = total(items, (item) => item.acquisitions_free ?? 0);
+    const granted = total(items, (item) => item.acquisitions_granted);
+    const event = total(items, (item) => item.acquisitions_event);
     return [
         ...(salesKnown
             ? [
@@ -69,7 +70,7 @@ function acquisitionSources(items: CatalogItem[], salesKnown: boolean) {
         {
             key: "other",
             label: salesKnown ? "Other" : "Purchases & other",
-            value: Math.max(0, total((item) => item.acquisitions) - paid - free - granted - event),
+            value: Math.max(0, total(items, (item) => item.acquisitions) - paid - free - granted - event),
         },
     ];
 }
@@ -160,16 +161,15 @@ export function CatalogSection({
                               ? formatMinor(value)
                               : formatNumber(value);
 
-                    const total = (read: (item: CatalogItem) => number) =>
-                        items.reduce((sum, item) => sum + read(item), 0);
-                    const views = total((item) => item.views);
-                    const acquisitions = total((item) => item.acquisitions);
-                    const paid = total((item) => item.acquisitions_paid ?? 0);
-                    const free = total((item) => item.acquisitions_free ?? 0);
-                    const granted = total((item) => item.acquisitions_granted);
-                    const event = total((item) => item.acquisitions_event);
-                    const revenue = total((item) => item.revenue_minor ?? 0);
+                    const views = total(items, (item) => item.views);
+                    const acquisitions = total(items, (item) => item.acquisitions);
+                    const paid = total(items, (item) => item.acquisitions_paid ?? 0);
+                    const free = total(items, (item) => item.acquisitions_free ?? 0);
+                    const granted = total(items, (item) => item.acquisitions_granted);
+                    const event = total(items, (item) => item.acquisitions_event);
+                    const revenue = total(items, (item) => item.revenue_minor ?? 0);
                     const returned = total(
+                        items,
                         (item) => (item.refunded ?? 0) + (item.charged_back ?? 0),
                     );
 
