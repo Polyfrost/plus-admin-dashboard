@@ -23,11 +23,12 @@ import { PlayerOrdersTab } from "./PlayerOrders";
 import { PlayerInventoryTab } from "./PlayerInventory";
 import { PlayerSocialTab } from "./PlayerSocial";
 import { PlayerActivityTab } from "./PlayerActivity";
+import { PlayerDevicesTab } from "./PlayerDevices";
 import { ImpersonateButton } from "./ImpersonateButton";
 import { ImpersonationTokenCard } from "@/components/moderation/impersonations";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 
-export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity", "history"] as const;
+export const PROFILE_VIEWS = ["overview", "purchases", "subscriptions", "cosmetics", "social", "activity", "devices", "history"] as const;
 export type ProfileView = (typeof PROFILE_VIEWS)[number];
 
 export function PlayerProfile({
@@ -110,6 +111,7 @@ export function PlayerProfile({
                     <TabsTrigger value="cosmetics" className="flex-none">Cosmetics</TabsTrigger>
                     <TabsTrigger value="social" className="flex-none">Social</TabsTrigger>
                     <TabsTrigger value="activity" className="flex-none">Activity</TabsTrigger>
+                    <TabsTrigger value="devices" className="flex-none">Devices</TabsTrigger>
                     {canHistory && <TabsTrigger value="history" className="flex-none">History</TabsTrigger>}
                 </TabsList>
                 <TabsContent value="overview" className="pt-3">
@@ -132,6 +134,9 @@ export function PlayerProfile({
                 </TabsContent>
                 <TabsContent value="activity" className="pt-3">
                     <PlayerActivityTab uuid={uuid} catalog={catalog} />
+                </TabsContent>
+                <TabsContent value="devices" className="pt-3">
+                    <PlayerDevicesTab uuid={uuid} />
                 </TabsContent>
                 {canHistory && (
                     <TabsContent value="history" className="pt-3">
