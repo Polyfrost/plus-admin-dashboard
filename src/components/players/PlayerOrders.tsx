@@ -11,7 +11,7 @@ import {
 } from "@/lib/players-api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge, Block, ErrorBanner, Fact, Muted, PlayerLink, Table } from "@/components/store/shared";
+import { Badge, Block, ErrorBanner, Fact, Muted, PlayerLink, ProviderTransactionId, Table } from "@/components/store/shared";
 
 export function PlayerOrdersTab({ uuid }: { uuid: string }) {
     const orders = usePlayerOrders(uuid);
@@ -174,7 +174,10 @@ function OrderRow({ order, redemptions, uuid }: { order: PlayerOrder; redemption
                     </span>
                     {order.provider_transaction_id && (
                         <span>
-                            Provider id <span className="font-mono select-all">{order.provider_transaction_id}</span>
+                            Provider id{" "}
+                            <span className="font-mono select-all">
+                                <ProviderTransactionId provider={order.provider} id={order.provider_transaction_id} />
+                            </span>
                         </span>
                     )}
                 </div>
