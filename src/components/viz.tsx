@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Download, Flag, Info } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Flag, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +28,7 @@ import {
 } from "recharts";
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
+import { sortedOrder, type SortValue } from "@/lib/table-sort";
 import {
     placeMarkers,
     type ChartMarker,
@@ -823,6 +824,8 @@ export function Heatmap({
 export interface TableData {
     columns: string[];
     rows: ReactNode[][];
+    /** Raw cells parallel to `rows`; makes the headers sortable. */
+    sortValues?: SortValue[][];
 }
 
 /**
@@ -876,6 +879,22 @@ function DataTable({
     data: TableData;
     maxHeight?: string | undefined;
 }) {
+    const [sort, setSort] = useState<{ column: number; desc: boolean } | null>(null);
+    const values = data.sortValues;
+    const order =
+        sort && values
+            ? sortedOrder(values, sort.column, sort.desc)
+            : data.rows.map((_, index) => index);
+    const toggle = (column: number) =>
+        setSort((current) =>
+            current?.column === column
+                ? { column, desc: !current.desc }
+                : {
+                      column,
+                      desc: values?.some((row) => typeof row[column] === "number") ?? false,
+                  },
+        );
+
     return (
         <div className="overflow-auto rounded-lg border" style={{ maxHeight }}>
             <table className="w-full text-left text-sm">
@@ -885,12 +904,38 @@ function DataTable({
                             <th
                                 key={column}
                                 scope="col"
+                                aria-sort={
+                                    !values
+                                        ? undefined
+                                        : sort?.column !== index
+                                          ? "none"
+                                          : sort.desc
+                                            ? "descending"
+                                            : "ascending"
+                                }
                                 className={cn(
                                     "px-3 py-2 font-medium whitespace-nowrap",
                                     index !== 0 && "text-right",
                                 )}
                             >
-                                {column}
+                                {values ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggle(index)}
+                                        className="inline-flex items-center gap-1 hover:text-foreground"
+                                    >
+                                        {column}
+                                        {sort?.column !== index ? (
+                                            <ArrowUpDown className="size-3 opacity-50" />
+                                        ) : sort.desc ? (
+                                            <ArrowDown className="size-3" />
+                                        ) : (
+                                            <ArrowUp className="size-3" />
+                                        )}
+                                    </button>
+                                ) : (
+                                    column
+                                )}
                             </th>
                         ))}
                     </tr>
@@ -906,12 +951,12 @@ function DataTable({
                             </td>
                         </tr>
                     )}
-                    {data.rows.map((row, rowIndex) => (
+                    {order.map((rowIndex) => (
                         <tr
                             key={rowIndex}
                             className="border-b last:border-0 hover:bg-muted/40"
                         >
-                            {row.map((cell, cellIndex) => (
+                            {data.rows[rowIndex].map((cell, cellIndex) => (
                                 <td
                                     key={cellIndex}
                                     className={cn(
