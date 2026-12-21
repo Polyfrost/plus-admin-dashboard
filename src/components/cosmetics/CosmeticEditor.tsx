@@ -29,6 +29,7 @@ import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
+import { CosmeticCatalog } from "@/components/analytics/catalog-section";
 import { CountFailed, Counting, formatCount, plural, useImpact } from "@/components/impact";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -90,6 +91,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
     const multi = unit.variants.length > 1;
     const hiddenNameplate = unit.type === "nameplate" && !unit.enabled;
     const canHistory = useCanSeeHistory();
+    const canAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
 
     return (
         <>
@@ -112,6 +114,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     <TabsTrigger value="preview">Preview & cover</TabsTrigger>
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
+                    {canAnalytics && <TabsTrigger value="analytics">Analytics</TabsTrigger>}
                     {canHistory && <TabsTrigger value="history">History</TabsTrigger>}
                     <TabsTrigger value="danger" className="text-destructive data-active:text-destructive dark:text-destructive dark:data-active:text-destructive">
                         <TriangleAlert />
@@ -143,6 +146,11 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     )}
                     <VariantForm key={variant.id} variant={variant} siblings={unit.variants} grouped={grouped} />
                 </TabsContent>
+                {canAnalytics && (
+                    <TabsContent value="analytics">
+                        <CosmeticCatalog cosmeticId={unit.first.id} />
+                    </TabsContent>
+                )}
                 {canHistory && (
                     <TabsContent value="history">
                         <AuditHistory kind="cosmetic" id={unit.first.id} also={unit.variants.map((v) => v.id)} extra={unit.group_id !== null ? [`cosmetic_group:${unit.group_id}`] : []} name={unit.name} />
