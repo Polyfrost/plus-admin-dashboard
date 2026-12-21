@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Activity, Globe, MapPinOff, Users } from "lucide-react";
 import {
-    correlation,
     countryName,
     formatDayLabel,
     formatDuration,
@@ -12,7 +11,8 @@ import {
     formatRate,
     toHours,
     type CountriesResponse,
-    type CountrySummary,
+    type EngagementResponse,
+    type OrdersResponse,
 } from "@/lib/analytics";
 import { rangeLabel } from "@/lib/analytics-range";
 import {
@@ -20,12 +20,19 @@ import {
     type QueryOptions,
 } from "@/lib/analytics-query";
 import {
+    METRIC_GROUPS,
+    activityView,
+    retentionView,
+    revenueView,
+    type CountryView,
+} from "@/lib/country-metrics";
+import { WorldMap } from "@/components/analytics/world-map";
+import {
     ChartCard,
+    HBarList,
     Heatmap,
     LineChart,
-    PieChart,
     SERIES_COLORS,
-    ScatterChart,
     Section,
     StatTile,
     type ChartSeries,
@@ -33,7 +40,9 @@ import {
 import {
     Select,
     SelectContent,
+    SelectGroup,
     SelectItem,
+    SelectLabel,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
@@ -48,38 +57,30 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** Countries the peak-hour heatmap shows. */
 const HEATMAP_COUNTRIES = 12;
 
-const SORTS: {
-    id: string;
-    label: string;
-    read: (row: CountrySummary) => number;
-}[] = [
-    { id: "active", label: "Active player-days", read: (row) => row.active_player_days },
-    { id: "new", label: "New users", read: (row) => row.new_users },
-    { id: "playtime", label: "Playtime", read: (row) => row.playtime_seconds },
-    { id: "sessions", label: "Sessions", read: (row) => row.sessions },
-    {
-        id: "session",
-        label: "Average session",
-        read: (row) => row.average_session_seconds ?? -1,
-    },
-    {
-        id: "per_day",
-        label: "Playtime per active day",
-        read: (row) => row.playtime_per_active_day_seconds ?? -1,
-    },
-    { id: "peak", label: "Peak concurrent", read: (row) => row.peak_concurrent },
-];
-
 export function CountriesSection({
     query,
     fetch,
+    canSeeRevenue,
 }: {
     query: UseQueryResult<CountriesResponse>;
     /** The range's options, for the per-country series. */
     fetch: QueryOptions;
+    canSeeRevenue: boolean;
 }) {
     const [chosen, setCountry] = useState("");
-    const [sort, setSort] = useState("active");
+    const [metricId, setMetric] = useState("active");
+    const groups = METRIC_GROUPS.filter((one) => one.source !== "revenue" || canSeeRevenue);
+    const group = groups.find((one) => one.metrics.some(({ id }) => id === metricId)) ?? groups[0];
+    const metric = group.metrics.find((one) => one.id === metricId) ?? group.metrics[0];
+
+    const retention = useAnalyticsQuery<EngagementResponse>("/retention/engagement", {
+        ...fetch,
+        enabled: fetch.enabled && group.source === "retention",
+    });
+    const orders = useAnalyticsQuery<OrdersResponse>("/orders", {
+        ...fetch,
+        enabled: fetch.enabled && group.source === "revenue",
+    });
     const known = (query.data?.countries ?? []).filter((row) => row.country);
     const country = known.some((row) => row.country === chosen) ? chosen : (known[0]?.country ?? "");
 
@@ -89,12 +90,92 @@ export function CountriesSection({
         params: { ...fetch.params, country },
     });
 
+    const map = (view: CountryView, dimmed: boolean) => (
+        <div className={`flex flex-col gap-4 ${dimmed ? "opacity-50" : ""}`}>
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-4">
+                <ChartCard
+                    title={`${metric.label} by country`}
+                    subtitle={`${group.basis} · click a country to chart its days below`}
+                    className="xl:col-span-3"
+                >
+                    <WorldMap
+                        label={metric.label}
+                        values={view.values}
+                        format={metric.format}
+                        totals={!metric.sample}
+                        selected={country}
+                        onSelect={(code) => {
+                            if (known.some((row) => row.country === code)) setCountry(code);
+                        }}
+                    />
+                </ChartCard>
+                <ChartCard title="Top countries">
+                    <HBarList
+                        items={view.values
+                            .filter((one) => !one.thin && (one.value ?? 0) > 0)
+                            .map((one) => ({
+                                key: one.code,
+                                label: countryName(one.code),
+                                value: one.value ?? 0,
+                            }))}
+                        formatValue={metric.format}
+                    />
+                </ChartCard>
+            </div>
+            <ChartCard
+                title="Every country"
+                subtitle={`Sorted by ${metric.label.toLowerCase()}`}
+                tableMaxHeight="32rem"
+                table={{
+                    columns: ["Country", ...view.columns],
+                    rows: view.rows.map((row) => [countryName(row.code), ...row.cells]),
+                }}
+            />
+        </div>
+    );
+
     return (
         <Section
             id="countries"
             title="Countries"
             description="Each player is counted under the country their client reported that day, else their last known location; Unknown means neither. Active means playtime that day, matching DAU in the daily series, so active player-days summed over countries equals the range's summed DAU. Distinct players across the whole range are not available per country, only per day. Playtime comes from daily playtime; sessions, peak concurrency and peak hours come from play sessions, a player with two clients open counting once. Hours are UTC."
         >
+            <div>
+                <Select value={metric.id} onValueChange={setMetric}>
+                    <SelectTrigger aria-label="Analytics to map" className="min-w-56">
+                        <Globe className="text-muted-foreground" />
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {groups.map((one) => (
+                            <SelectGroup key={one.source}>
+                                <SelectLabel>{one.label}</SelectLabel>
+                                {one.metrics.map((option) => (
+                                    <SelectItem key={option.id} value={option.id}>
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectGroup>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            {group.source === "activity" && (
+                <SectionBody query={query} what="countries">
+                    {(data, dimmed) => map(activityView(metric.id, data.countries), dimmed)}
+                </SectionBody>
+            )}
+            {group.source === "retention" && (
+                <SectionBody query={retention} what="retention by country">
+                    {(data, dimmed) => map(retentionView(metric.id, data.by_country), dimmed)}
+                </SectionBody>
+            )}
+            {group.source === "revenue" && (
+                <SectionBody query={orders} what="revenue by country">
+                    {(data, dimmed) => map(revenueView(metric.id, data.countries), dimmed)}
+                </SectionBody>
+            )}
+
             <SectionBody query={query} what="countries">
                 {(data, dimmed) => {
                     const rows = data.countries;
@@ -102,11 +183,6 @@ export function CountriesSection({
                         (sum, row) => sum + row.active_player_days,
                         0,
                     );
-                    const sortBy = SORTS.find((one) => one.id === sort) ?? SORTS[0];
-                    const sorted = [...rows].sort(
-                        (a, b) => sortBy.read(b) - sortBy.read(a),
-                    );
-
                     const loadedPeaks = rows
                         .filter((row) => row.country && row.peak_hours.some((days) => days > 0))
                         .slice(0, HEATMAP_COUNTRIES)
@@ -116,29 +192,6 @@ export function CountriesSection({
                         }));
                     const peakCounts = loadedPeaks.map(
                         (row) => rows.find((one) => one.country === row.code)!.peak_hours,
-                    );
-
-                    const scattered = rows.filter(
-                        (row) => row.country && row.average_session_seconds != null,
-                    );
-                    const r = correlation(
-                        scattered.map((row) => row.average_daily_active),
-                        scattered.map((row) => row.average_session_seconds ?? 0),
-                    );
-
-                    const controls = (
-                        <Select value={sort} onValueChange={setSort}>
-                            <SelectTrigger size="sm" aria-label="Sort countries by">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {SORTS.map((option) => (
-                                    <SelectItem key={option.id} value={option.id}>
-                                        Sort by {option.label.toLowerCase()}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
                     );
 
                     return (
@@ -185,62 +238,6 @@ export function CountriesSection({
                                 />
                             </TileGrid>
 
-                            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                                <ChartCard
-                                    title="Share of activity"
-                                    subtitle="Active player-days per country"
-                                    table={{
-                                        columns: ["Country", "Active player-days", "Share"],
-                                        rows: rows.map((row) => [
-                                            countryName(row.country),
-                                            formatNumber(row.active_player_days),
-                                            formatRate(row.share_of_activity),
-                                        ]),
-                                    }}
-                                >
-                                    <PieChart
-                                        items={rows.map((row) => ({
-                                            key: row.country,
-                                            label: countryName(row.country),
-                                            value: row.active_player_days,
-                                        }))}
-                                    />
-                                </ChartCard>
-
-                                <ChartCard
-                                    title="Session length vs daily actives"
-                                    subtitle={`One dot per known country${r === null ? "" : ` · Pearson r = ${r.toFixed(2)}`}`}
-                                    table={{
-                                        columns: [
-                                            "Country",
-                                            "Average daily active",
-                                            "Average session",
-                                        ],
-                                        rows: scattered.map((row) => [
-                                            countryName(row.country),
-                                            row.average_daily_active.toFixed(1),
-                                            optional(
-                                                row.average_session_seconds,
-                                                formatDuration,
-                                            ),
-                                        ]),
-                                    }}
-                                >
-                                    <ScatterChart
-                                        points={scattered.map((row) => ({
-                                            key: row.country,
-                                            label: countryName(row.country),
-                                            x: row.average_daily_active,
-                                            y: (row.average_session_seconds ?? 0) / 60,
-                                        }))}
-                                        xLabel="Average daily active players"
-                                        yLabel="Average session (min)"
-                                        formatX={(value) => value.toFixed(1)}
-                                        formatY={(value) => `${value.toFixed(0)}m`}
-                                    />
-                                </ChartCard>
-                            </div>
-
                             <ChartCard
                                 title="When each country peaks"
                                 subtitle={`How many days each country's peak concurrency fell in each UTC hour · the ${loadedPeaks.length} busiest known countries`}
@@ -271,46 +268,6 @@ export function CountriesSection({
                                     />
                                 )}
                             </ChartCard>
-
-                            <ChartCard
-                                title="Every country"
-                                actions={controls}
-                                tableMaxHeight="32rem"
-                                table={{
-                                    columns: [
-                                        "Country",
-                                        "Active player-days",
-                                        "Avg daily active",
-                                        "Share",
-                                        "New users",
-                                        "Playtime",
-                                        "Sessions",
-                                        "Avg session",
-                                        "Playtime / active day",
-                                        "Peak concurrent",
-                                        "Usual peak hour",
-                                    ],
-                                    rows: sorted.map((row) => [
-                                        countryName(row.country),
-                                        formatNumber(row.active_player_days),
-                                        row.average_daily_active.toFixed(1),
-                                        formatRate(row.share_of_activity),
-                                        formatNumber(row.new_users),
-                                        formatDuration(row.playtime_seconds),
-                                        formatNumber(row.sessions),
-                                        optional(
-                                            row.average_session_seconds,
-                                            formatDuration,
-                                        ),
-                                        optional(
-                                            row.playtime_per_active_day_seconds,
-                                            formatDuration,
-                                        ),
-                                        formatNumber(row.peak_concurrent),
-                                        optional(row.usual_peak_hour, formatHourOfDay),
-                                    ]),
-                                }}
-                            />
                         </div>
                     );
                 }}
