@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Repeat } from "lucide-react";
 import { Renderer, type Camera } from "@/vendor/plusrenderer/index.js";
-import skinUrl from "@/vendor/plusrenderer/skin.png";
+import skinUrl from "./preview/steve.png";
 import { rendererSlot, skipsPlayer } from "@/lib/cosmetics-api";
 import { captureSquare } from "./preview/capture";
 import { inspectManifest, type ManifestInfo } from "./preview/manifest";

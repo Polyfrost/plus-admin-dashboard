@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Renderer } from "@/vendor/plusrenderer/index.js";
 import { instantiate } from "@/vendor/plusrenderer/nameplate.js";
 import { PreviewPlayer, projectPoint, type Camera, type EmoteSession } from "@/vendor/plusrenderer/preview.js";
-import skinUrl from "@/vendor/plusrenderer/skin.png";
+import skinUrl from "./steve.png";
 import { coverProblems, previewSlot, rendererSlot, skipsPlayer } from "@/lib/cosmetics-api";
 import { alphaBounds, captureFitted } from "./capture";
 import { petOptions } from "./manifest";
