@@ -216,9 +216,7 @@ function AppSidebar() {
         setCollapsed(next);
         try {
             localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-        } catch {
-            /* private window — still applies for this tab */
-        }
+        } catch {}
     };
     const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
         .map((page) => page.to)
