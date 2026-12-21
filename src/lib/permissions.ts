@@ -89,6 +89,7 @@ export const NAV = [
                     Perm.MANAGE_DISCOUNTS |
                     Perm.MANAGE_REFERRALS,
             },
+            { to: "/gift-codes", label: "Gift codes", icon: "gift", perm: Perm.MANAGE_EVENTS },
         ],
     },
     {
@@ -101,7 +102,6 @@ export const NAV = [
                 perm: Perm.MANAGE_COSMETICS | Perm.MANAGE_PLAYERS | Perm.VIEW_PLAYERS,
             },
             { to: "/events", label: "Events", icon: "calendar", perm: Perm.MANAGE_EVENTS },
-            { to: "/gift-codes", label: "Gift codes", icon: "gift", perm: Perm.MANAGE_EVENTS },
             { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
             { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
             { to: "/reports", label: "Reports", icon: "flag", perm: Perm.VIEW_REPORTS },
