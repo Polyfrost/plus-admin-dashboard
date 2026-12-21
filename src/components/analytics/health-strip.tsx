@@ -69,21 +69,7 @@ export function HealthStrip({
                     {status.label}
                 </span>
                 {realtime.data?.players !== undefined && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <span tabIndex={0} className="rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-                                <Fact
-                                    label="Online now"
-                                    value={`${formatNumber(realtime.data.players)} players`}
-                                />
-                            </span>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                            Players in game right now, each counted once, the
-                            same way peak concurrent is counted. Refreshes every
-                            15s.
-                        </TooltipContent>
-                    </Tooltip>
+                    <Fact label="Online now" value={`${formatNumber(realtime.data.players)} players`} />
                 )}
                 {realtime.data && (
                     <Tooltip>
