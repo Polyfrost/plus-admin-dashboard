@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import {
     ArrowLeft,
     CalendarDays,
+    ChevronDown,
     Gift,
     ChartColumn,
     ChevronsUpDown,
@@ -37,6 +38,7 @@ import {
     Users,
     type LucideIcon,
 } from "lucide-react";
+import { Collapsible } from "radix-ui";
 import { ENV_OPTIONS, meKey, signOut, useMe, useSession } from "@/lib/session";
 import { finishMicrosoftSignIn, isMicrosoftCallback } from "@/lib/microsoft";
 import { NAV, hasAny, toHex } from "@/lib/permissions";
@@ -66,6 +68,7 @@ import {
     SidebarProvider,
     SidebarRail,
     SidebarTrigger,
+    useSidebar,
 } from "@/components/ui/sidebar";
 import {
     DropdownMenu,
@@ -114,6 +117,17 @@ const ICONS: Record<string, LucideIcon> = {
     flag: Flag,
     history: History,
 };
+
+const COLLAPSED_KEY = "sidebar.collapsedGroups";
+
+function readCollapsed(): string[] {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+        return Array.isArray(value) ? value.filter((label) => typeof label === "string") : [];
+    } catch {
+        return [];
+    }
+}
 
 function RootRoute() {
     const queryClient = useQueryClient();
@@ -194,6 +208,18 @@ function AppSidebar() {
     const away = useAwayDot(me.permissions);
     const [activity, setActivity] = useState(false);
     const [clients, setClients] = useState(false);
+    const [collapsed, setCollapsed] = useState(readCollapsed);
+    const sidebar = useSidebar();
+    const iconOnly = sidebar.state === "collapsed" && !sidebar.isMobile;
+    const setGroupOpen = (label: string, open: boolean) => {
+        const next = open ? collapsed.filter((other) => other !== label) : [...collapsed, label];
+        setCollapsed(next);
+        try {
+            localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+        } catch {
+            /* private window — still applies for this tab */
+        }
+    };
     const activeTo = NAV.flatMap((section): readonly { to: string }[] => section.pages)
         .map((page) => page.to)
         .filter((to) => pathname.startsWith(to))
@@ -223,40 +249,58 @@ function AppSidebar() {
                     const pages = section.pages.filter((page) => hasAny(me.permissions, page.perm));
                     if (!pages.length) return null;
                     return (
-                        <SidebarGroup key={section.label}>
-                            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
-                            <SidebarMenu>
-                                {pages.map((page) => {
-                                    const Icon = ICONS[page.icon];
-                                    const badge = badges[page.to];
-                                    return (
-                                        <SidebarMenuItem key={page.to}>
-                                            <SidebarMenuButton
-                                                asChild
-                                                tooltip={page.label}
-                                                isActive={page.to === activeTo}
-                                            >
-                                                <Link to={page.to}>
-                                                    <Icon />
-                                                    <span>{page.label}</span>
-                                                </Link>
-                                            </SidebarMenuButton>
-                                            {badge && (
-                                                <SidebarMenuBadge
-                                                    className={
-                                                        badge.hot
-                                                            ? "right-2 rounded-[6px] bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"
-                                                            : "right-2 rounded-[6px] text-sidebar-foreground"
-                                                    }
-                                                >
-                                                    {badge.text}
-                                                </SidebarMenuBadge>
-                                            )}
-                                        </SidebarMenuItem>
-                                    );
-                                })}
-                            </SidebarMenu>
-                        </SidebarGroup>
+                        <Collapsible.Root
+                            key={section.label}
+                            asChild
+                            disabled={iconOnly}
+                            open={iconOnly || !collapsed.includes(section.label)}
+                            onOpenChange={(open) => setGroupOpen(section.label, open)}
+                        >
+                            <SidebarGroup className="group/collapsible">
+                                <SidebarGroupLabel
+                                    asChild
+                                    className="w-full hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                                >
+                                    <Collapsible.Trigger>
+                                        {section.label}
+                                        <ChevronDown className="ml-auto transition-transform group-data-[state=closed]/collapsible:-rotate-90" />
+                                    </Collapsible.Trigger>
+                                </SidebarGroupLabel>
+                                <Collapsible.Content asChild>
+                                    <SidebarMenu>
+                                        {pages.map((page) => {
+                                            const Icon = ICONS[page.icon];
+                                            const badge = badges[page.to];
+                                            return (
+                                                <SidebarMenuItem key={page.to}>
+                                                    <SidebarMenuButton
+                                                        asChild
+                                                        tooltip={page.label}
+                                                        isActive={page.to === activeTo}
+                                                    >
+                                                        <Link to={page.to}>
+                                                            <Icon />
+                                                            <span>{page.label}</span>
+                                                        </Link>
+                                                    </SidebarMenuButton>
+                                                    {badge && (
+                                                        <SidebarMenuBadge
+                                                            className={
+                                                                badge.hot
+                                                                    ? "right-2 rounded-[6px] bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"
+                                                                    : "right-2 rounded-[6px] text-sidebar-foreground"
+                                                            }
+                                                        >
+                                                            {badge.text}
+                                                        </SidebarMenuBadge>
+                                                    )}
+                                                </SidebarMenuItem>
+                                            );
+                                        })}
+                                    </SidebarMenu>
+                                </Collapsible.Content>
+                            </SidebarGroup>
+                        </Collapsible.Root>
                     );
                 })}
             </SidebarContent>

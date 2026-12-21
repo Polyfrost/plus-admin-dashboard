@@ -65,6 +65,10 @@ export function toHex(color: number): string {
 /** Sidebar sections, in order; a page opens for any of its flags. */
 export const NAV = [
     {
+        label: "Insights",
+        pages: [{ to: "/analytics", label: "Analytics", icon: "chart", perm: Perm.VIEW_ANALYTICS }],
+    },
+    {
         label: "Catalog",
         pages: [
             { to: "/cosmetics", label: "Cosmetics", icon: "shirt", perm: Perm.MANAGE_COSMETICS },
@@ -163,10 +167,6 @@ export const NAV = [
             },
             { to: "/issues/scoring", label: "Scoring", icon: "gauge", perm: Perm.MANAGE_ISSUES },
         ],
-    },
-    {
-        label: "Insights",
-        pages: [{ to: "/analytics", label: "Analytics", icon: "chart", perm: Perm.VIEW_ANALYTICS }],
     },
     {
         label: "Administration",
