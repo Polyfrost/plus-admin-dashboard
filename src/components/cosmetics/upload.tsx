@@ -26,11 +26,13 @@ import {
 } from "@/lib/cosmetics-api";
 import { blocksUpload, checkBundle, type BundleReport as EngineReport } from "@/lib/bundle-check";
 import { cn } from "@/lib/utils";
-import { Field, Toggle, inputClass } from "@/components/store/shared";
+import { Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { IssueList } from "@/components/IssueList";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import type { AutoCover } from "@/components/preview/autoCover";
+import { CUSTOM, PRESETS, defaultPreset } from "@/components/preview/presets";
 import {
     CAPE_FRAME_MS,
     MIN_FRAMES,
@@ -711,6 +713,49 @@ export function FramePicker({ value, onChange }: { value: number | null; onChang
 export function SkipPlayerToggle({ type, value, onChange }: { type: string; value: boolean; onChange: (value: boolean) => void }) {
     if (!canSkipPlayer(type)) return null;
     return <Toggle label="Hide the player in the cover and preview" checked={value} onChange={onChange} />;
+}
+
+/** The camera a cover is rendered with; Custom covers are framed by hand. */
+export function PresetPicker({
+    type,
+    slot,
+    value,
+    onChange,
+    custom = true,
+}: {
+    type: string;
+    slot?: string | null;
+    value: string;
+    onChange: (value: string) => void;
+    custom?: boolean;
+}) {
+    const [asking, setAsking] = useState(false);
+    if (type === "nameplate") return null;
+    const suggested = defaultPreset(type, slot);
+    const options = PRESETS.map((preset) => ({ value: preset.id, label: preset.id === suggested ? `${preset.label} (suggested)` : preset.label }));
+    return (
+        <>
+            <Field label="Cover preset" help={value === CUSTOM ? "Frame it in the preview and press Save as cover, or add a PNG." : undefined}>
+                <OptionSelect
+                    value={value}
+                    onChange={(next) => (next === CUSTOM ? setAsking(true) : onChange(next))}
+                    options={custom ? [...options, { value: CUSTOM, label: "Custom" }] : options}
+                />
+            </Field>
+            <ConfirmDialog
+                open={asking}
+                onCancel={() => setAsking(false)}
+                onConfirm={() => {
+                    setAsking(false);
+                    onChange(CUSTOM);
+                }}
+                title="Continue with a custom preset?"
+                description="Presets frame covers the same way across the store. With Custom, no cover is made for you: frame it yourself in the preview and press Save as cover, or add a PNG."
+                action="Use custom"
+                destructive={false}
+            />
+        </>
+    );
 }
 
 export function GroupCheck({ type, error, retrying, onRetry }: { type: string; error: unknown; retrying: boolean; onRetry: () => void }) {

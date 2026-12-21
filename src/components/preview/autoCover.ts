@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react";
 import { Renderer } from "@/vendor/plusrenderer/index.js";
 import { instantiate } from "@/vendor/plusrenderer/nameplate.js";
-import { PreviewPlayer, type EmoteSession } from "@/vendor/plusrenderer/preview.js";
+import { PreviewPlayer, projectPoint, type Camera, type EmoteSession } from "@/vendor/plusrenderer/preview.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
-import { coverProblems, previewSlot, skipsPlayer } from "@/lib/cosmetics-api";
-import { captureFitted } from "./capture";
+import { coverProblems, previewSlot, rendererSlot, skipsPlayer } from "@/lib/cosmetics-api";
+import { alphaBounds, captureFitted } from "./capture";
 import { petOptions } from "./manifest";
 import { coverPng, loadNameplate, nameplateEngine, variantOf } from "./nameplateRaster";
 import { previewError } from "./SessionPreview";
-import { blobOf, bundleFiles, resolveEntries, type Entry, type PreviewSource } from "./source";
+import { COSMETIC_ONLY, defaultPreset, frameView, presetById, union, type Rect, type Region } from "./presets";
+import { blobOf, bundleFiles, looseFiles, resolveEntries, type Entry, type PreviewSource } from "./source";
 
 const STEP = 1 / 30;
 const SIZE = 384;
 const COVER_SIDE = 512;
-const ZOOM_OUT = 1.3;
-const FRONT = 30;
-const BEHIND = 150;
-const WORN_ON_BACK = new Set(["cape", "backpack", "wings"]);
+const MEASURE: Camera = { yaw: 0, pitch: 0, distance: 140, targetY: 16 };
+const MIDDLE = [0, 16, 0];
+// The player's head and body boxes in model pixels, outer layer included.
+const BOXES: Record<"head" | "body", number[][]> = {
+    head: [[-4.5, 23.5, -4.5], [4.5, 32.5, 4.5]],
+    body: [[-4.25, 11.75, -2.25], [4.25, 24.25, 2.25]],
+};
 const SETTLE = 0.4;
 const AFTER_FIRE = 0.35;
 const PET_IDLE = 0.6;
@@ -33,6 +37,8 @@ export interface CoverRequest {
     /** Where a legacy model attaches. */
     bodySlot?: string | null;
     slim?: boolean;
+    /** A preset id; the type's own when unset. */
+    preset?: string | null;
 }
 
 let wasm: Promise<WebAssembly.Exports> | null = null;
@@ -86,6 +92,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
     const seconds = request?.seconds ?? null;
     const bodySlot = request?.bodySlot ?? null;
     const slim = request?.slim;
+    const preset = request?.preset ?? null;
 
     useEffect(() => {
         if (!source) {
@@ -95,7 +102,7 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
         let live = true;
         setState({ file: null, busy: true, error: null });
         const timer = setTimeout(() => {
-            makeCoverFile({ source, type, variantKey, skipPlayer, seconds, bodySlot, slim }).then(
+            makeCoverFile({ source, type, variantKey, skipPlayer, seconds, bodySlot, slim, preset }).then(
                 (file) => live && setState({ file, busy: false, error: null }),
                 (error: Error) => live && setState({ file: null, busy: false, error: error.message }),
             );
@@ -104,20 +111,21 @@ export function useAutoCover(request: CoverRequest | null, delay = 300): AutoCov
             live = false;
             clearTimeout(timer);
         };
-    }, [source, type, variantKey, skipPlayer, seconds, bodySlot, slim, delay]);
+    }, [source, type, variantKey, skipPlayer, seconds, bodySlot, slim, preset, delay]);
 
     return state;
 }
 
 const GAME_TEXTURE_COVER = "This nameplate draws game textures, which only show as placeholder art here. Upload a cover made in game or in Blockbench instead.";
 
-async function drawCover({ source, type, variantKey = null, seconds = null, skipPlayer, bodySlot, slim = false }: CoverRequest): Promise<Blob> {
+async function drawCover({ source, type, variantKey = null, seconds = null, skipPlayer, bodySlot, slim = false, preset }: CoverRequest): Promise<Blob> {
     const entries = await resolveEntries(source);
-    const files = bundleFiles(entries);
+    const files = bundleFiles(entries) ?? (type === "emote" ? looseFiles(entries) : null);
     const skip = skipsPlayer(type, skipPlayer ?? null);
+    const framing = { preset: preset ?? defaultPreset(type, bodySlot), skipPlayer: skip };
     if (!files) {
         if (type === "nameplate") throw new Error("Nameplates need a bundle with a manifest.json");
-        return drawLegacy(entries, type, bodySlot ?? previewSlot(type), seconds, skip, slim);
+        return drawLegacy(entries, bodySlot ?? previewSlot(type), seconds, framing, slim);
     }
     if (type === "nameplate") {
         const plate = loadNameplate(await nameplateEngine(), files);
@@ -130,7 +138,7 @@ async function drawCover({ source, type, variantKey = null, seconds = null, skip
         }
     }
     try {
-        return await drawScene(files, type, variantKey, seconds, skip, slim);
+        return await drawScene(files, type, variantKey, seconds, framing, slim);
     } catch (error) {
         throw new Error(previewError(error));
     }
@@ -141,9 +149,10 @@ async function drawScene(
     type: string,
     variantKey: string | null,
     seconds: number | null,
-    skipPlayer: boolean,
+    framing: Framing,
     slim: boolean,
 ): Promise<Blob> {
+    const { skipPlayer } = framing;
     const [exports, image] = await Promise.all([sharedWasm(), sharedSkin()]);
     const canvas = hiddenCanvas();
     let time = 0;
@@ -151,7 +160,6 @@ async function drawScene(
     let asset: { free(): void } | null = null;
     try {
         player = await PreviewPlayer.create(canvas, { wasm: exports, clock: () => time, sounds: false, pixelRatio: 2 });
-        player.camera.yaw = WORN_ON_BACK.has(type) ? BEHIND : FRONT;
         const run = (seconds: number) => {
             const end = time + seconds;
             while (time < end) {
@@ -199,7 +207,14 @@ async function drawScene(
                 run(seconds);
             }
         }
-        player.camera.distance *= ZOOM_OUT;
+        const shown = skipPlayer ? hiddenSkin() : image;
+        const camera = frame(canvas, player.camera, framing, (view, hidePlayer) => {
+            player!.camera = { ...player!.camera, ...view };
+            player!.setSkin(hidePlayer ? hiddenSkin() : shown, { index: 0 });
+            player!.render();
+        });
+        player.camera = { ...player.camera, ...camera };
+        player.setSkin(shown, { index: 0 });
         player.render();
         return await captureFitted(canvas, COVER_SIDE);
     } finally {
@@ -217,15 +232,15 @@ function hiddenCanvas() {
     return canvas;
 }
 
-/** Plain capes, .geo.json models and emotes without a manifest. */
+/** Plain capes and .geo.json models. */
 async function drawLegacy(
     entries: Entry[],
-    type: string,
     bodySlot: string,
     seconds: number | null,
-    skipPlayer: boolean,
+    framing: Framing,
     slim: boolean,
 ): Promise<Blob> {
+    const { skipPlayer } = framing;
     const image = await sharedSkin();
     const canvas = hiddenCanvas();
     try {
@@ -236,13 +251,12 @@ async function drawLegacy(
         const [geometry, animation, texture, sheet] = renderer.bundleParts(entries.map((entry) => entry.path)).map((i) => entries[i]);
         const text = (entry: Entry) => blobOf(entry.bytes).text();
         const bitmap = (entry: Entry) => createImageBitmap(blobOf(entry.bytes));
-        if (type === "emote" || (animation && !geometry)) {
-            if (!animation) throw new Error("No animation (.json) in this emote");
+        if (animation && !geometry) {
             renderer.loadAnimation(PLAYER, await text(animation));
             renderer.play(PLAYER, 0);
         } else if (geometry) {
             if (!texture) throw new Error("A model needs a .geo.json and a .png");
-            renderer.loadCosmetic(COSMETIC, await text(geometry), bodySlot, await bitmap(texture));
+            renderer.loadCosmetic(COSMETIC, await text(geometry), rendererSlot(bodySlot), await bitmap(texture));
             if (animation) {
                 renderer.loadAnimation(COSMETIC, await text(animation));
                 renderer.play(COSMETIC, 0);
@@ -252,11 +266,47 @@ async function drawLegacy(
         } else {
             throw new Error("Nothing to draw in this file");
         }
-        const yaw = WORN_ON_BACK.has(type) ? BEHIND : FRONT;
-        renderer.draw({ yaw, pitch: 10, distance: 60, targetY: 18 }, seconds ?? EMOTE_AT);
+        const at = seconds ?? EMOTE_AT;
+        const camera = frame(canvas, MEASURE, framing, (view, hidePlayer) => {
+            renderer.setVisible(PLAYER, !skipPlayer && !hidePlayer);
+            renderer.draw(view, at);
+        });
+        renderer.setVisible(PLAYER, !skipPlayer);
+        renderer.draw(camera, at);
         return await captureFitted(canvas, COVER_SIDE);
     } finally {
         canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
         canvas.remove();
     }
+}
+
+interface Framing {
+    preset: string;
+    skipPlayer: boolean;
+}
+
+/** Measures the scene from the preset's side, then frames what the preset fits. */
+function frame(canvas: HTMLCanvasElement, from: Camera, { preset: id, skipPlayer }: Framing, draw: (view: Camera, hidePlayer: boolean) => void): Camera {
+    const preset = presetById(id);
+    const { fit, margin } = skipPlayer ? COSMETIC_ONLY : preset;
+    const view: Camera = { ...from, yaw: preset.yaw, pitch: 0, distance: Math.max(from.distance, MEASURE.distance) };
+    draw(view, false);
+    const size: [number, number] = [canvas.width, canvas.height];
+    const project = (point: number[]) => projectPoint(view, ...size, point);
+    const measure = (region: Region): Rect | null => {
+        if (region === "head" || region === "body") {
+            if (skipPlayer) return null;
+            const [[x0, y0, z0], [x1, y1, z1]] = BOXES[region];
+            const corners = [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [z0, z1].map((z) => project([x, y, z]))));
+            return corners.map(([x, y]): Rect => [x, y, x, y]).reduce(union);
+        }
+        draw(view, region === "cosmetic");
+        return alphaBounds(canvas);
+    };
+    const rect = (regions: Region[]) => regions.map(measure).reduce<Rect | null>((all, next) => (all && next ? union(all, next) : (all ?? next)), null);
+    const fitted = rect(fit) ?? rect(["all"]);
+    if (!fitted) throw new Error("The preview came out empty");
+    const center = skipPlayer || !preset.center ? fitted : preset.center === "middle" ? null : rect(preset.center);
+    const centerY = center ? (center[1] + center[3]) / 2 : project(MIDDLE)[1];
+    return frameView(view, size, fitted, centerY, margin);
 }

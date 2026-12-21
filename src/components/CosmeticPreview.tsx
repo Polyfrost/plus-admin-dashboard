@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Play, Repeat } from "lucide-react";
 import { Renderer, type Camera } from "@/vendor/plusrenderer/index.js";
 import skinUrl from "@/vendor/plusrenderer/skin.png";
-import { skipsPlayer } from "@/lib/cosmetics-api";
+import { rendererSlot, skipsPlayer } from "@/lib/cosmetics-api";
 import { captureSquare } from "./preview/capture";
 import { inspectManifest, type ManifestInfo } from "./preview/manifest";
 import { NameplatePreview } from "./preview/NameplatePreview";
 import { PendingPreview } from "./preview/PendingPreview";
 import { SessionPreview } from "./preview/SessionPreview";
-import { blobOf, bundleFiles, resolveEntries } from "./preview/source";
+import { blobOf, bundleFiles, looseFiles, resolveEntries } from "./preview/source";
 import { animationTiming } from "./preview/animation";
 import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass } from "./preview/ViewControls";
 import { cn } from "@/lib/utils";
@@ -156,7 +156,8 @@ export function CosmeticPreview({
             const entries = await resolveEntries(source);
             if (cancelled) return;
 
-            const files = bundleFiles(entries);
+            // The engine converts emotes without a manifest, props included.
+            const files = bundleFiles(entries) ?? (type === "emote" ? looseFiles(entries) : null);
             if (files) {
                 const { kind, rig } = inspectManifest(renderer.wasm, files);
                 if (cancelled) return;
@@ -187,15 +188,14 @@ export function CosmeticPreview({
                 if (!cancelled) setAnimated({ slot, ...animationTiming(json) });
             };
 
-            if (type === "emote" || (animation && !geometry)) {
-                if (!animation) throw new Error("No animation (.json) in this emote");
+            if (animation && !geometry) {
                 await animate(PLAYER);
             } else if (geometry) {
                 if (!texture) throw new Error("A model needs a .geo.json and a .png");
                 renderer.loadCosmetic(
                     COSMETIC,
                     await blobOf(geometry.bytes).text(),
-                    bodySlot,
+                    rendererSlot(bodySlot),
                     await createImageBitmap(blobOf(texture.bytes)),
                 );
                 if (animation) await animate(COSMETIC);
