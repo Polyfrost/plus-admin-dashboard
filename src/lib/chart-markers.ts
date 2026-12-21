@@ -80,7 +80,8 @@ export function chartMarkers(data: MarkersResponse | undefined): ChartMarker[] {
 
 const DAY_MS = 86_400_000;
 
-function toMs(key: string): number {
+/** A chart x key, day or ISO timestamp, as epoch milliseconds. */
+export function toMs(key: string): number {
     return Date.parse(key.length === 10 ? `${key}T00:00:00Z` : key);
 }
 
