@@ -5,10 +5,8 @@ import {
     cosmeticUnits,
     formatMinor,
     formatPrice,
-    planInterval,
     useAdminMutation,
     useAdminQuery,
-    bundlePlans,
     useCatalog,
     useCollections,
     type CatalogBundle,
@@ -57,7 +55,6 @@ import {
     DeleteButton,
     ErrorBanner,
     Field,
-    OptionSelect,
     PayloadPreview,
     Table,
     Thumb,
@@ -183,7 +180,6 @@ export function ProductsPanel() {
     const collections = useCollections();
     const units = useMemo(() => cosmeticUnits(catalog.data), [catalog.data]);
     const rows = useRows(units, catalog.data?.bundles ?? []);
-    const plans = bundlePlans(catalog.data?.bundles ?? []);
     const [search, set] = useStoreSearch();
     const [creating, setCreating] = useState<string[] | null>(null);
 
@@ -276,7 +272,6 @@ export function ProductsPanel() {
                                 <li key={row.key} className="flex items-center">
                                     <ProductRow
                                         row={row}
-                                        plan={row.product?.kind === "bundles" ? plans.get(row.product.id) : undefined}
                                         canSell={canManage}
                                         onOpen={() => open(row)}
                                     />
@@ -330,12 +325,10 @@ export function ProductsPanel() {
 
 function ProductRow({
     row,
-    plan,
     canSell,
     onOpen,
 }: {
     row: Row;
-    plan: number | undefined;
     canSell: boolean;
     onOpen: () => void;
 }) {
@@ -349,7 +342,6 @@ function ProductRow({
             <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                     <span className="truncate font-medium">{row.name}</span>
-                    {plan && <Badge tone="blue">Subscription · {planInterval(plan).toLowerCase()}</Badge>}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">{row.hint}</span>
             </span>
@@ -958,22 +950,6 @@ interface Listing {
     requires: number[];
     requires_all: boolean;
     expires_after_days: number | null;
-    /** Bundles only; absent on older backends. */
-    subscription_months?: number | null;
-}
-
-const PLAN_PRESETS = ["1", "3", "6", "12"] as const;
-type Billing = "once" | (typeof PLAN_PRESETS)[number] | "custom";
-
-const BILLING_OPTIONS: { value: Billing; label: string }[] = [
-    { value: "once", label: "One-time purchase" },
-    ...PLAN_PRESETS.map((months) => ({ value: months, label: `Subscription, ${planInterval(Number(months)).toLowerCase()}` })),
-    { value: "custom", label: "Subscription, every N months" },
-];
-
-function billingOf(months: number | null | undefined): Billing {
-    if (months == null) return "once";
-    return PLAN_PRESETS.find((preset) => Number(preset) === months) ?? "custom";
 }
 
 function ListingEditor({ product, units }: { product: Product; units: CosmeticUnit[] }) {
@@ -990,7 +966,6 @@ function ListingEditor({ product, units }: { product: Product; units: CosmeticUn
             path={path}
             listing={listing.data ?? null}
             units={units}
-            bundle={product.kind === "bundles"}
         />
     );
 }
@@ -999,12 +974,10 @@ function ListingForm({
     path,
     listing,
     units,
-    bundle,
 }: {
     path: string;
     listing: Listing | null;
     units: CosmeticUnit[];
-    bundle: boolean;
 }) {
     const firstItems = useCosmeticItems("first");
     const text = (value: number | null | undefined) => (value == null ? "" : String(value));
@@ -1024,24 +997,6 @@ function ListingForm({
         units.filter((unit) => unit.variants.some((v) => listing?.requires.includes(v.id))).map((unit) => unit.first.id),
     );
     const [requiresAll, setRequiresAll] = useState(listing?.requires_all ?? true);
-    const savedMonths = listing?.subscription_months ?? null;
-    const [billing, setBilling] = useState<Billing>(billingOf(savedMonths));
-    const [customMonths, setCustomMonths] = useState(text(savedMonths));
-    const plan = billing !== "once";
-    const months = billing === "once" ? null : billing === "custom" ? optionalNumber(customMonths) : Number(billing);
-    const monthsInvalid = plan && (months == null || !Number.isInteger(months) || months < 1);
-
-    // A plan can't be gifted, rented or limited; the backend rejects those together.
-    const chooseBilling = (next: Billing) => {
-        setBilling(next);
-        if (next === "once") return;
-        setGiftingDisabled(true);
-        setStock("");
-        setRentalDays("");
-        setPerPlayer("");
-        setPerPlayerDays("");
-    };
-
     const body = {
         for_sale: forSale,
         available_from: fromLocalInput(from),
@@ -1049,12 +1004,11 @@ function ListingForm({
         stock_limit: optionalNumber(stock),
         customer_limit: optionalNumber(perPlayer),
         customer_limit_days: optionalNumber(perPlayerDays),
-        gifting_disabled: plan || giftingDisabled,
+        gifting_disabled: giftingDisabled,
         coupons_disabled: couponsDisabled,
         requires,
         requires_all: requiresAll,
         expires_after_days: optionalNumber(rentalDays),
-        ...(bundle && { subscription_months: months }),
     };
 
     const save = useAdminMutation<void>(() => ({ method: "PUT", path, body }));
@@ -1069,45 +1023,6 @@ function ListingForm({
             className="flex flex-col gap-4"
         >
             <p className="text-xs text-muted-foreground">Enforced at checkout. Empty fields mean no limit.</p>
-            {bundle && (
-                <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap gap-3">
-                        <Field label="Subscription" help="A plan bills its price every interval and is sold only that way">
-                            <OptionSelect aria-label="Subscription" value={billing} onChange={chooseBilling} options={BILLING_OPTIONS} />
-                        </Field>
-                        {billing === "custom" && (
-                            <Field label="Every how many months" className="max-w-40">
-                                <Input
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    value={customMonths}
-                                    onChange={(event) => setCustomMonths(event.target.value)}
-                                    aria-invalid={monthsInvalid}
-                                    required
-                                />
-                            </Field>
-                        )}
-                    </div>
-                    {plan && (
-                        <Alert>
-                            <AlertDescription>
-                                Plans can't be gifted, rented or limited, so gifting is off and rental days, stock and per-player
-                                limits are cleared. Leave plans out of sales and coupons. Don't switch a plan back to a one-time
-                                purchase while people are subscribed.
-                            </AlertDescription>
-                        </Alert>
-                    )}
-                    {!plan && savedMonths != null && (
-                        <Alert variant="destructive">
-                            <AlertDescription>
-                                This bundle is a subscription plan. Making it a one-time purchase while people are subscribed leaves
-                                their renewals on a product that no longer sells as one.
-                            </AlertDescription>
-                        </Alert>
-                    )}
-                </div>
-            )}
             <Toggle
                 label="Listed in store"
                 description="Off hides it from the store and disables it on PayNow"
@@ -1123,7 +1038,6 @@ function ListingForm({
                 </Field>
             </div>
             <More title="Limits" defaultOpen={Boolean(stock || perPlayer || rentalDays)}>
-                {plan && <p className="text-xs text-muted-foreground">Off for subscription plans.</p>}
                 <div className="flex flex-wrap gap-3">
                     <Field
                         label="Stock"
@@ -1133,14 +1047,13 @@ function ListingForm({
                                 : "Units ever sold, refunds excluded"
                         }
                     >
-                        <Input type="number" min="1" value={stock} disabled={plan} onChange={(event) => setStock(event.target.value)} />
+                        <Input type="number" min="1" value={stock} onChange={(event) => setStock(event.target.value)} />
                     </Field>
                     <Field label="Rental days" help="Owned this long; buying again extends it">
                         <Input
                             type="number"
                             min="1"
                             value={rentalDays}
-                            disabled={plan}
                             onChange={(event) => setRentalDays(event.target.value)}
                         />
                     </Field>
@@ -1151,7 +1064,6 @@ function ListingForm({
                             type="number"
                             min="1"
                             value={perPlayer}
-                            disabled={plan}
                             onChange={(event) => setPerPlayer(event.target.value)}
                         />
                     </Field>
@@ -1160,7 +1072,7 @@ function ListingForm({
                             type="number"
                             min="1"
                             value={perPlayerDays}
-                            disabled={plan || !perPlayer}
+                            disabled={!perPlayer}
                             onChange={(event) => setPerPlayerDays(event.target.value)}
                         />
                     </Field>
@@ -1169,9 +1081,7 @@ function ListingForm({
             <More title="Checkout rules" defaultOpen={giftingDisabled || couponsDisabled}>
                 <Toggle
                     label="Gifting disabled"
-                    description={plan ? "Always, for a subscription plan" : undefined}
-                    checked={plan || giftingDisabled}
-                    disabled={plan}
+                    checked={giftingDisabled}
                     onChange={setGiftingDisabled}
                 />
                 <Toggle
@@ -1204,7 +1114,7 @@ function ListingForm({
             </More>
             <PayloadPreview body={body} />
             <ErrorBanner error={save.error} />
-            <Button type="submit" className="w-fit" disabled={save.isPending || monthsInvalid}>
+            <Button type="submit" className="w-fit" disabled={save.isPending}>
                 {save.isPending ? "Saving…" : "Save listing rules"}
             </Button>
         </form>

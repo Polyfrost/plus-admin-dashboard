@@ -203,8 +203,6 @@ export interface CatalogBundle {
     base_price: number | null;
     cover_url: string | null;
     cosmetic_ids: number[];
-    /** Set on subscription plans. */
-    subscription_months?: number | null;
     created_at: string;
 }
 
@@ -468,9 +466,9 @@ export interface Subscription {
     id: number;
     /** Null for one staff granted, which PayNow never bills. */
     provider_subscription_id: string | null;
-    /** The plan; null once the bundle is deleted. */
-    bundle_id: number | null;
-    bundle_name: string | null;
+    /** The Premium plan; null once deleted. */
+    plan_id: number | null;
+    plan_name: string | null;
     product_id: string;
     /** PayNow's status, verbatim: `created`, `active` or `canceled`. */
     status: string;
@@ -526,7 +524,7 @@ export function subscriptionsPath(
     const params = new URLSearchParams({ page: String(page), nb: String(size) });
     if (filters.player?.trim()) params.set("player", filters.player.trim());
     if (filters.status) params.set("status", filters.status);
-    if (filters.plan) params.set("bundle_id", filters.plan);
+    if (filters.plan) params.set("plan_id", filters.plan);
     return `/v1/admin/subscriptions?${params}`;
 }
 
@@ -534,7 +532,13 @@ export function planInterval(months: number): string {
     return months === 1 ? "Every month" : `Every ${months} months`;
 }
 
-/** Subscription plan bundle ids to their interval in months. */
-export function bundlePlans(bundles: CatalogBundle[]): Map<number, number> {
-    return new Map(bundles.flatMap((bundle) => (bundle.subscription_months ? [[bundle.id, bundle.subscription_months]] : [])));
+/** A Premium plan on sale. */
+export interface PremiumPlan {
+    id: number;
+    name: string;
+    interval_months: number;
 }
+
+export const usePremiumPlans = () => useAdminQuery<{ plans: PremiumPlan[] }>("/v1/premium/plans");
+
+export const planLabel = (plan: PremiumPlan) => `${plan.name} · ${planInterval(plan.interval_months).toLowerCase()}`;
