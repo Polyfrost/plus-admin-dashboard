@@ -1,8 +1,15 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Download, Flag, Info } from "lucide-react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
+import { Download, Flag, Info, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import {
@@ -29,8 +36,10 @@ import {
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
 import {
+    noteSpan,
     placeMarkers,
     type ChartMarker,
+    type NoteSpan,
     type PlacedMarker,
 } from "@/lib/chart-markers";
 
@@ -197,7 +206,9 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
         setSpan((last) => (last && last.from !== last.to ? { ...last, dragging: false } : null));
 
     const handlers = {
-        onMouseDown: (state: ChartPointer) => {
+        onMouseDown: (state: ChartPointer, event: MouseEvent) => {
+            // A right click, or ctrl+click on macOS, keeps the range for the context menu.
+            if (event.button !== 0 || event.ctrlKey) return;
             const index = at(state);
             setSpan(index < 0 ? null : { key, from: index, to: index, dragging: true });
         },
@@ -208,7 +219,7 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
         onMouseUp: finish,
         onMouseLeave: finish,
     };
-    if (!current || current.from === current.to) return { handlers, layer: null, readout: null };
+    if (!current || current.from === current.to) return { handlers, layer: null, readout: null, range: null };
 
     const from = Math.min(current.from, current.to);
     const to = Math.max(current.from, current.to);
@@ -236,20 +247,73 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
             })}
         </div>
     );
-    return { handlers, layer, readout };
+    return { handlers, layer, readout, range: { from, to } };
 }
 
 const MarkersContext = createContext<ChartMarker[]>([]);
+const AddNoteContext = createContext<((span: NoteSpan) => void) | undefined>(undefined);
 
 /** Notes and events every chart with `x` keys below it marks. */
 export function ChartMarkersProvider({
     markers,
+    onAddNote,
     children,
 }: {
     markers: ChartMarker[];
+    /** Given, right clicking a chart offers to add a note there. */
+    onAddNote?: (span: NoteSpan) => void;
     children: ReactNode;
 }) {
-    return <MarkersContext value={markers}>{children}</MarkersContext>;
+    return (
+        <MarkersContext value={markers}>
+            <AddNoteContext value={onAddNote}>{children}</AddNoteContext>
+        </MarkersContext>
+    );
+}
+
+/** Right click for a note on that point, or on the measured range when inside it. */
+function useNoteMenu(labels: string[], x: string[] | undefined, range: { from: number; to: number } | null) {
+    const onAddNote = useContext(AddNoteContext);
+    const [open, setOpen] = useState(false);
+    const [target, setTarget] = useState<{ left: number; top: number; label: string; span: NoteSpan } | null>(null);
+    if (!x || !onAddNote) return { handlers: {}, menu: null };
+
+    const handlers = {
+        onContextMenu: (state: ChartPointer, event: MouseEvent) => {
+            const index = labels.indexOf(String(state.activeLabel));
+            if (index < 0) return;
+            event.preventDefault();
+            const { from, to } = range && index >= range.from && index <= range.to ? range : { from: index, to: index };
+            const box = event.currentTarget.getBoundingClientRect();
+            setTarget({
+                left: event.clientX - box.left,
+                top: event.clientY - box.top,
+                label: from === to ? labels[from] : `${labels[from]} → ${labels[to]}`,
+                span: noteSpan(x, from, to),
+            });
+            setOpen(true);
+        },
+    };
+    const menu = target && (
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+            <DropdownMenuTrigger asChild>
+                <span
+                    aria-hidden
+                    className="pointer-events-none absolute size-0"
+                    style={{ left: target.left, top: target.top }}
+                />
+            </DropdownMenuTrigger>
+            {/* Focus belongs to the dialog the item opens, not the invisible trigger. */}
+            <DropdownMenuContent className="w-auto" sideOffset={2} onCloseAutoFocus={(event) => event.preventDefault()}>
+                <DropdownMenuLabel>{target.label}</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => onAddNote(target.span)}>
+                    <NotebookPen />
+                    Add note
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+    return { handlers, menu };
 }
 
 function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
@@ -373,6 +437,7 @@ export function LineChart({
 }) {
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
+    const noteMenu = useNoteMenu(labels, x, measure.range);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     // A line needs two points; anything shorter is drawn as dots.
@@ -394,10 +459,11 @@ export function LineChart({
     return (
         <div className="relative select-none">
             {measure.readout}
+            {noteMenu.menu}
             <PlotTools>{marked.control}</PlotTools>
             <ResponsiveContainer width="100%" height={height}>
                 {area && series.length === 1 ? (
-                    <AreaChart data={rows} {...measure.handlers}>
+                    <AreaChart data={rows} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         <Area
@@ -413,7 +479,7 @@ export function LineChart({
                         />
                     </AreaChart>
                 ) : (
-                    <RechartsLineChart data={rows} {...measure.handlers}>
+                    <RechartsLineChart data={rows} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         {series.map((one) => (
@@ -447,14 +513,16 @@ export function ColumnChart({
 }: PlotProps & { stacked?: boolean }) {
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
+    const noteMenu = useNoteMenu(labels, x, measure.range);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     return (
         <div className="relative select-none">
             {measure.readout}
+            {noteMenu.menu}
             <PlotTools>{marked.control}</PlotTools>
             <ResponsiveContainer width="100%" height={height}>
-                <BarChart data={toRows(labels, series)} {...measure.handlers}>
+                <BarChart data={toRows(labels, series)} {...measure.handlers} {...noteMenu.handlers}>
                     {chrome({
                         formatValue,
                         formatTick,

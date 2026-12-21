@@ -4,7 +4,7 @@ import { NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation } from "@/lib/store-api";
 import { analyticsGet, formatDateTime } from "@/lib/analytics";
-import { NOTE_MARKERS, chartMarkers, type AnalyticsNote, type MarkersResponse, type NoteTag } from "@/lib/chart-markers";
+import { NOTE_MARKERS, chartMarkers, type AnalyticsNote, type MarkersResponse, type NoteSpan, type NoteTag } from "@/lib/chart-markers";
 import { useRequiredMe, useSession } from "@/lib/session";
 import { Perm, has } from "@/lib/permissions";
 import { ChartMarkersProvider } from "@/components/viz";
@@ -34,8 +34,19 @@ export function useMarkersQuery(start: string | null | undefined, end: string | 
 /** Marks notes and events on the charts below, for pages outside Analytics. */
 export function ChartMarkersFor({ start, end, children }: { start?: string; end?: string; children: ReactNode }) {
     const markers = useMarkersQuery(start, end, !!start && !!end);
-    const list = useMemo(() => chartMarkers(markers.data), [markers.data]);
-    return <ChartMarkersProvider markers={list}>{children}</ChartMarkersProvider>;
+    return <ChartNotes data={markers.data}>{children}</ChartNotes>;
+}
+
+/** Marks `data` on the charts below and lets a right click on them add a note. */
+export function ChartNotes({ data, children }: { data?: MarkersResponse; children: ReactNode }) {
+    const list = useMemo(() => chartMarkers(data), [data]);
+    const [adding, setAdding] = useState<NoteSpan | null>(null);
+    return (
+        <ChartMarkersProvider markers={list} onAddNote={data && setAdding}>
+            {children}
+            {adding && <NoteDialog span={adding} tags={data?.tags ?? []} onClose={() => setAdding(null)} />}
+        </ChartMarkersProvider>
+    );
 }
 
 /** The notes in the loaded range, with add, edit and delete. */
@@ -154,14 +165,25 @@ export function NotesSheet({ data, rangeText }: { data?: MarkersResponse; rangeT
     );
 }
 
-function NoteDialog({ initial, tags, onClose }: { initial?: AnalyticsNote; tags: NoteTag[]; onClose: () => void }) {
+function NoteDialog({
+    initial,
+    span = initial,
+    tags,
+    onClose,
+}: {
+    initial?: AnalyticsNote;
+    /** Prefills the dates of a new note. */
+    span?: NoteSpan;
+    tags: NoteTag[];
+    onClose: () => void;
+}) {
     const [tagId, setTagId] = useState(initial?.tag_id != null ? String(initial.tag_id) : "");
     const [color, setColor] = useState(initial?.color ?? "");
     const tagColor = tags.find((tag) => String(tag.id) === tagId)?.color ?? NOTE_MARKERS.color;
     const [title, setTitle] = useState(initial?.title ?? "");
     const [body, setBody] = useState(initial?.body ?? "");
-    const [startsAt, setStartsAt] = useState(() => toLocalInput(initial?.starts_at ?? new Date().toISOString()));
-    const [endsAt, setEndsAt] = useState(toLocalInput(initial?.ends_at));
+    const [startsAt, setStartsAt] = useState(() => toLocalInput(span?.starts_at ?? new Date().toISOString()));
+    const [endsAt, setEndsAt] = useState(toLocalInput(span?.ends_at));
     const save = useAdminMutation<void>(
         () => ({
             method: "POST",
