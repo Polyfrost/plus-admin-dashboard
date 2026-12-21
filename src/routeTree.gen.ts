@@ -23,6 +23,7 @@ import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AccountLinkingRouteImport } from './routes/account-linking'
 import { Route as AccessRouteImport } from './routes/access'
 import { Route as SupportRouteRouteImport } from './routes/support/route'
 import { Route as IssuesRouteRouteImport } from './routes/issues/route'
@@ -112,6 +113,11 @@ const AuditRoute = AuditRouteImport.update({
 const AnalyticsRoute = AnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountLinkingRoute = AccountLinkingRouteImport.update({
+  id: '/account-linking',
+  path: '/account-linking',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccessRoute = AccessRouteImport.update({
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/issues': typeof IssuesRouteRouteWithChildren
   '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
+  '/account-linking': typeof AccountLinkingRoute
   '/analytics': typeof AnalyticsRoute
   '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
@@ -255,6 +262,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
+  '/account-linking': typeof AccountLinkingRoute
   '/analytics': typeof AnalyticsRoute
   '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
@@ -292,6 +300,7 @@ export interface FileRoutesById {
   '/issues': typeof IssuesRouteRouteWithChildren
   '/support': typeof SupportRouteRouteWithChildren
   '/access': typeof AccessRoute
+  '/account-linking': typeof AccountLinkingRoute
   '/analytics': typeof AnalyticsRoute
   '/audit': typeof AuditRoute
   '/chat': typeof ChatRoute
@@ -330,6 +339,7 @@ export interface FileRouteTypes {
     | '/issues'
     | '/support'
     | '/access'
+    | '/account-linking'
     | '/analytics'
     | '/audit'
     | '/chat'
@@ -364,6 +374,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/access'
+    | '/account-linking'
     | '/analytics'
     | '/audit'
     | '/chat'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/issues'
     | '/support'
     | '/access'
+    | '/account-linking'
     | '/analytics'
     | '/audit'
     | '/chat'
@@ -437,6 +449,7 @@ export interface RootRouteChildren {
   IssuesRouteRoute: typeof IssuesRouteRouteWithChildren
   SupportRouteRoute: typeof SupportRouteRouteWithChildren
   AccessRoute: typeof AccessRoute
+  AccountLinkingRoute: typeof AccountLinkingRoute
   AnalyticsRoute: typeof AnalyticsRoute
   AuditRoute: typeof AuditRoute
   ChatRoute: typeof ChatRoute
@@ -551,6 +564,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account-linking': {
+      id: '/account-linking'
+      path: '/account-linking'
+      fullPath: '/account-linking'
+      preLoaderRoute: typeof AccountLinkingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/access': {
@@ -753,6 +773,7 @@ const rootRouteChildren: RootRouteChildren = {
   IssuesRouteRoute: IssuesRouteRouteWithChildren,
   SupportRouteRoute: SupportRouteRouteWithChildren,
   AccessRoute: AccessRoute,
+  AccountLinkingRoute: AccountLinkingRoute,
   AnalyticsRoute: AnalyticsRoute,
   AuditRoute: AuditRoute,
   ChatRoute: ChatRoute,
