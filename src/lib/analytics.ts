@@ -363,6 +363,11 @@ export interface OrderTotals {
     /** Orders with no recorded amount; in `orders` but in neither split. */
     unpriced_orders: number;
     gift_orders: number;
+    /** Orders with a sale, a coupon or any other amount taken off. */
+    discounted_orders: number;
+    /** An order with both a coupon and a sale is in both counts. */
+    coupon_orders: number;
+    sale_orders: number;
     buyers: number;
     paying_buyers: number;
     /** Buyers whose first order ever is booked in the period. */
@@ -390,6 +395,9 @@ export interface OrderDay {
     orders: number;
     paid_orders: number;
     free_orders: number;
+    discounted_orders: number;
+    coupon_orders: number;
+    sale_orders: number;
     buyers: number;
     gross_minor: number;
     tax_minor: number;
