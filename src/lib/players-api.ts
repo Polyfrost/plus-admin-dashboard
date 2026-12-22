@@ -665,12 +665,14 @@ export function parsePlayerFilters(search: Record<string, unknown>): PlayerFilte
     };
 }
 
-export function playersPath(filters: PlayerFilters): string {
+/** `cosmeticId` keeps only owners of that cosmetic or any variant of its group. */
+export function playersPath(filters: PlayerFilters, cosmeticId?: number): string {
     const params = new URLSearchParams();
     if (filters.q?.trim()) params.set("search", filters.q.trim());
     if (filters.status) params.set("status", filters.status);
     if (filters.joined) params.set("joined_within_days", filters.joined);
     if (filters.discord) params.set("discord_linked", String(filters.discord === "linked"));
+    if (cosmeticId !== undefined) params.set("cosmetic_id", String(cosmeticId));
     if (filters.sort) params.set("sort", filters.sort);
     params.set("page", String(filters.page ?? 1));
     params.set("nb", "50");

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import { countryName } from "@/lib/analytics";
 import {
@@ -8,6 +9,7 @@ import {
     playerKey,
     playersPath,
     type ListedPlayer,
+    type PlayerFilters,
 } from "@/lib/players-api";
 import { useSession } from "@/lib/session";
 import { useAdminQuery, type Paged } from "@/lib/store-api";
@@ -18,16 +20,42 @@ import { Badge, ErrorBanner, Muted, Pager, Table } from "@/components/store/shar
 const route = getRouteApi("/players");
 
 export function PlayerList() {
-    const session = useSession();
     const search = route.useSearch();
     const navigate = route.useNavigate();
-    const set = (patch: Partial<typeof search>) =>
-        void navigate({ search: (prev) => ({ ...prev, page: undefined, ...patch }), replace: true, resetScroll: false });
+    return (
+        <FilteredPlayers
+            search={search}
+            set={(patch) => void navigate({ search: (prev) => ({ ...prev, page: undefined, ...patch }), replace: true, resetScroll: false })}
+        />
+    );
+}
 
+/** Players who own a cosmetic or any variant of its group, for its sheet. */
+export function CosmeticOwners({ cosmeticId }: { cosmeticId: number }) {
+    const [search, setSearch] = useState<PlayerFilters>({});
+    return (
+        <FilteredPlayers
+            search={search}
+            set={(patch) => setSearch((prev) => ({ ...prev, page: undefined, ...patch }))}
+            cosmeticId={cosmeticId}
+        />
+    );
+}
+
+function FilteredPlayers({
+    search,
+    set,
+    cosmeticId,
+}: {
+    search: PlayerFilters;
+    set: (patch: PlayerFilters) => void;
+    cosmeticId?: number;
+}) {
+    const session = useSession();
     const q = useDebounced(search.q ?? "", 300);
     const page = search.page ?? 1;
     const list = useAdminQuery<Paged<ListedPlayer>>(
-        playersPath({ ...search, q }),
+        playersPath({ ...search, q }, cosmeticId),
         true,
         true,
         playerKey(session.env, "list"),
@@ -56,7 +84,7 @@ export function PlayerList() {
             ) : list.data && !shown.length ? (
                 <EmptyList
                     filtered={!!(search.q || search.status || search.joined || search.discord || page > 1)}
-                    noun="players"
+                    noun={cosmeticId === undefined ? "players" : "owners"}
                     onReset={() => set({ q: undefined, status: undefined, joined: undefined, discord: undefined })}
                 />
             ) : (
@@ -68,7 +96,11 @@ export function PlayerList() {
                                     <td>
                                         <Link
                                             to="/players"
-                                            search={(prev) => ({ ...prev, tab: "lookup", uuid: player.uuid, view: undefined })}
+                                            search={(prev) =>
+                                                cosmeticId === undefined
+                                                    ? { ...prev, tab: "lookup", uuid: player.uuid, view: undefined }
+                                                    : { tab: "lookup", uuid: player.uuid }
+                                            }
                                             className="font-medium text-primary hover:underline"
                                         >
                                             {player.username ?? "Unknown name"}

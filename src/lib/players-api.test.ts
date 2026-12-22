@@ -231,6 +231,7 @@ describe("player list", () => {
         expect(playersPath(parsePlayerFilters({ q: " a&b ", status: "nope", joined: 9, sort: "x", page: -1 }))).toBe(
             "/v1/admin/players?search=a%26b&page=1&nb=50",
         );
+        expect(playersPath({ page: 2 }, 12)).toBe("/v1/admin/players?cosmetic_id=12&page=2&nb=50");
     });
 });
 
