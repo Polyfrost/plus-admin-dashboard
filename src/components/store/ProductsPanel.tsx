@@ -29,6 +29,8 @@ import {
 import { Perm, has } from "@/lib/permissions";
 import { groupByKind, kindLabel, kindPlural, sortUnits } from "@/lib/cosmetics";
 import { useCoverMaker } from "@/components/preview/coverMaker";
+import { defaultPreset } from "@/components/preview/presets";
+import { PresetPicker } from "@/components/cosmetics/upload";
 import { CosmeticPicker, useCosmeticItems } from "@/components/cosmetics/CosmeticPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -698,6 +700,9 @@ function ProductTools({
     const bundled = impact.number("cosmetics");
     // Every variant has its own cover, so a group re-renders each in turn.
     const makeCover = useCoverMaker();
+    const unit = product.kind === "cosmetics" ? product.unit : null;
+    const [presetPicked, setPreset] = useState<string | null>(null);
+    const preset = presetPicked ?? defaultPreset(unit?.type ?? "", unit?.first.slots?.[0]);
     const [covers, setCovers] = useState<CoverRun | null>(null);
     const rendering = covers !== null && covers.done < covers.total;
     const renderCovers = async (variants: CatalogCosmetic[]) => {
@@ -705,7 +710,7 @@ function ProductTools({
         setCovers({ ...run });
         for (const variant of variants) {
             try {
-                await makeCover(variant);
+                await makeCover(variant, preset);
                 run.made++;
             } catch (error) {
                 run.failed.push(`${variant.variant_name ?? variant.name ?? `#${variant.id}`}: ${(error as Error).message}`);
@@ -743,6 +748,9 @@ function ProductTools({
             )}
             {!canManage ? null : product.kind === "cosmetics" ? (
                 <>
+                    <div className="max-w-xs">
+                        <PresetPicker type={product.unit.type} slot={product.unit.first.slots?.[0]} value={preset} onChange={setPreset} custom={false} />
+                    </div>
                     <Button
                         variant="outline"
                         className="w-fit"
