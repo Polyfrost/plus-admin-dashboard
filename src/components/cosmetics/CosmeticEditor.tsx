@@ -7,6 +7,9 @@ import {
     buildCreateForm,
     buildReplaceForm,
     buildVariantUpdate,
+    heightInput,
+    heightRangeProblem,
+    heightRangeUpdate,
     needsVariantKey,
     parseUploadOutcome,
     reorderVariants,
@@ -14,6 +17,7 @@ import {
     skipsPlayer,
     validateSlots,
     variantKeyProblems,
+    type HeightInput,
     type NamedBlob,
     type UploadOutcome,
 } from "@/lib/cosmetics-api";
@@ -424,6 +428,8 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const [description, setDescription] = useState(unit.description ?? "");
     const savedUnlock: LinkReward | "" = unit.unlock_any_link ? "any" : (unit.unlock_link ?? "");
     const [unlockLink, setUnlockLink] = useState<LinkReward | "">(savedUnlock);
+    const [height, setHeight] = useState(heightInput(unit.height_range));
+    const heightProblem = heightRangeProblem(height);
     const body = {
         cosmetic_id: unit.first.id,
         ...(name !== unit.name && { name }),
@@ -432,6 +438,7 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
             unlock_link: unlockLink === "any" ? null : unlockLink || null,
             unlock_any_link: unlockLink === "any",
         }),
+        ...heightRangeUpdate(unit.height_range, height),
     };
     const save = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/update", body }));
 
@@ -455,17 +462,50 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
             >
                 <OptionSelect value={unlockLink} onChange={setUnlockLink} options={UNLOCK_LINK_OPTIONS} />
             </Field>
+            {hasHeight(unit.type) && (
+                <HeightRangeFields
+                    value={height}
+                    onChange={setHeight}
+                    problem={heightProblem}
+                    help={
+                        unit.group_id !== null
+                            ? "Players pick one height for every variant without its own range. Leave blank to keep it fixed."
+                            : "Leave blank to keep it fixed."
+                    }
+                />
+            )}
             <ErrorBanner error={save.error} />
             <FormActions
                 dirty={Object.keys(body).length > 1}
                 pending={save.isPending}
+                disabled={heightProblem !== null}
                 onReset={() => {
                     setName(unit.name);
                     setDescription(unit.description ?? "");
                     setUnlockLink(savedUnlock);
+                    setHeight(heightInput(unit.height_range));
                 }}
             />
         </form>
+    );
+}
+
+const hasHeight = (type: string) => !["emote", "effect", "nameplate"].includes(type);
+
+function HeightRangeFields({ value, onChange, problem, help }: { value: HeightInput; onChange: (value: HeightInput) => void; problem: string | null; help: string }) {
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-3">
+                <Field label="Lowest height">
+                    <input type="number" step={1} max={0} value={value.min} onChange={(event) => onChange({ ...value, min: event.target.value })} placeholder="-8" className={inputClass} />
+                </Field>
+                <Field label="Highest height">
+                    <input type="number" step={1} min={0} value={value.max} onChange={(event) => onChange({ ...value, max: event.target.value })} placeholder="8" className={inputClass} />
+                </Field>
+            </div>
+            <p className="text-xs text-muted-foreground">In 1/64ths of a block, so 4 is one model pixel. {help}</p>
+            {problem && <p className="text-sm text-destructive">{problem}</p>}
+        </div>
     );
 }
 
@@ -587,6 +627,8 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     const [label, setLabel] = useState(variant.variant_name ?? "");
     const [model, setModel] = useState(variant.model_variant ?? "");
     const [variantKey, setVariantKey] = useState(variant.variant_key ?? "");
+    const [height, setHeight] = useState(heightInput(variant.height_range));
+    const heightProblem = heightRangeProblem(height);
     const knownSlots = variant.slots !== undefined;
     // The catalogue may not report slots, so they're only sent when picked.
     const [slots, setSlots] = useState<string[]>(variant.slots ?? []);
@@ -623,17 +665,22 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
             : []),
     ];
 
-    const body = buildVariantUpdate(variant, {
-        variantName: label,
-        modelVariant: model,
-        variantKey: showKey ? variantKey : undefined,
-        slots,
-    });
+    const showHeight = grouped && hasHeight(variant.type);
+    const body = {
+        ...buildVariantUpdate(variant, {
+            variantName: label,
+            modelVariant: model,
+            variantKey: showKey ? variantKey : undefined,
+            slots,
+        }),
+        ...(showHeight && heightRangeUpdate(variant.height_range, height)),
+    };
     const reset = () => {
         setLabel(variant.variant_name ?? "");
         setModel(variant.model_variant ?? "");
         setVariantKey(variant.variant_key ?? "");
         setSlots(variant.slots ?? []);
+        setHeight(heightInput(variant.height_range));
     };
 
     const save = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/update-variant", body }));
@@ -728,6 +775,16 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                     </div>
                     {keyProblems.length > 0 && <ProblemList problems={keyProblems} />}
                 </Section>
+                {showHeight && (
+                    <Advanced summary="Own height range">
+                        <HeightRangeFields
+                            value={height}
+                            onChange={setHeight}
+                            problem={heightProblem}
+                            help="Players then set this variant's height separately. Leave blank to follow the group."
+                        />
+                    </Advanced>
+                )}
                 {variant.type !== "emote" && (
                     <Advanced summary="Body slots">
                         <Field
@@ -747,7 +804,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                 <FormActions
                     dirty={Object.keys(body).length > 1}
                     pending={save.isPending}
-                    disabled={slotError !== null || keyProblems.length > 0}
+                    disabled={slotError !== null || (showHeight && heightProblem !== null) || keyProblems.length > 0}
                     label="Save variant"
                     onReset={reset}
                 />

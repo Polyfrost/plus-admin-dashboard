@@ -184,6 +184,14 @@ export interface CatalogCosmetic {
     asset_id?: number | null;
     slots?: string[];
     color_slots?: CatalogColorSlot[];
+    /** Its own range; a variant without one follows its group's. */
+    height_range?: HeightRange | null;
+}
+
+/** How far players may move a cosmetic up or down, in 1/64ths of a block. */
+export interface HeightRange {
+    min: number;
+    max: number;
 }
 
 export interface CatalogColorSlot {
@@ -196,6 +204,7 @@ export interface CatalogGroup {
     name: string;
     type: string;
     enabled: boolean;
+    height_range?: HeightRange | null;
 }
 
 export interface CatalogBundle {
@@ -239,6 +248,8 @@ export interface CosmeticUnit {
     /** Shared by every variant. */
     unlock_link: LinkProvider | null;
     unlock_any_link: boolean;
+    /** The group's, or a lone cosmetic's own. */
+    height_range: HeightRange | null;
     cover_url: string | null;
     preview_url: string | null;
     /** Sum over the variants. */
@@ -283,6 +294,7 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             description: cosmetic.description,
             unlock_link: cosmetic.unlock_link ?? null,
             unlock_any_link: cosmetic.unlock_any_link ?? false,
+            height_range: (group ?? cosmetic).height_range ?? null,
             cover_url: cosmetic.cover_url,
             preview_url: cosmetic.preview_url,
             purchase_count: cosmetic.purchase_count,
