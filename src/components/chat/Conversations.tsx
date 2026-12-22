@@ -73,7 +73,8 @@ import { PlayerAvatar } from "@/components/support/shared";
 
 const FILTERS = {
     all: { label: "All chats", query: "" },
-    special: { label: "Special Chat", query: "" },
+    regular: { label: "DMs and groups", query: "?special=false" },
+    special: { label: "Special Chat", query: "?special=true" },
     awaiting: { label: "Awaiting a reply", query: "?awaiting_reply=true" },
     answered: { label: "Answered", query: "?awaiting_reply=false" },
 } as const;
@@ -88,9 +89,7 @@ export function Chats({ player, identity, base }: ChatContext) {
     const [filter, setFilter] = useState<Filter>(identity.kind === "target" ? "awaiting" : "all");
     const [search, setSearch] = useState("");
     const groups = useCursorList<Group>(player, [...base, "groups"], `/v1/groups${FILTERS[filter].query}`);
-    const all = groups.data?.pages.flatMap((page) => page.items) ?? [];
-    // `special` has no server-side filter; the awaiting ones already are special.
-    const listed = filter === "special" ? all.filter((group) => group.special) : all;
+    const listed = groups.data?.pages.flatMap((page) => page.items) ?? [];
     const name = useNames(player, base, listed.flatMap((group) => group.members));
     const needle = search.trim().toLowerCase();
     const shown = needle
