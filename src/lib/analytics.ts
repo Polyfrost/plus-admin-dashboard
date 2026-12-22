@@ -258,6 +258,8 @@ export interface ModsResponse {
     end: string;
     /** Players whose latest mod report falls in the period. */
     reporting_players: number;
+    /** Distinct mods in the period, `mods` holds only the top 500. Absent on older deployments. */
+    total_mods?: number;
     mods: ModUsage[];
 }
 
