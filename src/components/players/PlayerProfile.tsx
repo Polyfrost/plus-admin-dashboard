@@ -6,7 +6,7 @@ import { formatDuration, formatNumber } from "@/lib/analytics";
 import { formatMinor } from "@/lib/store-api";
 import { Perm, has, toHex } from "@/lib/permissions";
 import {
-    canEditPlayer,
+    outranksPlayer,
     formatTime,
     playerKey,
     usePlayerResource,
@@ -66,7 +66,8 @@ export function PlayerProfile({
     }
     if (!summary.data) return <ErrorBanner error={summary.error} />;
     const player = summary.data;
-    const canEdit = canEditPlayer(me, player);
+    const outranks = outranksPlayer(me, player);
+    const canEdit = outranks && has(me.permissions, Perm.MANAGE_PLAYERS);
 
     return (
         <div className="flex flex-col gap-4">
@@ -102,7 +103,7 @@ export function PlayerProfile({
                 </CardHeader>
             </Card>
             <ImpersonationTokenCard player={player} />
-            {!canEdit && has(me.permissions, Perm.MANAGE_PLAYERS) && (
+            {!outranks && has(me.permissions, Perm.MANAGE_PLAYERS) && (
                 <p className="text-sm text-muted-foreground">You can only edit players whose highest role is below yours.</p>
             )}
 
@@ -129,10 +130,10 @@ export function PlayerProfile({
                     </TabsContent>
                 )}
                 <TabsContent value="subscriptions" className="pt-3">
-                    <PlayerSubscriptionsTab uuid={uuid} canGive={canEdit} />
+                    <PlayerSubscriptionsTab uuid={uuid} canGive={canEdit} outranks={outranks} />
                 </TabsContent>
                 <TabsContent value="cosmetics" className="flex flex-col gap-6 pt-3">
-                    <PlayerInventoryTab uuid={uuid} showEquipped={!cosmetics} />
+                    <PlayerInventoryTab uuid={uuid} showEquipped={!cosmetics} canEdit={canEdit} />
                     {cosmetics}
                 </TabsContent>
                 <TabsContent value="social" className="pt-3">

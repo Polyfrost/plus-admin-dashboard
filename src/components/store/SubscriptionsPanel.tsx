@@ -309,10 +309,10 @@ export function SubscriptionsPanel() {
     );
 }
 
-export function PlayerSubscriptionsTab({ uuid, canGive }: { uuid: string; canGive: boolean }) {
+export function PlayerSubscriptionsTab({ uuid, canGive, outranks }: { uuid: string; canGive: boolean; outranks: boolean }) {
     const subscriptions = usePlayerResource<Subscription[]>(uuid, "subscriptions");
     const { permissions } = useRequiredMe();
-    const canCancel = canCancelSubscriptions(permissions);
+    const canCancel = outranks && canCancelSubscriptions(permissions);
     const [giving, setGiving] = useState(false);
 
     if (subscriptions.isPending) return <Skeleton className="h-40" />;

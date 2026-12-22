@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Perm } from "@/lib/permissions";
 import {
     appliedCoupons,
-    canEditPlayer,
+    outranksPlayer,
     orderState,
     ownedNames,
     bonusName,
@@ -334,13 +334,12 @@ test("only players ranked below you can be edited", () => {
     const me = { id: "me", username: null, permissions: Perm.MANAGE_PLAYERS, roles: [role(5)] };
     const other = (...roles: ReturnType<typeof role>[]) => ({ uuid: "other", roles });
 
-    expect(canEditPlayer(me, other())).toBe(true);
-    expect(canEditPlayer(me, other(role(4)))).toBe(true);
-    expect(canEditPlayer(me, other(role(5)))).toBe(false);
-    expect(canEditPlayer(me, other(role(1, Perm.ADMINISTRATOR)))).toBe(false);
-    expect(canEditPlayer(me, { uuid: "me", roles: [role(5)] })).toBe(true);
-    expect(canEditPlayer({ ...me, permissions: 0n }, other())).toBe(false);
-    expect(canEditPlayer({ ...me, permissions: Perm.ADMINISTRATOR }, other(role(9)))).toBe(true);
+    expect(outranksPlayer(me, other())).toBe(true);
+    expect(outranksPlayer(me, other(role(4)))).toBe(true);
+    expect(outranksPlayer(me, other(role(5)))).toBe(false);
+    expect(outranksPlayer(me, other(role(1, Perm.ADMINISTRATOR)))).toBe(false);
+    expect(outranksPlayer(me, { uuid: "me", roles: [role(5)] })).toBe(true);
+    expect(outranksPlayer({ ...me, permissions: Perm.ADMINISTRATOR }, other(role(9)))).toBe(true);
 });
 
 test("tokens only get safe roles below you", () => {

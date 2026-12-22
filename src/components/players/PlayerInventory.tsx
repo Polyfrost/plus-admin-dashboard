@@ -44,11 +44,10 @@ function Acquired({ variant }: { variant: OwnedVariant }) {
     );
 }
 
-export function PlayerInventoryTab({ uuid, showEquipped }: { uuid: string; showEquipped: boolean }) {
+export function PlayerInventoryTab({ uuid, showEquipped, canEdit }: { uuid: string; showEquipped: boolean; canEdit: boolean }) {
     const inventory = usePlayerPage<OwnedItem, PlayerInventory>(uuid, "inventory", 25);
     const catalog = useCatalog();
     const { permissions } = useRequiredMe();
-    const canManage = has(permissions, Perm.MANAGE_PLAYERS);
     const canOpen = has(permissions, Perm.MANAGE_COSMETICS);
     const [granting, setGranting] = useState(false);
     const [revoking, setRevoking] = useState<OwnedItem | null>(null);
@@ -70,7 +69,7 @@ export function PlayerInventoryTab({ uuid, showEquipped }: { uuid: string; showE
     return (
         <>
             <Block title="Owned" count={inventory.data.total_items}>
-                {canManage && (
+                {canEdit && (
                     <div>
                         <Button size="sm" variant="outline" onClick={() => setGranting(true)}>
                             <Plus />
@@ -79,7 +78,7 @@ export function PlayerInventoryTab({ uuid, showEquipped }: { uuid: string; showE
                     </div>
                 )}
                 <Table
-                    headers={["Item", "Type", "Variants owned", ...(canManage ? [""] : [])]}
+                    headers={["Item", "Type", "Variants owned", ...(canEdit ? [""] : [])]}
                     empty={items.length === 0}
                     emptyText="Owns nothing."
                 >
@@ -128,7 +127,7 @@ export function PlayerInventoryTab({ uuid, showEquipped }: { uuid: string; showE
                                     </>
                                 )}
                             </td>
-                            {canManage && (
+                            {canEdit && (
                                 <td className="text-right">
                                     <IconAction label="Revoke" danger disabled={revoke.isPending} onClick={() => setRevoking(item)}>
                                         <Undo2 />

@@ -707,9 +707,8 @@ export function adminPlayerPath(uuid: string, part = ""): string {
 
 const topPosition = (roles: { position: number }[]) => Math.max(-Infinity, ...roles.map((role) => role.position));
 
-/** Whether `me` may edit the player: themselves, or anyone ranked below them. The backend enforces it. */
-export function canEditPlayer(me: Me, player: { uuid: string; roles: PlayerRole[] }): boolean {
-    if (!has(me.permissions, Perm.MANAGE_PLAYERS)) return false;
+/** Whether `me` ranks high enough to edit the player: themselves, or anyone ranked below them. The backend enforces it. */
+export function outranksPlayer(me: Me, player: { uuid: string; roles: PlayerRole[] }): boolean {
     if (me.id === player.uuid || has(me.permissions, Perm.ADMINISTRATOR)) return true;
     if (player.roles.some((role) => has(BigInt(role.permissions), Perm.ADMINISTRATOR))) return false;
     return topPosition(player.roles) < topPosition(me.roles);
