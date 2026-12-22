@@ -47,8 +47,9 @@ import { useSupportQuery, ticketPath } from "@/lib/support/api";
 import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
 import type { IssueDetail, ViewList } from "@/lib/issues-api";
 import { issueRef } from "@/components/issues/parts";
-import { useAwayDot, useSupportNavBadges } from "@/components/support/TopBarStatus";
+import { useAwayDot, useSupportNavBadges, type NavBadge } from "@/components/support/TopBarStatus";
 import { cn } from "@/lib/utils";
+import { useTrackedAlert } from "@/components/players/TrackedPanel";
 import { SignIn } from "@/components/SignIn";
 import { MyImpersonationBanner } from "@/components/moderation/impersonations";
 import { MyActivityDialog } from "@/components/audit/History";
@@ -204,7 +205,11 @@ function AppSidebar() {
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const envLabel = ENV_OPTIONS.find((option) => option.value === session.env)?.label ?? session.env;
     const topRole = me.roles.find((role) => role.color !== null) ?? me.roles[0];
-    const badges = useSupportNavBadges(me.permissions);
+    const tracked = useTrackedAlert();
+    const badges: Record<string, NavBadge | undefined> = {
+        ...useSupportNavBadges(me.permissions),
+        ...(tracked > 0 && { "/players": { text: String(tracked), hot: true } }),
+    };
     const away = useAwayDot(me.permissions);
     const [activity, setActivity] = useState(false);
     const [clients, setClients] = useState(false);
