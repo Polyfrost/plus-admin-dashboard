@@ -1,11 +1,13 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Download, Flag, Info, TrendingUp } from "lucide-react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Flag, Info, NotebookPen, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
@@ -35,9 +37,12 @@ import {
 } from "recharts";
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
+import { sortedOrder, type SortValue } from "@/lib/table-sort";
 import {
+    noteSpan,
     placeMarkers,
     type ChartMarker,
+    type NoteSpan,
     type PlacedMarker,
 } from "@/lib/chart-markers";
 import { bucketsAhead, fitTrend, TREND_CURVES, type TrendCurve } from "@/lib/chart-trends";
@@ -214,7 +219,9 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
         setSpan((last) => (last && last.from !== last.to ? { ...last, dragging: false } : null));
 
     const handlers = {
-        onMouseDown: (state: ChartPointer) => {
+        onMouseDown: (state: ChartPointer, event: MouseEvent) => {
+            // A right click, or ctrl+click on macOS, keeps the range for the context menu.
+            if (event.button !== 0 || event.ctrlKey) return;
             const index = at(state);
             setSpan(index < 0 ? null : { key, from: index, to: index, dragging: true });
         },
@@ -225,7 +232,7 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
         onMouseUp: finish,
         onMouseLeave: finish,
     };
-    if (!current || current.from === current.to) return { handlers, layer: null, readout: null };
+    if (!current || current.from === current.to) return { handlers, layer: null, readout: null, range: null };
 
     const from = Math.min(current.from, current.to);
     const to = Math.max(current.from, current.to);
@@ -253,20 +260,73 @@ function useMeasure(labels: string[], series: ChartSeries[], formatValue: (value
             })}
         </div>
     );
-    return { handlers, layer, readout };
+    return { handlers, layer, readout, range: { from, to } };
 }
 
 const MarkersContext = createContext<ChartMarker[]>([]);
+const AddNoteContext = createContext<((span: NoteSpan) => void) | undefined>(undefined);
 
 /** Notes and events every chart with `x` keys below it marks. */
 export function ChartMarkersProvider({
     markers,
+    onAddNote,
     children,
 }: {
     markers: ChartMarker[];
+    /** Given, right clicking a chart offers to add a note there. */
+    onAddNote?: (span: NoteSpan) => void;
     children: ReactNode;
 }) {
-    return <MarkersContext value={markers}>{children}</MarkersContext>;
+    return (
+        <MarkersContext value={markers}>
+            <AddNoteContext value={onAddNote}>{children}</AddNoteContext>
+        </MarkersContext>
+    );
+}
+
+/** Right click for a note on that point, or on the measured range when inside it. */
+function useNoteMenu(labels: string[], x: string[] | undefined, range: { from: number; to: number } | null) {
+    const onAddNote = useContext(AddNoteContext);
+    const [open, setOpen] = useState(false);
+    const [target, setTarget] = useState<{ left: number; top: number; label: string; span: NoteSpan } | null>(null);
+    if (!x || !onAddNote) return { handlers: {}, menu: null };
+
+    const handlers = {
+        onContextMenu: (state: ChartPointer, event: MouseEvent) => {
+            const index = labels.indexOf(String(state.activeLabel));
+            if (index < 0) return;
+            event.preventDefault();
+            const { from, to } = range && index >= range.from && index <= range.to ? range : { from: index, to: index };
+            const box = event.currentTarget.getBoundingClientRect();
+            setTarget({
+                left: event.clientX - box.left,
+                top: event.clientY - box.top,
+                label: from === to ? labels[from] : `${labels[from]} → ${labels[to]}`,
+                span: noteSpan(x, from, to),
+            });
+            setOpen(true);
+        },
+    };
+    const menu = target && (
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+            <DropdownMenuTrigger asChild>
+                <span
+                    aria-hidden
+                    className="pointer-events-none absolute size-0"
+                    style={{ left: target.left, top: target.top }}
+                />
+            </DropdownMenuTrigger>
+            {/* Focus belongs to the dialog the item opens, not the invisible trigger. */}
+            <DropdownMenuContent className="w-auto" sideOffset={2} onCloseAutoFocus={(event) => event.preventDefault()}>
+                <DropdownMenuLabel>{target.label}</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => onAddNote(target.span)}>
+                    <NotebookPen />
+                    Add note
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+    return { handlers, menu };
 }
 
 function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
@@ -460,6 +520,7 @@ export function LineChart({
 }) {
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
+    const noteMenu = useNoteMenu(labels, x, measure.range);
     const trend = useTrend(labels, series, x);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
@@ -482,13 +543,14 @@ export function LineChart({
     return (
         <div className="relative select-none">
             {measure.readout}
+            {noteMenu.menu}
             <PlotTools>
                 {trend.control}
                 {marked.control}
             </PlotTools>
             <ResponsiveContainer width="100%" height={height}>
                 {area && series.length === 1 ? (
-                    <AreaChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers}>
+                    <AreaChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         <Area
@@ -505,7 +567,7 @@ export function LineChart({
                         {trendLayer(trend.lines)}
                     </AreaChart>
                 ) : (
-                    <RechartsLineChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers}>
+                    <RechartsLineChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         {series.map((one) => (
@@ -557,18 +619,20 @@ export function ColumnChart({
 }: PlotProps & { stacked?: boolean }) {
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
+    const noteMenu = useNoteMenu(labels, x, measure.range);
     const trend = useTrend(labels, stacked && series.length > 1 ? [stackTotal(series)] : series.map(overBars), x);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     return (
         <div className="relative select-none">
             {measure.readout}
+            {noteMenu.menu}
             <PlotTools>
                 {trend.control}
                 {marked.control}
             </PlotTools>
             <ResponsiveContainer width="100%" height={height}>
-                <BarChart data={toRows(trend.labels, [...series, ...trend.lines])} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers}>
+                <BarChart data={toRows(trend.labels, [...series, ...trend.lines])} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                     {chrome({
                         formatValue,
                         formatTick,
@@ -915,20 +979,43 @@ export function Heatmap({
                 </div>
             </div>
 
-            <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
-                <span>{scaleLabel}</span>
-                <span className="tabular-nums">0</span>
-                <span className="flex gap-px">
-                    {SEQUENTIAL.map((step) => (
-                        <span
-                            key={step}
-                            className="h-2 w-3"
-                            style={{ background: step }}
-                        />
-                    ))}
-                </span>
-                <span className="tabular-nums">{formatValue(max)}</span>
-            </div>
+            <ColorScale label={scaleLabel} max={formatValue(max)} />
+        </div>
+    );
+}
+
+/** The sequential ramp as a legend; `middle` labels its halfway step. */
+export function ColorScale({
+    label,
+    middle,
+    max,
+}: {
+    label: string;
+    middle?: string;
+    max: string;
+}) {
+    const half = Math.ceil(SEQUENTIAL.length / 2);
+    const steps = (colors: readonly string[]) => (
+        <span className="flex gap-px">
+            {colors.map((step) => (
+                <span key={step} className="h-2 w-3" style={{ background: step }} />
+            ))}
+        </span>
+    );
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span>{label}</span>
+            <span className="tabular-nums">0</span>
+            {middle === undefined ? (
+                steps(SEQUENTIAL)
+            ) : (
+                <>
+                    {steps(SEQUENTIAL.slice(0, half))}
+                    <span className="tabular-nums">{middle}</span>
+                    {steps(SEQUENTIAL.slice(half))}
+                </>
+            )}
+            <span className="tabular-nums">{max}</span>
         </div>
     );
 }
@@ -938,6 +1025,8 @@ export function Heatmap({
 export interface TableData {
     columns: string[];
     rows: ReactNode[][];
+    /** Raw cells parallel to `rows`; makes the headers sortable. */
+    sortValues?: SortValue[][];
 }
 
 /**
@@ -991,6 +1080,22 @@ function DataTable({
     data: TableData;
     maxHeight?: string | undefined;
 }) {
+    const [sort, setSort] = useState<{ column: number; desc: boolean } | null>(null);
+    const values = data.sortValues;
+    const order =
+        sort && values
+            ? sortedOrder(values, sort.column, sort.desc)
+            : data.rows.map((_, index) => index);
+    const toggle = (column: number) =>
+        setSort((current) =>
+            current?.column === column
+                ? { column, desc: !current.desc }
+                : {
+                      column,
+                      desc: values?.some((row) => typeof row[column] === "number") ?? false,
+                  },
+        );
+
     return (
         <div className="overflow-auto rounded-lg border" style={{ maxHeight }}>
             <table className="w-full text-left text-sm">
@@ -1000,12 +1105,38 @@ function DataTable({
                             <th
                                 key={column}
                                 scope="col"
+                                aria-sort={
+                                    !values
+                                        ? undefined
+                                        : sort?.column !== index
+                                          ? "none"
+                                          : sort.desc
+                                            ? "descending"
+                                            : "ascending"
+                                }
                                 className={cn(
                                     "px-3 py-2 font-medium whitespace-nowrap",
                                     index !== 0 && "text-right",
                                 )}
                             >
-                                {column}
+                                {values ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggle(index)}
+                                        className="inline-flex items-center gap-1 hover:text-foreground"
+                                    >
+                                        {column}
+                                        {sort?.column !== index ? (
+                                            <ArrowUpDown className="size-3 opacity-50" />
+                                        ) : sort.desc ? (
+                                            <ArrowDown className="size-3" />
+                                        ) : (
+                                            <ArrowUp className="size-3" />
+                                        )}
+                                    </button>
+                                ) : (
+                                    column
+                                )}
                             </th>
                         ))}
                     </tr>
@@ -1021,12 +1152,12 @@ function DataTable({
                             </td>
                         </tr>
                     )}
-                    {data.rows.map((row, rowIndex) => (
+                    {order.map((rowIndex) => (
                         <tr
                             key={rowIndex}
                             className="border-b last:border-0 hover:bg-muted/40"
                         >
-                            {row.map((cell, cellIndex) => (
+                            {data.rows[rowIndex].map((cell, cellIndex) => (
                                 <td
                                     key={cellIndex}
                                     className={cn(

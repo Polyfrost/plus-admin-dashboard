@@ -38,9 +38,8 @@ import {
     resolveRange,
     type RangeId,
 } from "@/lib/analytics-range";
-import { ChartMarkersProvider, ExportScopeProvider } from "@/components/viz";
-import { NotesSheet, useMarkersQuery } from "@/components/analytics/notes";
-import { chartMarkers } from "@/lib/chart-markers";
+import { ExportScopeProvider } from "@/components/viz";
+import { ChartNotes, NotesSheet, useMarkersQuery } from "@/components/analytics/notes";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { ChartLine } from "lucide-react";
 import {
@@ -206,7 +205,7 @@ function Analytics() {
     const catalog = useAnalyticsQuery<CatalogResponse>("/catalog", {
         ...base,
         enabled: on("catalog"),
-        params: { ...params, sort: catalogSort, limit: catalogLimit },
+        params: { ...params, sort: catalogSort },
     });
     const orders = useAnalyticsQuery<OrdersResponse>("/orders", {
         ...base,
@@ -265,7 +264,6 @@ function Analytics() {
         { ...base, enabled: on("linked"), params },
     );
     const markers = useMarkersQuery(range.start, range.end, enabled);
-    const chartMarkerList = useMemo(() => chartMarkers(markers.data), [markers.data]);
     const anyFetching = [
         overview,
         overviewBefore,
@@ -344,7 +342,7 @@ function Analytics() {
                 </Empty>
             ) : (
             <ExportScopeProvider scope={exportScope}>
-            <ChartMarkersProvider markers={chartMarkerList}>
+            <ChartNotes data={markers.data}>
                 {tab === "overview" && (
                     <>
                         <HealthStrip query={health} realtime={realtime} />
@@ -375,6 +373,7 @@ function Analytics() {
                     <CountriesSection
                         query={countries}
                         fetch={{ ...base, enabled: on("countries"), params }}
+                        canSeeRevenue={canSeeRevenue}
                     />
                 )}
                 {tab === "catalog" && (
@@ -422,7 +421,7 @@ function Analytics() {
                 {tab === "linked" && (
                     <LinkedAccountsSection query={linkedAccounts} />
                 )}
-            </ChartMarkersProvider>
+            </ChartNotes>
             </ExportScopeProvider>
             )}
         </Page>

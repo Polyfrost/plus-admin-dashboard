@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkProvider } from "@/lib/store-api";
+import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkReward } from "@/lib/store-api";
 import {
     buildCreateForm,
     buildReplaceForm,
@@ -24,10 +24,12 @@ import { cn } from "@/lib/utils";
 import { CosmeticPreview } from "@/components/CosmeticPreview";
 import { makeCoverFile, useAutoCover } from "@/components/preview/autoCover";
 import { useCoverMaker, useCoverUpload, variantCoverRequest } from "@/components/preview/coverMaker";
+import { CUSTOM, defaultPreset, presetById } from "@/components/preview/presets";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
+import { CosmeticCatalog } from "@/components/analytics/catalog-section";
 import { CountFailed, Counting, formatCount, plural, useImpact } from "@/components/impact";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -49,6 +51,7 @@ import {
     FilePicker,
     FramePicker,
     NOTHING,
+    PresetPicker,
     ProblemList,
     SKIN_MODELS,
     SkipPlayerToggle,
@@ -88,6 +91,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
     const multi = unit.variants.length > 1;
     const hiddenNameplate = unit.type === "nameplate" && !unit.enabled;
     const canHistory = useCanSeeHistory();
+    const canAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
 
     return (
         <>
@@ -110,6 +114,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     <TabsTrigger value="preview">Preview & cover</TabsTrigger>
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
+                    {canAnalytics && <TabsTrigger value="analytics">Analytics</TabsTrigger>}
                     {canHistory && <TabsTrigger value="history">History</TabsTrigger>}
                     <TabsTrigger value="danger" className="text-destructive data-active:text-destructive dark:text-destructive dark:data-active:text-destructive">
                         <TriangleAlert />
@@ -141,6 +146,11 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     )}
                     <VariantForm key={variant.id} variant={variant} siblings={unit.variants} grouped={grouped} />
                 </TabsContent>
+                {canAnalytics && (
+                    <TabsContent value="analytics">
+                        <CosmeticCatalog cosmeticId={unit.first.id} />
+                    </TabsContent>
+                )}
                 {canHistory && (
                     <TabsContent value="history">
                         <AuditHistory kind="cosmetic" id={unit.first.id} also={unit.variants.map((v) => v.id)} extra={unit.group_id !== null ? [`cosmetic_group:${unit.group_id}`] : []} name={unit.name} />
@@ -284,11 +294,13 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
     const [captureProblems, setCaptureProblems] = useState<string[]>([]);
     const timed = unit.type !== "nameplate";
     const key = variant.variant_key ?? null;
+    const [presetPicked, setPreset] = useState<string | null>(null);
+    const preset = presetPicked ?? defaultPreset(unit.type, variant.slots?.[0]);
     const makeCover = useCoverMaker();
     const [remake, setRemake] = useState<"busy" | "done" | Error | null>(null);
     const regenerate = () => {
         setRemake("busy");
-        makeCover(variant, timed ? coverSeconds : null, skipPlayer).then(
+        makeCover(variant, preset, timed ? coverSeconds : null, skipPlayer).then(
             () => {
                 setRemake("done");
                 toast.success("Cover made from the preview and uploaded");
@@ -321,10 +333,13 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
                     <Figure caption="Animated preview" src={variant.preview_url} empty="Doesn't move" />
                 </div>
                 {remake instanceof Error && <ProblemBanner error={remake} />}
-                <Button variant="outline" onClick={regenerate} disabled={remake === "busy"}>
-                    <RefreshCw className={cn(remake === "busy" && "animate-spin")} />
-                    {remake === "busy" ? "Making the cover…" : "Regenerate cover"}
-                </Button>
+                <PresetPicker type={unit.type} slot={variant.slots?.[0]} value={preset} onChange={setPreset} />
+                {preset !== CUSTOM && (
+                    <Button variant="outline" onClick={regenerate} disabled={remake === "busy"}>
+                        <RefreshCw className={cn(remake === "busy" && "animate-spin")} />
+                        {remake === "busy" ? "Making the cover…" : timed ? `Regenerate: ${presetById(preset).label}` : "Regenerate cover"}
+                    </Button>
+                )}
                 <p className="text-xs text-muted-foreground">
                     Covers are made here from the preview. To use the frame you see, press Save as cover under the preview.
                 </p>
@@ -399,6 +414,7 @@ function CoverUpload({
 
 const UNLOCK_LINK_OPTIONS = [
     { value: "", label: "Nothing, sold or granted only" },
+    { value: "any", label: "Any account" },
     ...LINK_PROVIDERS.map((provider) => ({ value: provider, label: LINK_PROVIDER_LABELS[provider] })),
 ] as const;
 
@@ -406,12 +422,16 @@ const UNLOCK_LINK_OPTIONS = [
 function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const [name, setName] = useState(unit.name);
     const [description, setDescription] = useState(unit.description ?? "");
-    const [unlockLink, setUnlockLink] = useState<LinkProvider | "">(unit.unlock_link ?? "");
+    const savedUnlock: LinkReward | "" = unit.unlock_any_link ? "any" : (unit.unlock_link ?? "");
+    const [unlockLink, setUnlockLink] = useState<LinkReward | "">(savedUnlock);
     const body = {
         cosmetic_id: unit.first.id,
         ...(name !== unit.name && { name }),
         ...(description !== (unit.description ?? "") && { description: description.trim() || null }),
-        ...(unlockLink !== (unit.unlock_link ?? "") && { unlock_link: unlockLink || null }),
+        ...(unlockLink !== savedUnlock && {
+            unlock_link: unlockLink === "any" ? null : unlockLink || null,
+            unlock_any_link: unlockLink === "any",
+        }),
     };
     const save = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/update", body }));
 
@@ -442,7 +462,7 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
                 onReset={() => {
                     setName(unit.name);
                     setDescription(unit.description ?? "");
-                    setUnlockLink(unit.unlock_link ?? "");
+                    setUnlockLink(savedUnlock);
                 }}
             />
         </form>
@@ -575,6 +595,8 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     const [localError, setLocalError] = useState<Error | null>(null);
     const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
     const skipPlayer = skipsPlayer(variant.type, skipPicked);
+    const [presetPicked, setPreset] = useState<string | null>(null);
+    const preset = presetPicked ?? defaultPreset(variant.type, slots[0] ?? variant.slots?.[0]);
     const report = useBundleReport(variant.type, picked);
 
     const showKey = needsVariantKey(variant.type, grouped);
@@ -630,7 +652,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
         setCovers({ busy: true, made, failed });
         for (const target of targets) {
             try {
-                const file = await makeCoverFile({ ...variantCoverRequest(target), source, skipPlayer });
+                const file = await makeCoverFile({ ...variantCoverRequest(target), source, skipPlayer, preset });
                 await uploadCover.mutateAsync({ id: target.id, file });
                 made++;
             } catch (error) {
@@ -651,7 +673,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                     setOutcome(parseUploadOutcome(data));
                     setPicked(NOTHING);
                     toast.success("File replaced");
-                    void remakeCovers(source);
+                    if (preset !== CUSTOM) void remakeCovers(source);
                 },
             });
         } catch (error) {
@@ -744,6 +766,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
             >
                 <FilePicker type={variant.type} picked={picked} onChange={setPicked} />
                 <SkipPlayerToggle type={variant.type} value={skipPlayer} onChange={setSkipPicked} />
+                <PresetPicker type={variant.type} slot={slots[0] ?? variant.slots?.[0]} value={preset} onChange={setPreset} />
                 {variant.type === "nameplate" && (
                     <p className="text-xs text-amber-400">
                         {shared.length
@@ -795,6 +818,8 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
     const [localError, setLocalError] = useState<Error | null>(null);
     const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
     const skipPlayer = skipsPlayer(unit.type, skipPicked);
+    const [presetPicked, setPreset] = useState<string | null>(null);
+    const preset = presetPicked ?? defaultPreset(unit.type, groupSlots(unit)[0]);
     const create = useCreateCosmetic();
     const isNameplate = unit.type === "nameplate";
     const skinned = !isNameplate && unit.type !== "effect";
@@ -811,7 +836,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
     const fileReady = reuse ? true : picked.files.length > 0 && report !== null && report !== "busy" && !reportInvalid(report);
     const coverSource = reuse ? (unit.variants.find((variant) => variant.id === Number(reuse))?.url ?? null) : picked.files;
     const auto = useAutoCover(
-        !cover && fileReady && problems.length === 0 && coverSource
+        !cover && preset !== CUSTOM && fileReady && problems.length === 0 && coverSource
             ? {
                   source: coverSource,
                   type: unit.type,
@@ -819,6 +844,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                   skipPlayer,
                   bodySlot: groupSlots(unit)[0] ?? null,
                   slim: model === "slim",
+                  preset,
               }
             : null,
     );
@@ -901,6 +927,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                 {!reuse && <FilePicker type={unit.type} picked={picked} onChange={setPicked} />}
                 <BundleNotes report={reuse ? null : report} problems={problems} keys={reportKeys(report)} />
                 <SkipPlayerToggle type={unit.type} value={skipPlayer} onChange={setSkipPicked} />
+                <PresetPicker type={unit.type} slot={groupSlots(unit)[0]} value={preset} onChange={setPreset} />
                 <AutoCoverPicker manual={cover} auto={auto} onChange={setCover} />
                 <ProblemBanner error={localError ?? create.error} />
                 <OutcomeNotes outcome={outcome} />

@@ -159,6 +159,10 @@ export function DailySection({
                     const sessionCounts = [
                         metric("sessions", "Sessions", SERIES_COLORS[0]),
                     ];
+                    const concurrent = [
+                        metric("peak_concurrent", "Peak concurrent", SERIES_COLORS[0]),
+                    ];
+                    const peak = Math.max(0, ...days.map((day) => day.peak_concurrent ?? 0));
                     // Coloured by place in `PROVIDERS`, so a provider keeps its colour across ranges.
                     const cosmetics: ChartSeries[] = PROVIDERS.map((provider, index) => ({
                         key: provider.value,
@@ -310,6 +314,14 @@ export function DailySection({
                                 </ChartCard>
 
                                 <ChartCard
+                                    title="Concurrent players"
+                                    subtitle={`Most players online at once each day · peak ${formatNumber(peak)}`}
+                                    table={seriesTable("Day", labels, concurrent)}
+                                >
+                                    <LineChart labels={labels} x={keys} series={concurrent} />
+                                </ChartCard>
+
+                                <ChartCard
                                     title="Cosmetics acquired"
                                     subtitle="By where each cosmetic came from"
                                     table={seriesTable("Day", labels, cosmetics)}
@@ -363,7 +375,6 @@ export function DailySection({
                                     title="Tracked link hits"
                                     subtitle="Visits counted on /go/{slug}"
                                     table={seriesTable("Day", labels, linkHits)}
-                                    className="xl:col-span-2"
                                 >
                                     <ColumnChart
                                         labels={labels} x={keys}
@@ -397,6 +408,7 @@ function dailyTable(days: DailyPoint[]): TableData {
         ["Total users", (day) => formatNumber(day.total_users)],
         ["Playtime", (day) => formatDuration(day.playtime_seconds)],
         ["Sessions", (day) => formatNumber(day.sessions)],
+        ["Peak concurrent", (day) => optional(day.peak_concurrent)],
         ["Cosmetics", (day) => formatNumber(day.cosmetics_acquired)],
         ["… paid", (day) => optional(day.cosmetics_acquired_paid)],
         ["… free", (day) => optional(day.cosmetics_acquired_free)],

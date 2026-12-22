@@ -85,6 +85,27 @@ export function toMs(key: string): number {
     return Date.parse(key.length === 10 ? `${key}T00:00:00Z` : key);
 }
 
+/** Where the bucket after the last one would start. */
+function endOf(xs: number[]): number {
+    const last = xs[xs.length - 1];
+    return last + (xs.length > 1 ? last - xs[xs.length - 2] : DAY_MS);
+}
+
+export interface NoteSpan {
+    starts_at: string;
+    /** Exclusive. Null for a single moment. */
+    ends_at: string | null;
+}
+
+/** The time behind buckets `from`..`to`, both inclusive; the inverse of `placeMarkers`. */
+export function noteSpan(x: string[], from: number, to: number): NoteSpan {
+    const xs = x.map(toMs);
+    return {
+        starts_at: new Date(xs[from]).toISOString(),
+        ends_at: from === to ? null : new Date(xs[to + 1] ?? endOf(xs)).toISOString(),
+    };
+}
+
 /**
  * Puts each marker on the buckets it covers, given the chart's x keys in
  * ascending order. Markers entirely outside the chart are dropped.
@@ -92,9 +113,8 @@ export function toMs(key: string): number {
 export function placeMarkers(markers: ChartMarker[], x: string[]): PlacedMarker[] {
     if (x.length === 0) return [];
     const xs = x.map(toMs);
-    const step = xs.length > 1 ? xs[xs.length - 1] - xs[xs.length - 2] : DAY_MS;
     const first = xs[0];
-    const after = xs[xs.length - 1] + step;
+    const after = endOf(xs);
     const bucket = (ms: number) => {
         let index = xs.length - 1;
         while (index > 0 && xs[index] > ms) index--;

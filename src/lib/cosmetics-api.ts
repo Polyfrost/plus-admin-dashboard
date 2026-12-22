@@ -128,6 +128,9 @@ export function validateSlots(type: string, slots: readonly string[]): string | 
 
 export const previewSlot = (type: string) => DEFAULT_SLOTS[type as CosmeticType]?.[0] ?? "hat";
 
+/** The renderer has no tail slot, so tails hang where backpacks do, as the server drew them. */
+export const rendererSlot = (slot: string) => (slot === "tail" ? "backpack" : slot);
+
 /** Emotes draw nothing but the player, and nameplates never draw one. */
 export const canSkipPlayer = (type: string) => type !== "emote" && type !== "nameplate";
 

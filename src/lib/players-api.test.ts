@@ -13,8 +13,10 @@ import {
     normalizeUuid,
     paletteSwatches,
     parsePlayerCosmetics,
+    parsePlayerFilters,
     playerCosmeticsPath,
     PlayerRequestError,
+    playersPath,
     privacyLabel,
     resolvePlayer,
     type PlayerCatalog,
@@ -214,6 +216,18 @@ describe("requests", () => {
         });
         await expect(fetchPlayerCosmetics(respond(400, "bad"), "nope")).rejects.toThrow("That isn't a valid UUID.");
         await expect(fetchPlayerCosmetics(respond(500, ""), full.uuid)).rejects.toMatchObject({ status: 500 });
+    });
+});
+
+describe("player list", () => {
+    test("reads its filters from the URL and drops anything unknown", () => {
+        expect(playersPath(parsePlayerFilters({}))).toBe("/v1/admin/players?page=1&nb=50");
+        expect(playersPath(parsePlayerFilters({ q: 123, joined: 7, discord: "unlinked", sort: "last_seen", page: 3 }))).toBe(
+            "/v1/admin/players?search=123&joined_within_days=7&discord_linked=false&sort=last_seen&page=3&nb=50",
+        );
+        expect(playersPath(parsePlayerFilters({ q: " a&b ", status: "nope", joined: 9, sort: "x", page: -1 }))).toBe(
+            "/v1/admin/players?search=a%26b&page=1&nb=50",
+        );
     });
 });
 
