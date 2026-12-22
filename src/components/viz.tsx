@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Flag, Info, NotebookPen } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Flag, Info, NotebookPen, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,8 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -43,6 +45,7 @@ import {
     type NoteSpan,
     type PlacedMarker,
 } from "@/lib/chart-markers";
+import { bucketsAhead, fitTrend, TREND_CURVES, type TrendCurve } from "@/lib/chart-trends";
 
 /** Categorical slots, assigned in order and never cycled. */
 export const SERIES_COLORS = [
@@ -158,7 +161,11 @@ function chrome({
             <YAxis tickFormatter={formatTick} width={56} {...axisProps} />
             <Tooltip
                 cursor={cursor}
-                formatter={(value) => formatValue(Number(value))}
+                formatter={(value, _name, item) =>
+                    String(item.dataKey).startsWith(TREND_KEY)
+                        ? `≈ ${formatValue(roundEstimate(Number(value)))}`
+                        : formatValue(Number(value))
+                }
                 contentStyle={tooltipStyle}
                 labelStyle={{ color: INK.muted }}
             />
@@ -166,6 +173,11 @@ function chrome({
         </>
     );
 }
+
+const TREND_KEY = "trend:";
+
+const roundEstimate = (value: number) =>
+    Math.abs(value) < 100 ? Math.round(value * 10) / 10 : Math.round(value);
 
 function PlotTools({ children }: { children: ReactNode }) {
     return <div className="absolute top-0 right-0 z-10 flex gap-1">{children}</div>;
@@ -190,7 +202,7 @@ interface PlotProps {
     formatValue?: (value: number) => string;
     /** Terse, used by the y-axis ticks. */
     formatTick?: (value: number) => string;
-    /** Days or ISO hours behind `labels`; given, the chart shows markers. */
+    /** Days or ISO hours behind `labels`; given, the chart shows markers and offers trends. */
     x?: string[];
     markers?: ChartMarker[];
 }
@@ -423,6 +435,76 @@ function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
     return { layers, control };
 }
 
+/** An estimated curve per series, carried a little past the end of the chart. */
+function useTrend(labels: string[], series: ChartSeries[], x?: string[]) {
+    const [curve, setCurve] = useState<TrendCurve | null>(null);
+    if (!x || !series.some((one) => fitTrend(x, one.values, "linear"))) {
+        return { labels, lines: [], control: null };
+    }
+
+    const ahead = curve ? bucketsAhead(x) : [];
+    const keys = [...x, ...ahead.map((one) => one.x)];
+    const lines = curve
+        ? series.flatMap((one): ChartSeries[] => {
+              const values = fitTrend(keys, one.values, curve);
+              if (!values) return [];
+              const name = `${one.name} (${TREND_CURVES[curve].label.toLowerCase()} estimate)`;
+              return [{ ...one, key: TREND_KEY + one.key, name, values }];
+          })
+        : [];
+    const control = (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label="Trend estimate"
+                    className={curve ? undefined : "text-muted-foreground"}
+                >
+                    <TrendingUp />
+                    {curve ? TREND_CURVES[curve].label : "Trend"}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                    value={curve ?? "off"}
+                    onValueChange={(value) => setCurve(value === "off" ? null : (value as TrendCurve))}
+                >
+                    <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+                    {Object.entries(TREND_CURVES).map(([key, { label }]) => (
+                        <DropdownMenuRadioItem key={key} value={key}>
+                            {label}
+                        </DropdownMenuRadioItem>
+                    ))}
+                </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+    return { labels: [...labels, ...ahead.map((one) => one.label)], lines, control };
+}
+
+/** Keeps the end of a rising estimate out from under the plot tools. */
+const TREND_MARGIN = { top: 32, right: 5, bottom: 5, left: 5 };
+
+function trendLayer(lines: ChartSeries[]) {
+    return lines.map((one) => (
+        <Line
+            key={one.key}
+            dataKey={one.key}
+            name={one.name}
+            stroke={one.color}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+            strokeOpacity={0.8}
+            legendType="none"
+            dot={false}
+            activeDot={false}
+            {...STATIC}
+        />
+    ));
+}
+
 export function LineChart({
     labels,
     series,
@@ -439,12 +521,13 @@ export function LineChart({
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
     const noteMenu = useNoteMenu(labels, x, measure.range);
+    const trend = useTrend(labels, series, x);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     // A line needs two points; anything shorter is drawn as dots.
     const dot = labels.length <= 2 ? { r: 3 } : false;
 
-    const rows = toRows(labels, series);
+    const rows = toRows(trend.labels, [...series, ...trend.lines]);
     const parts = chrome({
         formatValue,
         formatTick,
@@ -461,10 +544,13 @@ export function LineChart({
         <div className="relative select-none">
             {measure.readout}
             {noteMenu.menu}
-            <PlotTools>{marked.control}</PlotTools>
+            <PlotTools>
+                {trend.control}
+                {marked.control}
+            </PlotTools>
             <ResponsiveContainer width="100%" height={height}>
                 {area && series.length === 1 ? (
-                    <AreaChart data={rows} {...measure.handlers} {...noteMenu.handlers}>
+                    <AreaChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         <Area
@@ -478,9 +564,10 @@ export function LineChart({
                             connectNulls={false}
                             {...STATIC}
                         />
+                        {trendLayer(trend.lines)}
                     </AreaChart>
                 ) : (
-                    <RechartsLineChart data={rows} {...measure.handlers} {...noteMenu.handlers}>
+                    <RechartsLineChart data={rows} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                         {parts}
                         {rules}
                         {series.map((one) => (
@@ -495,11 +582,29 @@ export function LineChart({
                                 {...STATIC}
                             />
                         ))}
+                        {trendLayer(trend.lines)}
                     </RechartsLineChart>
                 )}
             </ResponsiveContainer>
         </div>
     );
+}
+
+/** A trend in the bars' own colour would vanish against them. */
+const overBars = (one: ChartSeries): ChartSeries => ({ ...one, color: "var(--foreground)" });
+
+/** What a stack adds up to; its parts sit on each other, so only the total has a height to follow. */
+function stackTotal(series: ChartSeries[]): ChartSeries {
+    return overBars({
+        key: "total",
+        name: "Total",
+        color: "",
+        values: series[0].values.map((_, index) =>
+            series.every((one) => one.values[index] == null)
+                ? null
+                : series.reduce((sum, one) => sum + (one.values[index] ?? 0), 0),
+        ),
+    });
 }
 
 export function ColumnChart({
@@ -515,15 +620,19 @@ export function ColumnChart({
     const marked = useMarkers(labels, x, markers);
     const measure = useMeasure(labels, series, formatValue);
     const noteMenu = useNoteMenu(labels, x, measure.range);
+    const trend = useTrend(labels, stacked && series.length > 1 ? [stackTotal(series)] : series.map(overBars), x);
     if (labels.length === 0) return <EmptyPlot height={height} />;
 
     return (
         <div className="relative select-none">
             {measure.readout}
             {noteMenu.menu}
-            <PlotTools>{marked.control}</PlotTools>
+            <PlotTools>
+                {trend.control}
+                {marked.control}
+            </PlotTools>
             <ResponsiveContainer width="100%" height={height}>
-                <BarChart data={toRows(labels, series)} {...measure.handlers} {...noteMenu.handlers}>
+                <BarChart data={toRows(trend.labels, [...series, ...trend.lines])} margin={trend.lines.length > 0 ? TREND_MARGIN : undefined} {...measure.handlers} {...noteMenu.handlers}>
                     {chrome({
                         formatValue,
                         formatTick,
@@ -544,6 +653,7 @@ export function ColumnChart({
                             {...STATIC}
                         />
                     ))}
+                    {trendLayer(trend.lines)}
                 </BarChart>
             </ResponsiveContainer>
         </div>
