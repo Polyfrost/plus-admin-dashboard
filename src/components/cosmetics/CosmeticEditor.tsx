@@ -30,6 +30,7 @@ import { Badge, CheckList, ErrorBanner, Field, OptionSelect, Toggle, inputClass 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AuditHistory, useCanSeeHistory } from "@/components/audit/History";
 import { CosmeticCatalog } from "@/components/analytics/catalog-section";
+import { CosmeticOwners } from "@/components/players/PlayerList";
 import { CountFailed, Counting, formatCount, plural, useImpact } from "@/components/impact";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -91,7 +92,9 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
     const multi = unit.variants.length > 1;
     const hiddenNameplate = unit.type === "nameplate" && !unit.enabled;
     const canHistory = useCanSeeHistory();
-    const canAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
+    const { permissions } = useRequiredMe();
+    const canAnalytics = has(permissions, Perm.VIEW_ANALYTICS);
+    const canOwners = has(permissions, Perm.VIEW_PLAYERS);
 
     return (
         <>
@@ -115,6 +118,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="variants">{grouped ? `Variants (${unit.variants.length})` : "File & slots"}</TabsTrigger>
                     {canAnalytics && <TabsTrigger value="analytics">Analytics</TabsTrigger>}
+                    {canOwners && <TabsTrigger value="owners">Owners</TabsTrigger>}
                     {canHistory && <TabsTrigger value="history">History</TabsTrigger>}
                     <TabsTrigger value="danger" className="text-destructive data-active:text-destructive dark:text-destructive dark:data-active:text-destructive">
                         <TriangleAlert />
@@ -149,6 +153,11 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                 {canAnalytics && (
                     <TabsContent value="analytics">
                         <CosmeticCatalog cosmeticId={unit.first.id} />
+                    </TabsContent>
+                )}
+                {canOwners && (
+                    <TabsContent value="owners">
+                        <CosmeticOwners cosmeticId={unit.first.id} />
                     </TabsContent>
                 )}
                 {canHistory && (
