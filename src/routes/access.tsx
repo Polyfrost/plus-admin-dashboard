@@ -28,7 +28,7 @@ function AccessRoute() {
         <Page>
             <PageHeader
                 title="Access"
-                description="Who can do what: roles for people, API tokens for services. Both use the same permission flags."
+                description="Who can do what. People and API tokens both get their permissions from roles."
             />
             <LinkTabs to="/access" tabs={tabs} active={tab?.id} />
             {tab?.render()}

@@ -320,7 +320,7 @@ export function adminAlertText(data: Record<string, unknown>): string {
             break;
         }
         case "api_token":
-            what = `${who} created an API token with wide permissions${text("label") ? `: ${text("label")}` : ""}.`;
+            what = `${who} gave an API token wide permissions${text("label") ? `: ${text("label")}` : ""}.`;
             break;
         case "settings":
             what = `${who} changed server settings.`;

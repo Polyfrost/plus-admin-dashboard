@@ -83,7 +83,8 @@ export function RolesPanel() {
                         </EmptyMedia>
                         <EmptyTitle>Pick a role</EmptyTitle>
                         <EmptyDescription>
-                            Players hold every flag of every role they have. Their highest colored role is their display color, in game too.
+                            Players hold every flag of every role they have. Their highest colored role is their display color, in game too. An API token has at
+                            most one role.
                         </EmptyDescription>
                     </EmptyHeader>
                 </Empty>
@@ -110,6 +111,7 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
     const remove = useAdminMutation(() => ({ method: "DELETE", path: `/v1/roles/${role.id}` }));
     const impact = useImpact("deleteRole", role.id, () => ({ id: role.id }), confirmDelete);
     const members = impact.number("members");
+    const tokens = impact.number("tokens") ?? 0;
     const lost = impact.list("lost_permissions") ?? [];
     const perPermission = Array.isArray(impact.counts.per_permission) ? impact.counts.per_permission.filter(isPermissionLoss) : undefined;
     const losses = perPermission?.filter((row) => row.lose > 0);
@@ -183,6 +185,12 @@ function RoleDetail({ role, onSaved, onDeleted }: { role: Role; onSaved: (role: 
                 }}
             >
                 {impact.failed && <CountFailed label="Couldn't count who has it." onRetry={impact.retry} />}
+                {!impact.counting && tokens > 0 && (
+                    <p className="text-sm text-destructive">
+                        {plural(tokens, "API token uses", "API tokens use")} it. Services using {tokens === 1 ? "that token" : "those tokens"} lose
+                        access until you give {tokens === 1 ? "it" : "them"} another role.
+                    </p>
+                )}
                 {impact.counting ? (
                     <Counting label="Counting members…" />
                 ) : (
