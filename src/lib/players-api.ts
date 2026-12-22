@@ -676,6 +676,30 @@ export function playersPath(filters: PlayerFilters): string {
     return `/v1/admin/players?${params}`;
 }
 
+export interface PlayerDevice {
+    cpu: string | null;
+    /** Null, like the RAM, on devices only known from older reports. */
+    cpu_cores: number | null;
+    ram_gb: number | null;
+    gpu: string | null;
+    os: string | null;
+    first_seen_at: string;
+    last_seen_at: string;
+}
+
+export interface RelatedPlayer {
+    player: PlayerRef;
+    strength: "weak" | "medium" | "strong";
+    shared_addresses: number;
+    shared_devices: PlayerDevice[];
+    last_seen_at: string;
+}
+
+export interface PlayerDevices {
+    devices: PlayerDevice[];
+    possibly_related: RelatedPlayer[];
+}
+
 export function adminPlayerPath(uuid: string, part = ""): string {
     return `/v1/admin/players/${encodeURIComponent(uuid)}${part && `/${part}`}`;
 }
@@ -683,7 +707,7 @@ export function adminPlayerPath(uuid: string, part = ""): string {
 /** Every query for one player shares this prefix, so one refresh reloads the profile. */
 export const playerKey = (env: string, uuid: string) => ["players", env, uuid];
 
-export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "social" | "subscriptions") {
+export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "social" | "subscriptions" | "devices") {
     const session = useSession();
     return useQuery({
         queryKey: [...playerKey(session.env, uuid), part || "summary"],
