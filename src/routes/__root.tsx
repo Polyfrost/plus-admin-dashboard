@@ -35,6 +35,7 @@ import {
     Shirt,
     SlidersHorizontal,
     Store,
+    UserCheck,
     Users,
     type LucideIcon,
 } from "lucide-react";
@@ -100,6 +101,7 @@ const ICONS: Record<string, LucideIcon> = {
     gift: Gift,
     chat: MessagesSquare,
     link: Link2,
+    userCheck: UserCheck,
     chart: ChartColumn,
     audit: ScrollText,
     shield: Shield,

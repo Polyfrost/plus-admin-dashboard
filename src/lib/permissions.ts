@@ -103,6 +103,7 @@ export const NAV = [
             },
             { to: "/events", label: "Events", icon: "calendar", perm: Perm.MANAGE_EVENTS },
             { to: "/chat", label: "Special Chat", icon: "chat", perm: Perm.USE_SPECIAL_CHAT | Perm.ACT_AS_DELEGATE },
+            { to: "/account-linking", label: "Account linking", icon: "userCheck", perm: Perm.MANAGE_COSMETICS },
             { to: "/links", label: "Share links", icon: "link", perm: Perm.MANAGE_LINKS },
             { to: "/reports", label: "Reports", icon: "flag", perm: Perm.VIEW_REPORTS },
         ],

@@ -58,7 +58,7 @@ export const PROVIDERS = [
 export const providerLabel = (provider: string) => PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
 
 /** Every store query shares this prefix, so one write refreshes them all. */
-const STORE_KEY = "store";
+export const STORE_KEY = "store";
 
 /** `key` replaces the store prefix, e.g. to refresh with a player's profile. */
 export function useAdminQuery<T>(path: string, enabled = true, keepPrevious = false, key?: QueryKey) {
@@ -176,6 +176,8 @@ export interface CatalogCosmetic {
     variant_key?: string | null;
     /** Linking this account grants it for free. */
     unlock_link?: LinkProvider | null;
+    /** Linking any account grants it for free. */
+    unlock_any_link?: boolean;
     asset_id?: number | null;
     slots?: string[];
     color_slots?: CatalogColorSlot[];
@@ -235,6 +237,7 @@ export interface CosmeticUnit {
     description: string | null;
     /** Shared by every variant. */
     unlock_link: LinkProvider | null;
+    unlock_any_link: boolean;
     cover_url: string | null;
     preview_url: string | null;
     /** Sum over the variants. */
@@ -278,6 +281,7 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             collection: cosmetic.collection,
             description: cosmetic.description,
             unlock_link: cosmetic.unlock_link ?? null,
+            unlock_any_link: cosmetic.unlock_any_link ?? false,
             cover_url: cosmetic.cover_url,
             preview_url: cosmetic.preview_url,
             purchase_count: cosmetic.purchase_count,
@@ -286,6 +290,28 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
     }
 
     return [...units.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What earns a link reward: linking any account, or one on a given service. */
+export type LinkReward = "any" | LinkProvider;
+
+const hasLinkReward = (unit: CosmeticUnit, reward: LinkReward) =>
+    reward === "any" ? unit.unlock_any_link : unit.unlock_link === reward;
+
+export const linkRewardIds = (units: CosmeticUnit[], reward: LinkReward): number[] =>
+    units.filter((unit) => hasLinkReward(unit, reward)).map((unit) => unit.first.id);
+
+/** The cosmetic updates that make `ids` exactly what `reward` gives. */
+export function linkRewardUpdates(units: CosmeticUnit[], reward: LinkReward, ids: number[]) {
+    return units
+        .filter((unit) => hasLinkReward(unit, reward) !== ids.includes(unit.first.id))
+        .map((unit) => {
+            const on = ids.includes(unit.first.id);
+            return {
+                cosmetic_id: unit.first.id,
+                ...(reward === "any" ? { unlock_any_link: on } : { unlock_link: on ? reward : null }),
+            };
+        });
 }
 
 export interface UploadGroup {

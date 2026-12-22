@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ExternalLink, ImageUp, Plus, RefreshCw, Save, Store, Trash2, TriangleAlert, Upload, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkProvider } from "@/lib/store-api";
+import { LINK_PROVIDERS, LINK_PROVIDER_LABELS, formatPrice, useAdminMutation, type CatalogCosmetic, type CosmeticUnit, type LinkReward } from "@/lib/store-api";
 import {
     buildCreateForm,
     buildReplaceForm,
@@ -414,6 +414,7 @@ function CoverUpload({
 
 const UNLOCK_LINK_OPTIONS = [
     { value: "", label: "Nothing, sold or granted only" },
+    { value: "any", label: "Any account" },
     ...LINK_PROVIDERS.map((provider) => ({ value: provider, label: LINK_PROVIDER_LABELS[provider] })),
 ] as const;
 
@@ -421,12 +422,16 @@ const UNLOCK_LINK_OPTIONS = [
 function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const [name, setName] = useState(unit.name);
     const [description, setDescription] = useState(unit.description ?? "");
-    const [unlockLink, setUnlockLink] = useState<LinkProvider | "">(unit.unlock_link ?? "");
+    const savedUnlock: LinkReward | "" = unit.unlock_any_link ? "any" : (unit.unlock_link ?? "");
+    const [unlockLink, setUnlockLink] = useState<LinkReward | "">(savedUnlock);
     const body = {
         cosmetic_id: unit.first.id,
         ...(name !== unit.name && { name }),
         ...(description !== (unit.description ?? "") && { description: description.trim() || null }),
-        ...(unlockLink !== (unit.unlock_link ?? "") && { unlock_link: unlockLink || null }),
+        ...(unlockLink !== savedUnlock && {
+            unlock_link: unlockLink === "any" ? null : unlockLink || null,
+            unlock_any_link: unlockLink === "any",
+        }),
     };
     const save = useAdminMutation<void>(() => ({ method: "POST", path: "/cosmetics/manage/update", body }));
 
@@ -457,7 +462,7 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
                 onReset={() => {
                     setName(unit.name);
                     setDescription(unit.description ?? "");
-                    setUnlockLink(unit.unlock_link ?? "");
+                    setUnlockLink(savedUnlock);
                 }}
             />
         </form>
