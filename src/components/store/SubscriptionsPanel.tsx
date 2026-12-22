@@ -15,7 +15,7 @@ import {
 } from "@/lib/store-api";
 import { adminPlayerPath, usePlayerResource } from "@/lib/players-api";
 import { useRequiredMe } from "@/lib/session";
-import { Perm, has, hasAny } from "@/lib/permissions";
+import { Perm, hasAny } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CountFailed, Counting, useImpact } from "@/components/impact";
@@ -309,11 +309,10 @@ export function SubscriptionsPanel() {
     );
 }
 
-export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
+export function PlayerSubscriptionsTab({ uuid, canGive, outranks }: { uuid: string; canGive: boolean; outranks: boolean }) {
     const subscriptions = usePlayerResource<Subscription[]>(uuid, "subscriptions");
     const { permissions } = useRequiredMe();
-    const canCancel = canCancelSubscriptions(permissions);
-    const canGive = has(permissions, Perm.MANAGE_PLAYERS);
+    const canCancel = outranks && canCancelSubscriptions(permissions);
     const [giving, setGiving] = useState(false);
 
     if (subscriptions.isPending) return <Skeleton className="h-40" />;

@@ -1,9 +1,12 @@
 import { describe, expect, test } from "vitest";
+import { Perm } from "@/lib/permissions";
 import {
     appliedCoupons,
+    outranksPlayer,
     orderState,
     ownedNames,
     bonusName,
+    canGiveTokenRole,
     cosmeticName,
     describeFailure,
     equippedRows,
@@ -323,4 +326,29 @@ describe("admin player profile", () => {
             [3, "Cosmetic #3"],
         ]);
     });
+});
+
+const role = (position: number, permissions = 0n) => ({ id: position, name: "", color: null, position, permissions: String(permissions) });
+
+test("only players ranked below you can be edited", () => {
+    const me = { id: "me", username: null, permissions: Perm.MANAGE_PLAYERS, roles: [role(5)] };
+    const other = (...roles: ReturnType<typeof role>[]) => ({ uuid: "other", roles });
+
+    expect(outranksPlayer(me, other())).toBe(true);
+    expect(outranksPlayer(me, other(role(4)))).toBe(true);
+    expect(outranksPlayer(me, other(role(5)))).toBe(false);
+    expect(outranksPlayer(me, other(role(1, Perm.ADMINISTRATOR)))).toBe(false);
+    expect(outranksPlayer(me, { uuid: "me", roles: [role(5)] })).toBe(true);
+    expect(outranksPlayer({ ...me, permissions: Perm.ADMINISTRATOR }, other(role(9)))).toBe(true);
+});
+
+test("tokens only get safe roles below you", () => {
+    const me = { id: "me", username: null, permissions: Perm.MANAGE_API_TOKENS | Perm.VIEW_ANALYTICS, roles: [role(5)] };
+
+    expect(canGiveTokenRole(me, role(4, Perm.VIEW_ANALYTICS))).toBe(true);
+    expect(canGiveTokenRole(me, role(5, Perm.VIEW_ANALYTICS))).toBe(false);
+    expect(canGiveTokenRole(me, role(4, Perm.MANAGE_STORE))).toBe(false);
+    expect(canGiveTokenRole(me, role(4, Perm.MANAGE_API_TOKENS))).toBe(false);
+    expect(canGiveTokenRole({ ...me, permissions: Perm.ADMINISTRATOR }, role(9, Perm.MANAGE_STORE))).toBe(true);
+    expect(canGiveTokenRole({ ...me, permissions: Perm.ADMINISTRATOR }, role(1, Perm.MANAGE_ROLES))).toBe(false);
 });

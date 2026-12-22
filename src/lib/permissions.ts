@@ -43,7 +43,7 @@ export function has(granted: bigint, required: bigint): boolean {
     return (granted & Perm.ADMINISTRATOR) !== 0n || (granted & required) === required;
 }
 
-/** Flags an API token can never hold; mirrors the backend's `KEY_FORBIDDEN`. */
+/** Flags an API token can never use; mirrors the backend's `KEY_FORBIDDEN`. */
 export const KEY_FORBIDDEN = Perm.ADMINISTRATOR | Perm.MANAGE_ROLES | Perm.MANAGE_API_TOKENS;
 
 /** Labels for every named flag set in `flags`. */

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Clock, Coins, Gamepad2, Package, RefreshCw, ShoppingBag, Trophy, Users } from "lucide-react";
-import { useSession } from "@/lib/session";
+import { useRequiredMe, useSession } from "@/lib/session";
 import { formatDuration, formatNumber } from "@/lib/analytics";
 import { formatMinor } from "@/lib/store-api";
-import { toHex } from "@/lib/permissions";
+import { Perm, has, toHex } from "@/lib/permissions";
 import {
+    outranksPlayer,
     formatTime,
     playerKey,
     usePlayerResource,
@@ -48,6 +49,7 @@ export function PlayerProfile({
     cosmetics: ReactNode;
 }) {
     const session = useSession();
+    const me = useRequiredMe();
     const queryClient = useQueryClient();
     const summary = usePlayerResource<PlayerSummary>(uuid, "");
     const canHistory = useCanSeeHistory();
@@ -64,6 +66,8 @@ export function PlayerProfile({
     }
     if (!summary.data) return <ErrorBanner error={summary.error} />;
     const player = summary.data;
+    const outranks = outranksPlayer(me, player);
+    const canEdit = outranks && has(me.permissions, Perm.MANAGE_PLAYERS);
 
     return (
         <div className="flex flex-col gap-4">
@@ -99,6 +103,9 @@ export function PlayerProfile({
                 </CardHeader>
             </Card>
             <ImpersonationTokenCard player={player} />
+            {!outranks && has(me.permissions, Perm.MANAGE_PLAYERS) && (
+                <p className="text-sm text-muted-foreground">You can only edit players whose highest role is below yours.</p>
+            )}
 
             <Tabs value={active} onValueChange={(next) => onView(next as ProfileView)}>
                 <TabsList
@@ -123,14 +130,14 @@ export function PlayerProfile({
                     </TabsContent>
                 )}
                 <TabsContent value="subscriptions" className="pt-3">
-                    <PlayerSubscriptionsTab uuid={uuid} />
+                    <PlayerSubscriptionsTab uuid={uuid} canGive={canEdit} outranks={outranks} />
                 </TabsContent>
                 <TabsContent value="cosmetics" className="flex flex-col gap-6 pt-3">
-                    <PlayerInventoryTab uuid={uuid} showEquipped={!cosmetics} />
+                    <PlayerInventoryTab uuid={uuid} showEquipped={!cosmetics} canEdit={canEdit} />
                     {cosmetics}
                 </TabsContent>
                 <TabsContent value="social" className="pt-3">
-                    <PlayerSocialTab uuid={uuid} linked={player.linked_accounts} />
+                    <PlayerSocialTab uuid={uuid} linked={player.linked_accounts} canEdit={canEdit} />
                 </TabsContent>
                 <TabsContent value="activity" className="pt-3">
                     <PlayerActivityTab uuid={uuid} catalog={catalog} />

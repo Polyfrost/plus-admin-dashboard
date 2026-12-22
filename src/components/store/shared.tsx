@@ -539,18 +539,16 @@ export function optionalNumber(value: string): number | null {
 export function PermissionPicker({
     flags,
     onChange,
-    options = PERMISSIONS,
 }: {
     flags: bigint;
     onChange: (flags: bigint) => void;
-    options?: readonly (typeof PERMISSIONS)[number][];
 }) {
     const administrator = (flags & Perm.ADMINISTRATOR) !== 0n;
     return (
         <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">Permissions</legend>
             <div className="grid gap-2 sm:grid-cols-2">
-                {options.map((permission) => {
+                {PERMISSIONS.map((permission) => {
                     const bit = Perm[permission.key];
                     const implied = administrator && bit !== Perm.ADMINISTRATOR && bit !== Perm.EQUIP_ANY_COSMETIC;
                     return (
