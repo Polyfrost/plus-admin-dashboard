@@ -1,6 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
-    countryName,
     formatNumber,
     type ClientBreakdown,
     type ClientsResponse,
@@ -9,10 +8,10 @@ import { rangeLabel } from "@/lib/analytics-range";
 import { ChartCard, HBarList, Section } from "@/components/viz";
 import { SectionBody } from "@/components/analytics/shared";
 
-const toItems = (rows: ClientBreakdown[], label = (value: string) => value) =>
+const toItems = (rows: ClientBreakdown[]) =>
     rows.map((row, index) => ({
         key: `${row.value}-${index}`,
-        label: row.value.trim() ? label(row.value) : "(not reported)",
+        label: row.value.trim() ? row.value : "(not reported)",
         value: row.player_days,
     }));
 
@@ -25,7 +24,7 @@ export function ClientsSection({
         <Section
             id="clients"
             title="Clients & platforms"
-            description="Reported by the client at login; the country comes from the request address. Every field is optional, so “(not reported)” means nothing was available. Counts are player-days: a player active on five days contributes five."
+            description="Reported by the client at login. Every field is optional, so “(not reported)” means nothing was available. Counts are player-days: a player active on five days contributes five."
         >
             <SectionBody query={query} what="the client breakdown">
                 {(data, dimmed) => {
@@ -43,11 +42,6 @@ export function ClientsSection({
                             title: "Operating systems",
                             rows: data.operating_systems,
                         },
-                        {
-                            title: "Countries",
-                            rows: data.countries ?? [],
-                            label: countryName,
-                        },
                     ];
 
                     return (
@@ -55,7 +49,7 @@ export function ClientsSection({
                             className={`grid grid-cols-1 gap-4 xl:grid-cols-2 ${dimmed ? "opacity-50" : ""}`}
                         >
                             {groups.map((group) => {
-                                const items = toItems(group.rows, group.label);
+                                const items = toItems(group.rows);
                                 const total = group.rows.reduce(
                                     (sum, row) => sum + row.player_days,
                                     0,

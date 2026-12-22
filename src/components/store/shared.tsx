@@ -450,6 +450,21 @@ export function PlayerLink({ player }: { player: PlayerRef | null | undefined })
     );
 }
 
+/** The provider's order id, linked to PayNow's dashboard for PayNow orders. */
+export function ProviderTransactionId({ provider, id }: { provider: string; id: string }) {
+    if (provider !== "paynow") return id;
+    return (
+        <a
+            href={`https://dashboard.paynow.gg/orders/${encodeURIComponent(id)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+        >
+            {id}
+        </a>
+    );
+}
+
 /** A titled block of a page, with an optional count or note under the title. */
 export function Block({ title, count, note, children }: { title: string; count?: number; note?: string; children: ReactNode }) {
     return (

@@ -604,6 +604,102 @@ export interface PlayerActivity {
     }[];
 }
 
+export interface ListedPlayer extends PlayerRef {
+    /** Null for players who never signed in. */
+    first_login_at: string | null;
+    last_seen_at: string | null;
+    blacklisted: boolean;
+    country: string | null;
+    online: boolean;
+}
+
+export const PLAYER_STATUSES = [
+    { value: "online", label: "Online now" },
+    { value: "signed_in", label: "Has signed in" },
+    { value: "never_signed_in", label: "Never signed in" },
+    { value: "blacklisted", label: "Blacklisted" },
+] as const;
+
+/** Values are days. */
+export const JOINED_WITHIN = [
+    { value: "1", label: "Joined in the last day" },
+    { value: "7", label: "Joined in the last 7 days" },
+    { value: "30", label: "Joined in the last 30 days" },
+] as const;
+
+export const PLAYER_LINKS = [
+    { value: "linked", label: "Discord linked" },
+    { value: "unlinked", label: "Discord not linked" },
+] as const;
+
+export const PLAYER_SORTS = [
+    { value: "newest", label: "Newest first" },
+    { value: "oldest", label: "Oldest first" },
+    { value: "last_seen", label: "Last seen" },
+    { value: "username", label: "Name, A to Z" },
+] as const;
+
+/** The player list's filters, as kept in the page's URL. */
+export interface PlayerFilters {
+    q?: string;
+    status?: (typeof PLAYER_STATUSES)[number]["value"];
+    joined?: (typeof JOINED_WITHIN)[number]["value"];
+    discord?: (typeof PLAYER_LINKS)[number]["value"];
+    sort?: (typeof PLAYER_SORTS)[number]["value"];
+    page?: number;
+}
+
+export function parsePlayerFilters(search: Record<string, unknown>): PlayerFilters {
+    const pick = <T extends string>(options: readonly { value: T }[], value: unknown) =>
+        options.find((option) => option.value === String(value))?.value;
+    const page = Number(search.page);
+    return {
+        // The router reads `?q=123` as a number.
+        q: typeof search.q === "string" || typeof search.q === "number" ? String(search.q) || undefined : undefined,
+        status: pick(PLAYER_STATUSES, search.status),
+        joined: pick(JOINED_WITHIN, search.joined),
+        discord: pick(PLAYER_LINKS, search.discord),
+        sort: pick(PLAYER_SORTS, search.sort),
+        page: Number.isSafeInteger(page) && page > 1 ? page : undefined,
+    };
+}
+
+export function playersPath(filters: PlayerFilters): string {
+    const params = new URLSearchParams();
+    if (filters.q?.trim()) params.set("search", filters.q.trim());
+    if (filters.status) params.set("status", filters.status);
+    if (filters.joined) params.set("joined_within_days", filters.joined);
+    if (filters.discord) params.set("discord_linked", String(filters.discord === "linked"));
+    if (filters.sort) params.set("sort", filters.sort);
+    params.set("page", String(filters.page ?? 1));
+    params.set("nb", "50");
+    return `/v1/admin/players?${params}`;
+}
+
+export interface PlayerDevice {
+    cpu: string | null;
+    /** Null, like the RAM, on devices only known from older reports. */
+    cpu_cores: number | null;
+    ram_gb: number | null;
+    gpu: string | null;
+    os: string | null;
+    first_seen_at: string;
+    last_seen_at: string;
+}
+
+export interface RelatedPlayer {
+    player: PlayerRef;
+    strength: "weak" | "medium" | "strong";
+    shared_addresses: number;
+    shared_devices: PlayerDevice[];
+    last_seen_at: string;
+}
+
+export interface PlayerDevices {
+    devices: PlayerDevice[];
+    possibly_related: RelatedPlayer[];
+}
+
 export function adminPlayerPath(uuid: string, part = ""): string {
     return `/v1/admin/players/${encodeURIComponent(uuid)}${part && `/${part}`}`;
 }
@@ -611,7 +707,7 @@ export function adminPlayerPath(uuid: string, part = ""): string {
 /** Every query for one player shares this prefix, so one refresh reloads the profile. */
 export const playerKey = (env: string, uuid: string) => ["players", env, uuid];
 
-export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "social" | "subscriptions") {
+export function usePlayerResource<T>(uuid: string, part: "" | "inventory" | "social" | "subscriptions" | "devices") {
     const session = useSession();
     return useQuery({
         queryKey: [...playerKey(session.env, uuid), part || "summary"],

@@ -1,3 +1,5 @@
+import type { Rect } from "./presets";
+
 export function captureSquare(source: HTMLCanvasElement): Promise<Blob> {
     const size = Math.min(source.width, source.height);
     const target = document.createElement("canvas");
@@ -14,7 +16,7 @@ const toPng = (canvas: HTMLCanvasElement): Promise<Blob> =>
         canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not save the picture"))), "image/png"),
     );
 
-export function captureFitted(source: HTMLCanvasElement, size: number, padding = 0.08): Promise<Blob> {
+export function alphaBounds(source: HTMLCanvasElement): Rect | null {
     const copy = document.createElement("canvas");
     copy.width = source.width;
     copy.height = source.height;
@@ -31,16 +33,22 @@ export function captureFitted(source: HTMLCanvasElement, size: number, padding =
             if (y > bottom) bottom = y;
         }
     }
-    if (right < 0) throw new Error("The preview came out empty");
-    const side = Math.ceil(Math.max(right - left + 1, bottom - top + 1) * (1 + padding * 2));
-    const x = (left + right + 1) / 2 - side / 2;
-    const y = (top + bottom + 1) / 2 - side / 2;
+    return right < 0 ? null : [left, top, right + 1, bottom + 1];
+}
+
+export function captureFitted(source: HTMLCanvasElement, size: number, padding = 0.08): Promise<Blob> {
+    const bounds = alphaBounds(source);
+    if (!bounds) throw new Error("The preview came out empty");
+    const [left, top, right, bottom] = bounds;
+    const side = Math.ceil(Math.max(right - left, bottom - top) * (1 + padding * 2));
+    const x = (left + right) / 2 - side / 2;
+    const y = (top + bottom) / 2 - side / 2;
     const out = Math.min(size, side);
     const target = document.createElement("canvas");
     target.width = out;
     target.height = out;
     const draw = target.getContext("2d")!;
     draw.imageSmoothingQuality = "high";
-    draw.drawImage(copy, x, y, side, side, 0, 0, out, out);
+    draw.drawImage(source, x, y, side, side, 0, 0, out, out);
     return toPng(target);
 }

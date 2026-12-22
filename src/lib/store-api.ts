@@ -58,7 +58,7 @@ export const PROVIDERS = [
 export const providerLabel = (provider: string) => PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
 
 /** Every store query shares this prefix, so one write refreshes them all. */
-const STORE_KEY = "store";
+export const STORE_KEY = "store";
 
 /** `key` replaces the store prefix, e.g. to refresh with a player's profile. */
 export function useAdminQuery<T>(path: string, enabled = true, keepPrevious = false, key?: QueryKey) {
@@ -89,6 +89,9 @@ export function usePagedQuery<T, R extends Paged<T> = Paged<T>>(path: string, si
     const page = at.path === path ? at.page : 1;
     const separator = path.includes("?") ? "&" : "?";
     const query = useAdminQuery<R>(`${path}${separator}page=${page}&nb=${size}`, true, true, key);
+    // The last row of the last page can go away, e.g. deleted or filtered out.
+    const lastPage = query.data && !query.isPlaceholderData ? Math.max(1, query.data.total_pages) : page;
+    if (page > lastPage) setAt({ path, page: lastPage });
     return { ...query, page, setPage: (next: number) => setAt({ path, page: next }) };
 }
 
@@ -176,6 +179,8 @@ export interface CatalogCosmetic {
     variant_key?: string | null;
     /** Linking this account grants it for free. */
     unlock_link?: LinkProvider | null;
+    /** Linking any account grants it for free. */
+    unlock_any_link?: boolean;
     asset_id?: number | null;
     slots?: string[];
     color_slots?: CatalogColorSlot[];
@@ -203,8 +208,6 @@ export interface CatalogBundle {
     base_price: number | null;
     cover_url: string | null;
     cosmetic_ids: number[];
-    /** Set on subscription plans. */
-    subscription_months?: number | null;
     created_at: string;
 }
 
@@ -235,6 +238,7 @@ export interface CosmeticUnit {
     description: string | null;
     /** Shared by every variant. */
     unlock_link: LinkProvider | null;
+    unlock_any_link: boolean;
     cover_url: string | null;
     preview_url: string | null;
     /** Sum over the variants. */
@@ -278,6 +282,7 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
             collection: cosmetic.collection,
             description: cosmetic.description,
             unlock_link: cosmetic.unlock_link ?? null,
+            unlock_any_link: cosmetic.unlock_any_link ?? false,
             cover_url: cosmetic.cover_url,
             preview_url: cosmetic.preview_url,
             purchase_count: cosmetic.purchase_count,
@@ -286,6 +291,28 @@ export function cosmeticUnits(catalog: Catalog | undefined): CosmeticUnit[] {
     }
 
     return [...units.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What earns a link reward: linking any account, or one on a given service. */
+export type LinkReward = "any" | LinkProvider;
+
+const hasLinkReward = (unit: CosmeticUnit, reward: LinkReward) =>
+    reward === "any" ? unit.unlock_any_link : unit.unlock_link === reward;
+
+export const linkRewardIds = (units: CosmeticUnit[], reward: LinkReward): number[] =>
+    units.filter((unit) => hasLinkReward(unit, reward)).map((unit) => unit.first.id);
+
+/** The cosmetic updates that make `ids` exactly what `reward` gives. */
+export function linkRewardUpdates(units: CosmeticUnit[], reward: LinkReward, ids: number[]) {
+    return units
+        .filter((unit) => hasLinkReward(unit, reward) !== ids.includes(unit.first.id))
+        .map((unit) => {
+            const on = ids.includes(unit.first.id);
+            return {
+                cosmetic_id: unit.first.id,
+                ...(reward === "any" ? { unlock_any_link: on } : { unlock_link: on ? reward : null }),
+            };
+        });
 }
 
 export interface UploadGroup {
@@ -468,9 +495,9 @@ export interface Subscription {
     id: number;
     /** Null for one staff granted, which PayNow never bills. */
     provider_subscription_id: string | null;
-    /** The plan; null once the bundle is deleted. */
-    bundle_id: number | null;
-    bundle_name: string | null;
+    /** The Premium plan; null once deleted. */
+    plan_id: number | null;
+    plan_name: string | null;
     product_id: string;
     /** PayNow's status, verbatim: `created`, `active` or `canceled`. */
     status: string;
@@ -526,7 +553,7 @@ export function subscriptionsPath(
     const params = new URLSearchParams({ page: String(page), nb: String(size) });
     if (filters.player?.trim()) params.set("player", filters.player.trim());
     if (filters.status) params.set("status", filters.status);
-    if (filters.plan) params.set("bundle_id", filters.plan);
+    if (filters.plan) params.set("plan_id", filters.plan);
     return `/v1/admin/subscriptions?${params}`;
 }
 
@@ -534,7 +561,13 @@ export function planInterval(months: number): string {
     return months === 1 ? "Every month" : `Every ${months} months`;
 }
 
-/** Subscription plan bundle ids to their interval in months. */
-export function bundlePlans(bundles: CatalogBundle[]): Map<number, number> {
-    return new Map(bundles.flatMap((bundle) => (bundle.subscription_months ? [[bundle.id, bundle.subscription_months]] : [])));
+/** A Premium plan on sale. */
+export interface PremiumPlan {
+    id: number;
+    name: string;
+    interval_months: number;
 }
+
+export const usePremiumPlans = () => useAdminQuery<{ plans: PremiumPlan[] }>("/v1/premium/plans");
+
+export const planLabel = (plan: PremiumPlan) => `${plan.name} · ${planInterval(plan.interval_months).toLowerCase()}`;
