@@ -6,16 +6,17 @@ import {
     Repeat,
     ShieldAlert,
     ShoppingCart,
+    Tag,
     Undo2,
     UserPlus,
     Users,
     Wallet,
 } from "lucide-react";
 import {
-    countryName,
     formatDayLabel,
     formatMinor,
     formatNumber,
+    formatRate,
     percentChange,
     type OrderTotals,
     type OrdersResponse,
@@ -26,7 +27,6 @@ import {
     ColumnChart,
     HBarList,
     LineChart,
-    PieChart,
     SERIES_COLORS,
     Section,
     StatTile,
@@ -151,6 +151,26 @@ export function OrdersSection({
                             ),
                         },
                     ];
+                    const discounted: ChartSeries[] = [
+                        {
+                            key: "discounted",
+                            name: "Any discount",
+                            color: SERIES_COLORS[0],
+                            values: days.map((day) => day.discounted_orders),
+                        },
+                        {
+                            key: "coupon",
+                            name: "Coupon",
+                            color: SERIES_COLORS[1],
+                            values: days.map((day) => day.coupon_orders),
+                        },
+                        {
+                            key: "sale",
+                            name: "Sale",
+                            color: SERIES_COLORS[2],
+                            values: days.map((day) => day.sale_orders),
+                        },
+                    ];
                     const buyers: ChartSeries[] = [
                         {
                             key: "buyers",
@@ -239,6 +259,13 @@ export function OrdersSection({
                                     {...vs((one) => one.chargeback_minor, true)}
                                 />
                                 <StatTile
+                                    icon={<Tag size={16} />}
+                                    label="Discounted orders"
+                                    value={formatNumber(totals.discounted_orders)}
+                                    sub={`${totals.orders > 0 ? `${formatRate(totals.discounted_orders / totals.orders)} of orders; ` : ""}${formatNumber(totals.coupon_orders)} with a coupon, ${formatNumber(totals.sale_orders)} on sale`}
+                                    {...vs((one) => one.discounted_orders)}
+                                />
+                                <StatTile
                                     icon={<Percent size={16} />}
                                     label="Discounts"
                                     value={formatMinor(totals.discount_minor)}
@@ -293,32 +320,14 @@ export function OrdersSection({
                                 </ChartCard>
 
                                 <ChartCard
-                                    title="Gross by billing country"
-                                    subtitle="From the billing address; unknown where the store had none"
-                                    table={{
-                                        columns: [
-                                            "Country",
-                                            "Orders",
-                                            "Buyers",
-                                            "Gross",
-                                            "Tax",
-                                        ],
-                                        rows: data.countries.map((row) => [
-                                            countryName(row.country),
-                                            formatNumber(row.orders),
-                                            formatNumber(row.buyers),
-                                            formatMinor(row.gross_minor),
-                                            formatMinor(row.tax_minor),
-                                        ]),
-                                    }}
+                                    title="Discounted orders per day"
+                                    subtitle="An order with both a coupon and a sale counts in each, but once in any discount"
+                                    table={seriesTable("Day", labels, discounted)}
+                                    className="xl:col-span-2"
                                 >
-                                    <PieChart
-                                        items={data.countries.map((row) => ({
-                                            key: row.country ?? "",
-                                            label: countryName(row.country),
-                                            value: row.gross_minor,
-                                        }))}
-                                        formatValue={formatMinor}
+                                    <LineChart
+                                        labels={labels} x={keys}
+                                        series={discounted}
                                     />
                                 </ChartCard>
 

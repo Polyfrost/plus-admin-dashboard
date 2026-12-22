@@ -1,7 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { TrendingUp, UserPlus } from "lucide-react";
 import {
-    countryName,
     formatNumber,
     formatRate,
     type EngagementBucket,
@@ -19,9 +18,6 @@ import {
     type TableData,
 } from "@/components/viz";
 import { SectionBody, TileGrid } from "@/components/analytics/shared";
-
-/** Countries charted; the table lists them all. */
-const COUNTRY_LIMIT = 10;
 
 /** Every figure a bucket carries, in reading order. */
 const MEASURES: {
@@ -90,16 +86,13 @@ function RetentionCard({
     first,
     buckets,
     label,
-    limit,
 }: {
     title: string;
     subtitle: string;
     first: string;
     buckets: EngagementBucket[];
     label: (bucket: EngagementBucket) => string;
-    limit?: number;
 }) {
-    const shown = limit ? buckets.slice(0, limit) : buckets;
     return (
         <ChartCard
             title={title}
@@ -107,10 +100,10 @@ function RetentionCard({
             table={retentionTable(first, buckets, label)}
         >
             <ColumnChart
-                labels={shown.map(
+                labels={buckets.map(
                     (bucket) => `${label(bucket)} · n=${formatNumber(bucket.players)}`,
                 )}
-                series={retentionSeries(shown)}
+                series={retentionSeries(buckets)}
                 formatValue={(value) => `${value.toFixed(1)}%`}
                 formatTick={(value) => `${value}%`}
                 height={280}
@@ -128,7 +121,7 @@ export function EngagementRetentionSection({
         <Section
             id="engagement-retention"
             title="Retention by early engagement"
-            description="Players whose first login fell in the range, split by how much they played in their first week (days 0 to 6), by their average session length that week, and by country (their last known location). Only players whose first week is over are included, so the buckets are comparable. Day N retention means playtime exactly N days after the first login's day; week 2 means playtime on any of days 7 to 13. Each rate only counts players for whom that day has passed, so the eligible count (shown as retained/eligible in the table) shrinks for recent signups. Day 1 falls inside the first week, so it is not independent of the playtime buckets. Players with no sessions fall in the shortest session bucket."
+            description="Players whose first login fell in the range, split by how much they played in their first week (days 0 to 6) and by their average session length that week. The Countries tab maps the same retention by country. Only players whose first week is over are included, so the buckets are comparable. Day N retention means playtime exactly N days after the first login's day; week 2 means playtime on any of days 7 to 13. Each rate only counts players for whom that day has passed, so the eligible count (shown as retained/eligible in the table) shrinks for recent signups. Day 1 falls inside the first week, so it is not independent of the playtime buckets. Players with no sessions fall in the shortest session bucket."
         >
             <SectionBody query={query} what="engagement retention">
                 {(data, dimmed) => {
@@ -192,14 +185,6 @@ export function EngagementRetentionSection({
                                 first="Average session"
                                 buckets={data.by_first_week_session_length}
                                 label={bucketLabel}
-                            />
-                            <RetentionCard
-                                title="By country"
-                                subtitle={`The ${COUNTRY_LIMIT} countries with the most players; the table lists every one`}
-                                first="Country"
-                                buckets={data.by_country}
-                                label={(bucket) => countryName(bucket.from)}
-                                limit={COUNTRY_LIMIT}
                             />
                         </div>
                     );

@@ -21,9 +21,9 @@ export const variantCoverRequest = (variant: CatalogCosmetic) => ({
 export function useCoverMaker() {
     const upload = useCoverUpload();
 
-    return async (variant: CatalogCosmetic, seconds: number | null = null, skipPlayer?: boolean): Promise<void> => {
+    return async (variant: CatalogCosmetic, preset: string, seconds: number | null = null, skipPlayer?: boolean): Promise<void> => {
         if (!variant.url) throw new Error("It has no file to make a cover from.");
-        const file = await makeCoverFile({ source: variant.url, ...variantCoverRequest(variant), seconds, skipPlayer });
+        const file = await makeCoverFile({ source: variant.url, ...variantCoverRequest(variant), seconds, skipPlayer, preset });
         await upload.mutateAsync({ id: variant.id, file, clearPreview: true });
     };
 }

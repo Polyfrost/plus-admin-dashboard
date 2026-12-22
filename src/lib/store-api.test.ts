@@ -8,6 +8,8 @@ import {
     groupAfterPublish,
     groupOfCosmetic,
     groupState,
+    linkRewardIds,
+    linkRewardUpdates,
     publishProblem,
     subscriptionState,
     uploadSaleHint,
@@ -192,4 +194,28 @@ test("discount filters map to the list's query parameters", () => {
 test("an active subscription that won't renew reads as ending", () => {
     expect(subscriptionState({ status: "active", renews: true, cancel_at_period_end: false }).label).toBe("Active");
     expect(subscriptionState({ status: "active", renews: false, cancel_at_period_end: true }).label).toBe("Ending");
+});
+
+test("link rewards only update the cosmetics that change", () => {
+    const units = cosmeticUnits({
+        cosmetics: [
+            cosmetic({ id: 1, unlock_link: "discord" }),
+            cosmetic({ id: 2, unlock_any_link: true }),
+            cosmetic({ id: 3 }),
+        ],
+        groups: [],
+        bundles: [],
+    });
+
+    expect(linkRewardIds(units, "discord")).toEqual([1]);
+    expect(linkRewardIds(units, "any")).toEqual([2]);
+    expect(linkRewardUpdates(units, "any", [2])).toEqual([]);
+    expect(linkRewardUpdates(units, "any", [3])).toEqual([
+        { cosmetic_id: 2, unlock_any_link: false },
+        { cosmetic_id: 3, unlock_any_link: true },
+    ]);
+    expect(linkRewardUpdates(units, "discord", [3])).toEqual([
+        { cosmetic_id: 1, unlock_link: null },
+        { cosmetic_id: 3, unlock_link: "discord" },
+    ]);
 });

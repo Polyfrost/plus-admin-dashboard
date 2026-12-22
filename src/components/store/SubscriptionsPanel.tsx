@@ -4,13 +4,12 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
     SUBSCRIPTION_STATUSES,
-    planInterval,
+    planLabel,
     subscriptionState,
     subscriptionsPath,
     useAdminMutation,
     useAdminQuery,
-    bundlePlans,
-    useCatalog,
+    usePremiumPlans,
     type Subscription,
     type SubscriptionsResponse,
 } from "@/lib/store-api";
@@ -161,8 +160,8 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                 )}
                 <p className="text-xs text-muted-foreground">
                     {staff
-                        ? "Staff granted this, so canceling now takes back the plan's cosmetics it gave."
-                        : "Either way the player keeps what they already paid for: access lapses on its own when the paid period ends. Refund the order to take it back sooner."}
+                        ? "Staff granted this, so canceling now takes back the rewards it gave."
+                        : "At period end keeps the perks until then; now stops them at once. Rewards already granted are kept unless the order is refunded."}
                 </p>
                 <OptionSelect<When>
                     aria-label="When to cancel"
@@ -174,7 +173,7 @@ function CancelSubscription({ subscription, label }: { subscription: Subscriptio
                             label: "At period end: no more renewals",
                             disabled: ending,
                         },
-                        { value: "now", label: staff ? "Now: ends it and takes its cosmetics back" : "Now: ends the subscription at PayNow" },
+                        { value: "now", label: staff ? "Now: ends it and takes its rewards back" : "Now: ends the subscription at PayNow" },
                     ]}
                 />
             </ConfirmDialog>
@@ -199,21 +198,14 @@ export function SubscriptionsPanel() {
     const subscriptions = useAdminQuery<SubscriptionsResponse>(subscriptionsPath(filters, page, PAGE_SIZE), true, true);
     const filtered = Boolean(filters.player || filters.status || filters.plan);
 
-    const catalog = useCatalog();
-    const bundles = catalog.data?.bundles ?? [];
-    const plans = bundlePlans(bundles);
-    const planOptions = new Map<string, string>();
-    for (const bundle of bundles) {
-        const months = plans.get(bundle.id);
-        if (plans.size && !months) continue;
-        planOptions.set(String(bundle.id), months ? `${bundle.name} · ${planInterval(months).toLowerCase()}` : bundle.name);
-    }
+    const plans = usePremiumPlans();
+    const planOptions = new Map((plans.data?.plans ?? []).map((plan) => [String(plan.id), planLabel(plan)]));
     for (const sub of subscriptions.data?.subscriptions ?? []) {
-        if (sub.bundle_id != null && !planOptions.has(String(sub.bundle_id))) {
-            planOptions.set(String(sub.bundle_id), sub.bundle_name ?? `Bundle #${sub.bundle_id}`);
+        if (sub.plan_id != null && !planOptions.has(String(sub.plan_id))) {
+            planOptions.set(String(sub.plan_id), sub.plan_name ?? `Plan #${sub.plan_id}`);
         }
     }
-    if (filters.plan && !planOptions.has(filters.plan)) planOptions.set(filters.plan, `Bundle #${filters.plan}`);
+    if (filters.plan && !planOptions.has(filters.plan)) planOptions.set(filters.plan, `Plan #${filters.plan}`);
 
     const error = subscriptions.error;
 
@@ -252,8 +244,7 @@ export function SubscriptionsPanel() {
                 />
             </Toolbar>
             <p className="text-sm text-muted-foreground">
-                Subscriptions as PayNow last reported them. Each paid cycle grants the plan's cosmetics until that period ends, so
-                canceling never removes access early.
+                Subscriptions as PayNow last reported them. Members keep their perks until the paid period ends.
             </p>
 
             <ErrorBanner error={friendlyError(error, "subscriptions")} />
@@ -280,7 +271,7 @@ export function SubscriptionsPanel() {
                                 <div className="text-xs text-muted-foreground">#{sub.id}</div>
                             </td>
                             <td>
-                                {sub.bundle_name ?? <span className="text-muted-foreground">Deleted plan</span>}
+                                {sub.plan_name ?? <span className="text-muted-foreground">Deleted plan</span>}
                                 <ProviderId subscription={sub} />
                             </td>
                             <td>
@@ -299,7 +290,7 @@ export function SubscriptionsPanel() {
                                 <td className="text-right">
                                     <CancelSubscription
                                         subscription={sub}
-                                        label={`${sub.player?.username ?? "this player"}'s ${sub.bundle_name ?? "subscription"}`}
+                                        label={`${sub.player?.username ?? "this player"}'s ${sub.plan_name ?? "subscription"}`}
                                     />
                                 </td>
                             )}
@@ -351,7 +342,7 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
                 {subscriptions.data.map((sub) => (
                     <tr key={sub.id}>
                         <td>
-                            {sub.bundle_name ?? <span className="text-muted-foreground">Deleted plan</span>}
+                            {sub.plan_name ?? <span className="text-muted-foreground">Deleted plan</span>}
                             <ProviderId subscription={sub} />
                         </td>
                         <td>
@@ -368,7 +359,7 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
                         </td>
                         {canCancel && (
                             <td className="text-right">
-                                <CancelSubscription subscription={sub} label={sub.bundle_name ?? "this subscription"} />
+                                <CancelSubscription subscription={sub} label={sub.plan_name ?? "this subscription"} />
                             </td>
                         )}
                     </tr>
@@ -380,34 +371,29 @@ export function PlayerSubscriptionsTab({ uuid }: { uuid: string }) {
 
 /** Grants one period of a plan without PayNow. */
 function GiveSubscription({ uuid, onClose }: { uuid: string; onClose: () => void }) {
-    const catalog = useCatalog();
-    const bundles = catalog.data?.bundles ?? [];
-    const plans = bundlePlans(bundles);
+    const plans = usePremiumPlans();
     const [plan, setPlan] = useState("");
     const [start, setStart] = useState(() => toLocalInput(new Date().toISOString()));
     const give = useAdminMutation<void>(
         () => ({
             method: "POST",
             path: adminPlayerPath(uuid, "subscriptions"),
-            body: { bundle_id: Number(plan), starts_at: fromLocalInput(start) },
+            body: { plan_id: Number(plan), starts_at: fromLocalInput(start) },
         }),
         ["players"],
     );
-    const options = bundles.flatMap((bundle) => {
-        const months = plans.get(bundle.id);
-        return months ? [{ value: String(bundle.id), label: `${bundle.name} · ${planInterval(months).toLowerCase()}` }] : [];
-    });
+    const options = (plans.data?.plans ?? []).map((plan) => ({ value: String(plan.id), label: planLabel(plan) }));
 
     return (
         <FormDialog
             open
             onOpenChange={(open) => !open && onClose()}
             title="Give a subscription"
-            description="One period of the plan from the start, granting its cosmetics until it ends. Not billed or sent to PayNow, and it never renews."
+            description="One period of the plan from the start, with its perks and rewards. Not billed or sent to PayNow, and it never renews."
             submitLabel="Give"
             pending={give.isPending}
             disabled={!plan}
-            error={give.error ?? catalog.error}
+            error={give.error ?? plans.error}
             onSubmit={() =>
                 give.mutate(undefined, {
                     onSuccess: () => {

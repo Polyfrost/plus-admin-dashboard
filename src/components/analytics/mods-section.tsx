@@ -24,7 +24,7 @@ export function ModsSection({ query }: { query: UseQueryResult<ModsResponse> }) 
                         <ChartCard
                             className={dimmed ? "opacity-50" : ""}
                             title="Mods by players"
-                            subtitle={`${formatNumber(data.reporting_players)} reporting players · ${formatNumber(data.mods.length)} mods · ${rangeLabel(data.start, data.end)}`}
+                            subtitle={`${formatNumber(data.reporting_players)} reporting players · ${formatNumber(data.total_mods ?? data.mods.length)} mods${(data.total_mods ?? 0) > data.mods.length ? ` (top ${formatNumber(data.mods.length)} shown)` : ""} · ${rangeLabel(data.start, data.end)}`}
                             tableMaxHeight="28rem"
                             table={{
                                 columns: ["Mod", "Players", "Share"],
