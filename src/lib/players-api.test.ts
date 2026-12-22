@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { Perm } from "@/lib/permissions";
 import {
     appliedCoupons,
+    canEditPlayer,
     orderState,
     ownedNames,
     bonusName,
@@ -323,4 +325,18 @@ describe("admin player profile", () => {
             [3, "Cosmetic #3"],
         ]);
     });
+});
+
+test("only players ranked below you can be edited", () => {
+    const role = (position: number, permissions = 0n) => ({ id: position, name: "", color: null, position, permissions: String(permissions) });
+    const me = { id: "me", username: null, permissions: Perm.MANAGE_PLAYERS, roles: [role(5)] };
+    const other = (...roles: ReturnType<typeof role>[]) => ({ uuid: "other", roles });
+
+    expect(canEditPlayer(me, other())).toBe(true);
+    expect(canEditPlayer(me, other(role(4)))).toBe(true);
+    expect(canEditPlayer(me, other(role(5)))).toBe(false);
+    expect(canEditPlayer(me, other(role(1, Perm.ADMINISTRATOR)))).toBe(false);
+    expect(canEditPlayer(me, { uuid: "me", roles: [role(5)] })).toBe(true);
+    expect(canEditPlayer({ ...me, permissions: 0n }, other())).toBe(false);
+    expect(canEditPlayer({ ...me, permissions: Perm.ADMINISTRATOR }, other(role(9)))).toBe(true);
 });

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { apiFetch, useSession } from "@/lib/session";
+import { apiFetch, useSession, type Me } from "@/lib/session";
+import { Perm, has } from "@/lib/permissions";
 import { adminRequest, usePagedQuery, type Catalog, type CatalogCosmetic, type Paged } from "@/lib/store-api";
 import type { BonusRef, Send } from "@/lib/sets-api";
 
@@ -702,6 +703,16 @@ export interface PlayerDevices {
 
 export function adminPlayerPath(uuid: string, part = ""): string {
     return `/v1/admin/players/${encodeURIComponent(uuid)}${part && `/${part}`}`;
+}
+
+const topPosition = (roles: { position: number }[]) => Math.max(-Infinity, ...roles.map((role) => role.position));
+
+/** Whether `me` may edit the player: themselves, or anyone ranked below them. The backend enforces it. */
+export function canEditPlayer(me: Me, player: { uuid: string; roles: PlayerRole[] }): boolean {
+    if (!has(me.permissions, Perm.MANAGE_PLAYERS)) return false;
+    if (me.id === player.uuid || has(me.permissions, Perm.ADMINISTRATOR)) return true;
+    if (player.roles.some((role) => has(BigInt(role.permissions), Perm.ADMINISTRATOR))) return false;
+    return topPosition(player.roles) < topPosition(me.roles);
 }
 
 /** Every query for one player shares this prefix, so one refresh reloads the profile. */
