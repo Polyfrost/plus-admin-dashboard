@@ -375,6 +375,7 @@ function Analytics() {
                     <CountriesSection
                         query={countries}
                         fetch={{ ...base, enabled: on("countries"), params }}
+                        canSeeRevenue={canSeeRevenue}
                     />
                 )}
                 {tab === "catalog" && (

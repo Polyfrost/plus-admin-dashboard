@@ -800,20 +800,43 @@ export function Heatmap({
                 </div>
             </div>
 
-            <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
-                <span>{scaleLabel}</span>
-                <span className="tabular-nums">0</span>
-                <span className="flex gap-px">
-                    {SEQUENTIAL.map((step) => (
-                        <span
-                            key={step}
-                            className="h-2 w-3"
-                            style={{ background: step }}
-                        />
-                    ))}
-                </span>
-                <span className="tabular-nums">{formatValue(max)}</span>
-            </div>
+            <ColorScale label={scaleLabel} max={formatValue(max)} />
+        </div>
+    );
+}
+
+/** The sequential ramp as a legend; `middle` labels its halfway step. */
+export function ColorScale({
+    label,
+    middle,
+    max,
+}: {
+    label: string;
+    middle?: string;
+    max: string;
+}) {
+    const half = Math.ceil(SEQUENTIAL.length / 2);
+    const steps = (colors: readonly string[]) => (
+        <span className="flex gap-px">
+            {colors.map((step) => (
+                <span key={step} className="h-2 w-3" style={{ background: step }} />
+            ))}
+        </span>
+    );
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span>{label}</span>
+            <span className="tabular-nums">0</span>
+            {middle === undefined ? (
+                steps(SEQUENTIAL)
+            ) : (
+                <>
+                    {steps(SEQUENTIAL.slice(0, half))}
+                    <span className="tabular-nums">{middle}</span>
+                    {steps(SEQUENTIAL.slice(half))}
+                </>
+            )}
+            <span className="tabular-nums">{max}</span>
         </div>
     );
 }

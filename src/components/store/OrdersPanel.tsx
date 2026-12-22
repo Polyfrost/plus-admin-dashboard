@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge, ErrorBanner, Field, Pager, Table, fromLocalInput } from "./shared";
+import { Badge, ErrorBanner, Field, Pager, ProviderTransactionId, Table, fromLocalInput } from "./shared";
 import { EmptyList, FilterSelect, ListSkeleton, SearchBox, Toolbar, formatDate, useStoreSearch } from "./kit";
 
 interface Player {
@@ -49,6 +49,8 @@ interface Order {
     tax_minor: number | null;
     tax_inclusive: boolean | null;
     lines: OrderLine[];
+    /** `code` is null for a sale. */
+    discounts: { id: number; name: string; code: string | null }[];
 }
 
 interface OrdersResponse {
@@ -362,6 +364,21 @@ function OrderDetails({ order, lineName }: { order: Order; lineName: (line: Orde
                             <dd className="tabular-nums">−{formatMinor(order.discount_minor, order.currency)}</dd>
                         </>
                     )}
+                    {order.discounts.length > 0 && (
+                        <>
+                            <dt className="text-muted-foreground">Discounts</dt>
+                            <dd>
+                                {order.discounts.map((discount) => (
+                                    <div key={discount.id}>
+                                        {discount.name}
+                                        <span className="ml-1 text-xs text-muted-foreground">
+                                            {discount.code ? <span className="font-mono">{discount.code}</span> : "sale"}
+                                        </span>
+                                    </div>
+                                ))}
+                            </dd>
+                        </>
+                    )}
                     {order.tax_minor != null && (
                         <>
                             <dt className="text-muted-foreground">
@@ -390,7 +407,9 @@ function OrderDetails({ order, lineName }: { order: Order; lineName: (line: Orde
                     {order.provider_transaction_id && (
                         <>
                             <dt className="text-muted-foreground">Transaction</dt>
-                            <dd className="font-mono text-xs break-all">{order.provider_transaction_id}</dd>
+                            <dd className="font-mono text-xs break-all">
+                                <ProviderTransactionId provider={order.provider} id={order.provider_transaction_id} />
+                            </dd>
                         </>
                     )}
                 </dl>

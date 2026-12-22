@@ -11,7 +11,7 @@ import {
     type PetSession,
     type WornCosmetic,
 } from "@/vendor/plusrenderer/preview.js";
-import skinUrl from "@/vendor/plusrenderer/skin.png";
+import skinUrl from "./steve.png";
 import { issueText } from "@/lib/cosmetics-api";
 import { hiddenSkin } from "./autoCover";
 import { captureSquare } from "./capture";

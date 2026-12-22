@@ -13,7 +13,6 @@ import {
     Wallet,
 } from "lucide-react";
 import {
-    countryName,
     formatDayLabel,
     formatMinor,
     formatNumber,
@@ -28,7 +27,6 @@ import {
     ColumnChart,
     HBarList,
     LineChart,
-    PieChart,
     SERIES_COLORS,
     Section,
     StatTile,
@@ -330,36 +328,6 @@ export function OrdersSection({
                                     <LineChart
                                         labels={labels} x={keys}
                                         series={discounted}
-                                    />
-                                </ChartCard>
-
-                                <ChartCard
-                                    title="Gross by billing country"
-                                    subtitle="From the billing address; unknown where the store had none"
-                                    table={{
-                                        columns: [
-                                            "Country",
-                                            "Orders",
-                                            "Buyers",
-                                            "Gross",
-                                            "Tax",
-                                        ],
-                                        rows: data.countries.map((row) => [
-                                            countryName(row.country),
-                                            formatNumber(row.orders),
-                                            formatNumber(row.buyers),
-                                            formatMinor(row.gross_minor),
-                                            formatMinor(row.tax_minor),
-                                        ]),
-                                    }}
-                                >
-                                    <PieChart
-                                        items={data.countries.map((row) => ({
-                                            key: row.country ?? "",
-                                            label: countryName(row.country),
-                                            value: row.gross_minor,
-                                        }))}
-                                        formatValue={formatMinor}
                                     />
                                 </ChartCard>
 

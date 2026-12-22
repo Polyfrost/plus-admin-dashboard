@@ -68,6 +68,9 @@ export function HealthStrip({
                     {status.icon}
                     {status.label}
                 </span>
+                {realtime.data?.players !== undefined && (
+                    <Fact label="Online now" value={`${formatNumber(realtime.data.players)} players`} />
+                )}
                 {realtime.data && (
                     <Tooltip>
                         <TooltipTrigger asChild>

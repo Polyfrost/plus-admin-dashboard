@@ -84,7 +84,7 @@ function PhoneLinkedIdentity({ uuid }: { uuid: string }) {
     let subtitle: ReactNode;
     if (summary.isPending || subscriptions.isPending) subtitle = <Skeleton className="mt-0.5 h-3 w-32" />;
     else {
-        const plan = active ? (active.bundle_name ?? "Poly+") : summary.data ? "Free account" : null;
+        const plan = active ? (active.plan_name ?? "Poly+") : summary.data ? "Free account" : null;
         subtitle = [plan, discord ? `Discord @${discord}` : null].filter(Boolean).join(" · ") || "Linked account";
     }
     return <Identity discordOnly={false} subtitle={subtitle} uuid={uuid} size="lg" link={false} />;
@@ -308,7 +308,7 @@ function LinkedPlayer({ uuid }: { uuid: string }) {
     else if (active) {
         subtitle = (
             <span title={active.current_period_end ? `Paid until ${day(active.current_period_end)}` : undefined}>
-                {active.bundle_name ?? "Poly+"} subscriber since {monthYear(active.created_at)}
+                {active.plan_name ?? "Poly+"} subscriber since {monthYear(active.created_at)}
             </span>
         );
     } else if (summary.data) subtitle = `Free account since ${monthYear(summary.data.created_at)}`;

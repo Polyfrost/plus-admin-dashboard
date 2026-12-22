@@ -32,6 +32,7 @@ import { groupByKind, kindLabel } from "@/lib/cosmetics";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview, type PreviewSource } from "@/components/CosmeticPreview";
 import { useAutoCover, type AutoCover, type CoverRequest } from "@/components/preview/autoCover";
+import { CUSTOM, defaultPreset } from "@/components/preview/presets";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ import {
     FramePicker,
     GroupCheck,
     NOTHING,
+    PresetPicker,
     ProblemList,
     SKIN_MODELS,
     SkipPlayerToggle,
@@ -135,6 +137,8 @@ function Wizard({ onClose }: { onClose: () => void }) {
     const [coverSeconds, setCoverSeconds] = useState<number | null>(null);
     const [skipPicked, setSkipPicked] = useState<boolean | null>(null);
     const skipPlayer = skipsPlayer(type ?? "", skipPicked);
+    const [presetPicked, setPreset] = useState<string | null>(null);
+    const preset = presetPicked ?? defaultPreset(type ?? "", slots[0]);
     const [captureProblems, setCaptureProblems] = useState<string[]>([]);
     const [autoCovers, setAutoCovers] = useState<Record<string, AutoCover>>({});
     const [joined, setJoined] = useState<GroupState | null>(null);
@@ -221,7 +225,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
     };
     const coverRequest = (draft: Draft): CoverRequest | null => {
         const source = sourceOf(draft);
-        if (!type || !source || draft.cover || states[draft.key] === "done") return null;
+        if (!type || !source || draft.cover || preset === CUSTOM || states[draft.key] === "done") return null;
         return {
             source,
             type,
@@ -230,6 +234,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
             seconds: isNameplate ? null : coverSeconds,
             bodySlot: slots[0] ?? null,
             slim: draft.model === "slim",
+            preset,
         };
     };
     const coverFor = (draft: Draft) => draft.cover ?? autoCovers[draft.key]?.file ?? null;
@@ -612,6 +617,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                 />
                                 {captureProblems.length > 0 && <ProblemList problems={captureProblems} />}
                                 <SkipPlayerToggle type={type} value={skipPlayer} onChange={setSkipPicked} />
+                                <PresetPicker type={type} slot={slots[0]} value={preset} onChange={setPreset} />
                                 <p className="text-xs text-muted-foreground">
                                     A cover is made from the preview and shown on the next step. To pick the frame yourself, press Save as cover
                                     {grouped ? ` for ${preview.label.trim() || "this variant"}` : ""} or add a PNG.

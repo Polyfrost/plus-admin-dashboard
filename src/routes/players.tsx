@@ -14,11 +14,13 @@ import { PlayerSearch } from "@/components/players/PlayerSearch";
 import { PlayerDetails } from "@/components/players/PlayerDetails";
 import { GrantsPanel } from "@/components/players/GrantsPanel";
 import { LinkingPanel } from "@/components/players/LinkingPanel";
+import { TrackedPanel } from "@/components/players/TrackedPanel";
 import { PROFILE_VIEWS, PlayerProfile, type ProfileView } from "@/components/players/PlayerProfile";
 
 const TABS = [
     { id: "lookup", label: "Look up", perm: Perm.MANAGE_COSMETICS | Perm.VIEW_PLAYERS },
     { id: "grants", label: "Grant & revoke", perm: Perm.MANAGE_PLAYERS },
+    { id: "tracking", label: "Tracking", perm: Perm.MANAGE_PLAYERS },
     { id: "linking", label: "Linked accounts", perm: Perm.VIEW_PLAYERS },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -44,6 +46,7 @@ function Players() {
             <LinkTabs to="/players" tabs={tabs} active={tab?.id} />
             {tab?.id === "lookup" && <Lookup />}
             {tab?.id === "grants" && <GrantsPanel />}
+            {tab?.id === "tracking" && <TrackedPanel />}
             {tab?.id === "linking" && <LinkingPanel />}
         </Page>
     );

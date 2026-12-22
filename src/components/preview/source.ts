@@ -10,8 +10,9 @@ export type PreviewSource = string | File[];
 
 const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
+// Uploads drop a picked folder's own directory, so the preview does too.
 const relativePath = (file: File) =>
-    (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    (file as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(1).join("/") || file.name;
 
 function expand(path: string, bytes: Uint8Array): Entry[] {
     if (!isZip(bytes)) return [{ path, bytes }];
@@ -40,6 +41,8 @@ export function bundleFiles(entries: Entry[]): Record<string, Uint8Array> | null
         entries.filter((entry) => entry.path.startsWith(prefix)).map((entry) => [entry.path.slice(prefix.length), entry.bytes]),
     );
 }
+
+export const looseFiles = (entries: Entry[]) => Object.fromEntries(entries.map((entry) => [entry.path, entry.bytes]));
 
 export function blobOf(bytes: Uint8Array, type = ""): Blob {
     return new Blob([bytes as BlobPart], { type });
