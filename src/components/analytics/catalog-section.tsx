@@ -117,7 +117,6 @@ export function CatalogSection({
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    {/* The backend caps the list at 100. */}
                     {[10, 25, 50, 100].map((option) => (
                         <SelectItem key={option} value={String(option)}>
                             Top {option}
@@ -348,6 +347,26 @@ export function CatalogSection({
                                         optional(item.owners),
                                         optional(item.equipped),
                                         optional(item.shelf_rate, formatRate),
+                                    ]),
+                                    sortValues: items.map((item) => [
+                                        itemName(item),
+                                        item.type,
+                                        item.variants.length,
+                                        item.views,
+                                        item.acquisitions,
+                                        item.acquisitions_paid,
+                                        item.acquisitions_free,
+                                        item.acquisitions_granted,
+                                        item.acquisitions_event,
+                                        item.revenue_minor,
+                                        item.refunded,
+                                        item.refunded_minor,
+                                        item.charged_back,
+                                        item.charged_back_minor,
+                                        item.conversion,
+                                        item.owners,
+                                        item.equipped,
+                                        item.shelf_rate,
                                     ]),
                                 }}
                             />

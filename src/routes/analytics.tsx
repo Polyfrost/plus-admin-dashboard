@@ -206,7 +206,7 @@ function Analytics() {
     const catalog = useAnalyticsQuery<CatalogResponse>("/catalog", {
         ...base,
         enabled: on("catalog"),
-        params: { ...params, sort: catalogSort, limit: catalogLimit },
+        params: { ...params, sort: catalogSort },
     });
     const orders = useAnalyticsQuery<OrdersResponse>("/orders", {
         ...base,
