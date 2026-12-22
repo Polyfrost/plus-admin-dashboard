@@ -1,6 +1,6 @@
 import { unzipSync } from "fflate";
 import { issueLevel, portedIssueText, type IssueFields } from "./issue-text";
-import type { Catalog, CatalogCosmetic } from "./store-api";
+import type { Catalog, CatalogCosmetic, HeightRange } from "./store-api";
 
 export const COSMETIC_TYPES = [
     "cape",
@@ -631,6 +631,26 @@ export function buildSetCoverForm(cosmeticId: number, cover: NamedBlob, clearPre
     form.append("file", cover.blob, cover.name);
     if (clearPreview) form.append("clear_preview", "true");
     return form;
+}
+
+export interface HeightInput {
+    min: string;
+    max: string;
+}
+
+export function heightInput(range: HeightRange | null | undefined): HeightInput {
+    return { min: range ? String(range.min) : "", max: range ? String(range.max) : "" };
+}
+
+/** Null when both are blank, which leaves the height fixed. One blank side counts as 0. */
+function parseHeightRange({ min, max }: HeightInput): HeightRange | null {
+    return min.trim() || max.trim() ? { min: Number(min), max: Number(max) } : null;
+}
+
+/** The `height_range` field when it changed, else nothing. */
+export function heightRangeUpdate(current: HeightRange | null | undefined, input: HeightInput): { height_range?: HeightRange | null } {
+    const next = parseHeightRange(input);
+    return next?.min === current?.min && next?.max === current?.max ? {} : { height_range: next };
 }
 
 export interface VariantEdits {

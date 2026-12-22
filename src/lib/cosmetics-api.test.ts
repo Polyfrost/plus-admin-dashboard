@@ -6,6 +6,8 @@ import {
     buildCreateForm,
     buildSetCoverForm,
     buildVariantUpdate,
+    heightInput,
+    heightRangeUpdate,
     catalogNeedsMerge,
     coverProblems,
     errorIssues,
@@ -257,6 +259,14 @@ describe("multipart bodies", () => {
             cosmetic_id: 6,
             variant_key: "x",
         });
+    });
+
+    test("height ranges are only sent when changed", () => {
+        const range = { min: -8, max: 16 };
+        expect(heightRangeUpdate(range, heightInput(range))).toEqual({});
+        expect(heightRangeUpdate(null, heightInput(null))).toEqual({});
+        expect(heightRangeUpdate(range, { min: "", max: "" })).toEqual({ height_range: null });
+        expect(heightRangeUpdate(undefined, { min: "", max: "4" })).toEqual({ height_range: { min: 0, max: 4 } });
     });
 
     test("reordering renumbers only the variants that moved", () => {
