@@ -1,15 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { TriangleAlert, UserSearch } from "lucide-react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { ArrowLeft, TriangleAlert, UserSearch } from "lucide-react";
 import { useCatalog } from "@/lib/store-api";
 import { useSets } from "@/lib/sets-api";
-import { usePlayerCosmetics, type PlayerCatalog } from "@/lib/players-api";
+import { parsePlayerFilters, usePlayerCosmetics, type PlayerCatalog, type PlayerFilters } from "@/lib/players-api";
 import { useRequiredMe } from "@/lib/session";
 import { Perm, has, hasAny } from "@/lib/permissions";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
 import { ErrorBanner } from "@/components/store/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { PlayerList } from "@/components/players/PlayerList";
 import { PlayerSearch } from "@/components/players/PlayerSearch";
 import { PlayerDetails } from "@/components/players/PlayerDetails";
 import { GrantsPanel } from "@/components/players/GrantsPanel";
@@ -18,7 +20,7 @@ import { TrackedPanel } from "@/components/players/TrackedPanel";
 import { PROFILE_VIEWS, PlayerProfile, type ProfileView } from "@/components/players/PlayerProfile";
 
 const TABS = [
-    { id: "lookup", label: "Look up", perm: Perm.MANAGE_COSMETICS | Perm.VIEW_PLAYERS },
+    { id: "lookup", label: "Players", perm: Perm.MANAGE_COSMETICS | Perm.VIEW_PLAYERS },
     { id: "grants", label: "Grant & revoke", perm: Perm.MANAGE_PLAYERS },
     { id: "tracking", label: "Tracking", perm: Perm.MANAGE_PLAYERS },
     { id: "linking", label: "Linked accounts", perm: Perm.VIEW_PLAYERS },
@@ -27,7 +29,8 @@ type TabId = (typeof TABS)[number]["id"];
 
 export const Route = createFileRoute("/players")({
     component: Players,
-    validateSearch: (search: Record<string, unknown>): { tab?: TabId; uuid?: string; view?: ProfileView } => ({
+    validateSearch: (search: Record<string, unknown>): PlayerFilters & { tab?: TabId; uuid?: string; view?: ProfileView } => ({
+        ...parsePlayerFilters(search),
         tab: TABS.find((candidate) => candidate.id === search.tab)?.id,
         uuid: typeof search.uuid === "string" && search.uuid.trim() ? search.uuid.trim() : undefined,
         view: PROFILE_VIEWS.find((candidate) => candidate === search.view),
@@ -42,7 +45,7 @@ function Players() {
 
     return (
         <Page>
-            <PageHeader title="Players" description="Look a player up for their purchases, cosmetics, friends and activity, give or take cosmetics, and check who linked an outside account." />
+            <PageHeader title="Players" description="Browse players or open one for their purchases, cosmetics, friends and activity, give or take cosmetics, and check who linked an outside account." />
             <LinkTabs to="/players" tabs={tabs} active={tab?.id} />
             {tab?.id === "lookup" && <Lookup />}
             {tab?.id === "grants" && <GrantsPanel />}
@@ -83,10 +86,20 @@ function Lookup() {
         </>
     );
 
+    if (canProfile && !uuid) return <PlayerList />;
+
     return (
         <>
+            {canProfile && (
+                <Button asChild variant="ghost" size="sm" className="self-start">
+                    <Link to="/players" search={(prev) => ({ ...prev, uuid: undefined, view: undefined })}>
+                        <ArrowLeft />
+                        All players
+                    </Link>
+                </Button>
+            )}
             <div className="flex flex-col gap-1.5">
-                <PlayerSearch onFound={(found) => navigate({ search: { tab: "lookup", uuid: found } })} />
+                <PlayerSearch onFound={(found) => navigate({ search: (prev) => ({ ...prev, uuid: found, view: undefined }) })} />
                 <p className="text-xs text-muted-foreground">
                     The address includes the player, so you can share it.
                     {!canCosmetics && " Searching by username needs Manage cosmetics; a UUID always works."}
