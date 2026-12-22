@@ -8,7 +8,6 @@ import {
     buildReplaceForm,
     buildVariantUpdate,
     heightInput,
-    heightRangeProblem,
     heightRangeUpdate,
     needsVariantKey,
     parseUploadOutcome,
@@ -429,7 +428,6 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
     const savedUnlock: LinkReward | "" = unit.unlock_any_link ? "any" : (unit.unlock_link ?? "");
     const [unlockLink, setUnlockLink] = useState<LinkReward | "">(savedUnlock);
     const [height, setHeight] = useState(heightInput(unit.height_range));
-    const heightProblem = heightRangeProblem(height);
     const body = {
         cosmetic_id: unit.first.id,
         ...(name !== unit.name && { name }),
@@ -466,7 +464,6 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
                 <HeightRangeFields
                     value={height}
                     onChange={setHeight}
-                    problem={heightProblem}
                     help={
                         unit.group_id !== null
                             ? "Players pick one height for every variant without its own range. Leave blank to keep it fixed."
@@ -478,7 +475,6 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
             <FormActions
                 dirty={Object.keys(body).length > 1}
                 pending={save.isPending}
-                disabled={heightProblem !== null}
                 onReset={() => {
                     setName(unit.name);
                     setDescription(unit.description ?? "");
@@ -492,19 +488,18 @@ function DetailsForm({ unit }: { unit: CosmeticUnit }) {
 
 const hasHeight = (type: string) => !["emote", "effect", "nameplate"].includes(type);
 
-function HeightRangeFields({ value, onChange, problem, help }: { value: HeightInput; onChange: (value: HeightInput) => void; problem: string | null; help: string }) {
+function HeightRangeFields({ value, onChange, help }: { value: HeightInput; onChange: (value: HeightInput) => void; help: string }) {
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-3">
                 <Field label="Lowest height">
-                    <input type="number" step={1} max={0} value={value.min} onChange={(event) => onChange({ ...value, min: event.target.value })} placeholder="-8" className={inputClass} />
+                    <input type="number" step={1} min={-32768} max={0} value={value.min} onChange={(event) => onChange({ ...value, min: event.target.value })} placeholder="-8" className={inputClass} />
                 </Field>
                 <Field label="Highest height">
-                    <input type="number" step={1} min={0} value={value.max} onChange={(event) => onChange({ ...value, max: event.target.value })} placeholder="8" className={inputClass} />
+                    <input type="number" step={1} min={0} max={32767} value={value.max} onChange={(event) => onChange({ ...value, max: event.target.value })} placeholder="8" className={inputClass} />
                 </Field>
             </div>
             <p className="text-xs text-muted-foreground">In 1/64ths of a block, so 4 is one model pixel. {help}</p>
-            {problem && <p className="text-sm text-destructive">{problem}</p>}
         </div>
     );
 }
@@ -628,7 +623,6 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
     const [model, setModel] = useState(variant.model_variant ?? "");
     const [variantKey, setVariantKey] = useState(variant.variant_key ?? "");
     const [height, setHeight] = useState(heightInput(variant.height_range));
-    const heightProblem = heightRangeProblem(height);
     const knownSlots = variant.slots !== undefined;
     // The catalogue may not report slots, so they're only sent when picked.
     const [slots, setSlots] = useState<string[]>(variant.slots ?? []);
@@ -780,7 +774,6 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                         <HeightRangeFields
                             value={height}
                             onChange={setHeight}
-                            problem={heightProblem}
                             help="Players then set this variant's height separately. Leave blank to follow the group."
                         />
                     </Advanced>
@@ -804,7 +797,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                 <FormActions
                     dirty={Object.keys(body).length > 1}
                     pending={save.isPending}
-                    disabled={slotError !== null || (showHeight && heightProblem !== null) || keyProblems.length > 0}
+                    disabled={slotError !== null || keyProblems.length > 0}
                     label="Save variant"
                     onReset={reset}
                 />

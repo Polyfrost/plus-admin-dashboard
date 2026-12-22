@@ -643,16 +643,8 @@ export function heightInput(range: HeightRange | null | undefined): HeightInput 
 }
 
 /** Null when both are blank, which leaves the height fixed. One blank side counts as 0. */
-export function parseHeightRange({ min, max }: HeightInput): HeightRange | null {
+function parseHeightRange({ min, max }: HeightInput): HeightRange | null {
     return min.trim() || max.trim() ? { min: Number(min), max: Number(max) } : null;
-}
-
-export function heightRangeProblem(input: HeightInput): string | null {
-    const range = parseHeightRange(input);
-    if (!range) return null;
-    if (![range.min, range.max].every((value) => Number.isInteger(value) && Math.abs(value) <= 32767)) return "Heights must be whole numbers.";
-    if (range.min > 0 || range.max < 0 || range.min === range.max) return "Lowest must be 0 or less, highest 0 or more, and they can't both be 0.";
-    return null;
 }
 
 /** The `height_range` field when it changed, else nothing. */

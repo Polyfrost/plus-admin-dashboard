@@ -7,7 +7,6 @@ import {
     buildSetCoverForm,
     buildVariantUpdate,
     heightInput,
-    heightRangeProblem,
     heightRangeUpdate,
     catalogNeedsMerge,
     coverProblems,
@@ -262,17 +261,12 @@ describe("multipart bodies", () => {
         });
     });
 
-    test("height ranges are validated and only sent when changed", () => {
+    test("height ranges are only sent when changed", () => {
         const range = { min: -8, max: 16 };
         expect(heightRangeUpdate(range, heightInput(range))).toEqual({});
         expect(heightRangeUpdate(null, heightInput(null))).toEqual({});
         expect(heightRangeUpdate(range, { min: "", max: "" })).toEqual({ height_range: null });
         expect(heightRangeUpdate(undefined, { min: "", max: "4" })).toEqual({ height_range: { min: 0, max: 4 } });
-        expect(heightRangeProblem(heightInput(range))).toBeNull();
-        expect(heightRangeProblem(heightInput(null))).toBeNull();
-        for (const [min, max] of [["1", "4"], ["-4", "-1"], ["0", "0"], ["-1.5", "2"], ["x", "2"], ["0", "40000"]]) {
-            expect(heightRangeProblem({ min, max })).not.toBeNull();
-        }
     });
 
     test("reordering renumbers only the variants that moved", () => {
