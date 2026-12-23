@@ -1,3 +1,4 @@
+import { toPng } from "./capture";
 import {
     NameplateEngine,
     OUT,
@@ -458,19 +459,20 @@ export function plateBounds(shot: PlateFrame): Bounds {
     const all = [imageBounds(shot.under)];
     if (shot.over) all.push(imageBounds(shot.over));
     shot.looks.forEach((look, i) => look.opacity > 0 && all.push(letterBounds(look, i)));
-    return all.reduce((a, b) => ({
-        x0: Math.min(a.x0, b.x0),
-        y0: Math.min(a.y0, b.y0),
-        x1: Math.max(a.x1, b.x1),
-        y1: Math.max(a.y1, b.y1),
-    }));
+    return all.reduce(joinBounds);
 }
+
+export const joinBounds = (a: Bounds, b: Bounds): Bounds => ({
+    x0: Math.min(a.x0, b.x0),
+    y0: Math.min(a.y0, b.y0),
+    x1: Math.max(a.x1, b.x1),
+    y1: Math.max(a.y1, b.y1),
+});
 
 const css = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
 
-export function paint(target: HTMLCanvasElement, shot: PlateFrame, name: string, scale: number) {
+export function paint(target: HTMLCanvasElement, shot: PlateFrame, name: string, scale: number, bounds = plateBounds(shot)) {
     const ctx = target.getContext("2d", { willReadFrequently: true })!;
-    const bounds = plateBounds(shot);
     const width = (bounds.x1 - bounds.x0) * scale;
     const height = (bounds.y1 - bounds.y0) * scale;
     if (target.width !== width || target.height !== height) {
@@ -526,7 +528,5 @@ export function paint(target: HTMLCanvasElement, shot: PlateFrame, name: string,
 export function coverPng(plate: Nameplate, variant: number, name = PREVIEW_NAME, frame = coverFrame(plate)): Promise<Blob> {
     const target = document.createElement("canvas");
     paint(target, frameAt(plate, variant, name, frame), name, COVER_SCALE);
-    return new Promise((resolve, reject) =>
-        target.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not save the picture"))), "image/png"),
-    );
+    return toPng(target);
 }

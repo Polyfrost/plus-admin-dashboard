@@ -396,6 +396,7 @@ export function bundleLimits(type: string): BundleLimits {
 }
 
 export const MAX_COVER_BYTES = 2 * MIB;
+export const MAX_PREVIEW_BYTES = 8 * MIB;
 export const MAX_COVER_SIDE = 2048;
 
 export interface BundleEntry {
@@ -583,7 +584,7 @@ export interface NamedBlob {
     name: string;
 }
 
-export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, cover: NamedBlob | null): FormData {
+export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, cover: NamedBlob | null, preview: NamedBlob | null = null): FormData {
     const name = fields.name.trim();
     const group = fields.group?.trim();
     if (fields.type === "effect" && !name && !group) throw new Error("Effects need a name.");
@@ -615,6 +616,7 @@ export function buildCreateForm(fields: CreateFields, file: NamedBlob | null, co
     if (variantKey) form.append("variant_key", variantKey);
     if (fields.enabled !== undefined) form.append("enabled", String(fields.enabled));
     form.append("cover", cover.blob, cover.name);
+    if (preview) form.append("preview", preview.blob, preview.name);
     return form;
 }
 
@@ -625,10 +627,11 @@ export function buildReplaceForm(cosmeticId: number, file: NamedBlob): FormData 
     return form;
 }
 
-export function buildSetCoverForm(cosmeticId: number, cover: NamedBlob, clearPreview: boolean): FormData {
+export function buildSetCoverForm(cosmeticId: number, cover: NamedBlob | null, clearPreview: boolean, preview: NamedBlob | null = null): FormData {
     const form = new FormData();
     form.append("cosmetic_id", String(cosmeticId));
-    form.append("file", cover.blob, cover.name);
+    if (cover) form.append("file", cover.blob, cover.name);
+    if (preview) form.append("preview", preview.blob, preview.name);
     if (clearPreview) form.append("clear_preview", "true");
     return form;
 }

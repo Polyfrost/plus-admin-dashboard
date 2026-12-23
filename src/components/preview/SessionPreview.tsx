@@ -13,12 +13,13 @@ import {
 } from "@/vendor/plusrenderer/preview.js";
 import skinUrl from "./steve.png";
 import { issueText } from "@/lib/cosmetics-api";
-import { hiddenSkin } from "./autoCover";
+import { hiddenSkin, presetCamera, type PreviewView } from "./autoCover";
 import { captureSquare } from "./capture";
 import { CustomColorControls, PulseButtons, control } from "./PreviewControls";
-import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass, inlineSelect } from "./ViewControls";
+import { AnimateButton, CameraHint, IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass, inlineSelect, zoomView } from "./ViewControls";
 import { OptionSelect } from "@/components/store/shared";
 import { cn } from "@/lib/utils";
+import { CUSTOM } from "./presets";
 import { HOST_SIGNALS, isToggleSignal, manifestInfo, neutralSignal, paintOf, petOptions, slotBaseColors, type ManifestInfo } from "./manifest";
 
 export const SESSION_KINDS = new Set(["emote", "pet"]);
@@ -47,7 +48,10 @@ export function SessionPreview({
     signals,
     colorway,
     customColors,
+    preset = CUSTOM,
     onCoverBlob,
+    onAnimate,
+    animating = false,
     onInfo,
     onUnavailable,
 }: {
@@ -60,7 +64,10 @@ export function SessionPreview({
     signals?: Record<string, number>;
     colorway?: string | null;
     customColors?: Record<string, number>;
-    onCoverBlob?: (blob: Blob) => void;
+    preset?: string;
+    onCoverBlob?: (blob: Blob, view: PreviewView) => void;
+    onAnimate?: (view: PreviewView) => void;
+    animating?: boolean;
     onInfo?: (info: ManifestInfo) => void;
     onUnavailable: (message: string) => void;
 }) {
@@ -77,7 +84,7 @@ export function SessionPreview({
     const [error, setError] = useState("");
     const [slim, setSlim] = useState(false);
     const [spin, setSpin] = useState(false);
-    const home = useRef<{ yaw: number; pitch: number; distance: number } | null>(null);
+    const home = useRef<PreviewView["camera"] | null>(null);
     const [sound, setSound] = useState(false);
     const [loop, setLoop] = useState(true);
     const [pick, setPick] = useState<Pick>("");
@@ -155,8 +162,7 @@ export function SessionPreview({
                 setWorn(item);
                 meta = item.meta;
             }
-            const { yaw, pitch, distance } = player.focus();
-            home.current = { yaw, pitch, distance };
+            home.current = { ...player.focus() };
             const found = manifestInfo(meta, files);
             setInfo(found);
             infoCallback.current?.(found);
@@ -182,6 +188,26 @@ export function SessionPreview({
     }, [player, kind, slim, skipPlayer]);
 
     useEffect(() => {
+        if (!player || !info || preset === CUSTOM) return;
+        const shown = skipPlayer && kind !== "emote" ? hiddenSkin() : skin.current;
+        try {
+            const view = presetCamera(player.canvas, player.focus(), preset, skipPlayer, (camera, hidePlayer) => {
+                Object.assign(player.camera, camera);
+                player.setSkin(hidePlayer ? hiddenSkin() : shown, { index: 0 });
+                player.render();
+            });
+            // Framed standing still, so leave room to move.
+            if (kind === "emote") view.distance *= 1.25;
+            home.current = { ...player.camera, ...view };
+            Object.assign(player.camera, home.current);
+        } catch {
+            // Nothing on screen to frame yet, so the plain view stays.
+        } finally {
+            player.setSkin(shown, { index: 0 });
+        }
+    }, [player, info, preset, skipPlayer, kind]);
+
+    useEffect(() => {
         if (player) player.muted = !sound;
     }, [player, sound]);
 
@@ -189,12 +215,12 @@ export function SessionPreview({
         if (player && home.current) Object.assign(player.camera, home.current);
     };
     const zoom = (factor: number) => {
-        if (player) player.camera.distance = Math.min(400, Math.max(20, player.camera.distance * factor));
+        if (player) zoomView(player.camera, factor);
     };
 
     useEffect(() => {
         if (!player) return;
-        return attachOrbit(player.canvas, () => player.camera, { minDistance: 20, maxDistance: 400, reset: resetView });
+        return attachOrbit(player.canvas, () => player.camera, resetView);
         // resetView only reads refs and `player`.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [player]);
@@ -264,10 +290,12 @@ export function SessionPreview({
         if (player && !player.fire(name)) setError(`Nothing plays "${name}" here`);
     };
 
+    const view = (): PreviewView => ({ camera: { ...player!.camera }, slim });
     const saveCover = () => {
         if (!player || !onCoverBlob) return;
         player.render();
-        captureSquare(player.canvas).then(onCoverBlob, (e) => setError(previewError(e)));
+        const from = view();
+        captureSquare(player.canvas).then((blob) => onCoverBlob(blob, from), (e) => setError(previewError(e)));
     };
 
     const signalValue = (name: string) => toggled[name] ?? signals?.[name] ?? neutralSignal(name);
@@ -327,7 +355,9 @@ export function SessionPreview({
                     </IconToggle>
                 )}
                 {onCoverBlob && <SaveCoverButton onClick={saveCover} />}
+                {onAnimate && player && <AnimateButton onClick={() => onAnimate(view())} busy={animating} />}
             </ViewToolbar>
+            <CameraHint />
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 {pets && (
                     <label className="flex items-center gap-1">

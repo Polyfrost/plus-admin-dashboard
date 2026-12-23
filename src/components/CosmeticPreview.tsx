@@ -10,7 +10,9 @@ import { PendingPreview } from "./preview/PendingPreview";
 import { SessionPreview } from "./preview/SessionPreview";
 import { blobOf, bundleFiles, looseFiles, resolveEntries } from "./preview/source";
 import { animationTiming } from "./preview/animation";
-import { IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass } from "./preview/ViewControls";
+import { presetCamera, type PreviewView } from "./preview/autoCover";
+import { CUSTOM } from "./preview/presets";
+import { AnimateButton, CameraHint, IconButton, IconToggle, ORBIT_HELP, SPIN_SPEED, SaveCoverButton, ToolbarDivider, ViewToolbar, attachOrbit, canvasClass, zoomView } from "./preview/ViewControls";
 import { cn } from "@/lib/utils";
 
 const PLAYER = 0;
@@ -18,6 +20,8 @@ const CAPE = 1;
 const COSMETIC = 2;
 
 const HOME: Camera = { yaw: 30, pitch: 10, distance: 60, targetY: 18 };
+/** Where in the animation a preset is measured, as covers are. */
+const POSE_AT = 1;
 /** Pause between the end of a one-shot animation and its replay. */
 const REPLAY_GAP = 0.6;
 
@@ -36,8 +40,9 @@ export interface PreviewInfo extends Partial<ManifestInfo> {
 
 /**
  * Draws a cosmetic, cape or emote on a player with plusrenderer, the same
- * renderer the client uses. Drag to orbit, scroll or pinch to zoom; with the
- * canvas focused, arrow keys orbit and +/- zoom.
+ * renderer the client uses. `preset` places the camera, which can then be moved
+ * freely; covers and animations are taken from wherever it ends up. Give it a
+ * square canvas for those to match what is on screen.
  */
 export function CosmeticPreview({
     source,
@@ -51,7 +56,10 @@ export function CosmeticPreview({
     variantKey = null,
     signals,
     coverUrl = null,
+    preset = CUSTOM,
     onCoverBlob,
+    onAnimate,
+    animating = false,
     onInfo,
 }: {
     source: PreviewSource | null;
@@ -67,7 +75,11 @@ export function CosmeticPreview({
     variantKey?: string | null;
     signals?: Record<string, number>;
     coverUrl?: string | null;
-    onCoverBlob?: (blob: Blob) => void;
+    preset?: string;
+    /** Called without a view for nameplates, which have no camera. */
+    onCoverBlob?: (blob: Blob, view?: PreviewView) => void;
+    onAnimate?: (view?: PreviewView) => void;
+    animating?: boolean;
     onInfo?: (info: PreviewInfo) => void;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -80,6 +92,8 @@ export function CosmeticPreview({
     const [spin, setSpin] = useState(false);
     const [repeat, setRepeat] = useState(true);
     const [animated, setAnimated] = useState<{ slot: number; length: number; loops: boolean } | null>(null);
+    const [loaded, setLoaded] = useState<PreviewSource | null>(null);
+    const home = useRef<Camera>(HOME);
     const camera = useRef<Camera>({ ...HOME });
     // When the current animation started, on the draw clock; capes run from 0.
     const started = useRef(0);
@@ -150,6 +164,7 @@ export function CosmeticPreview({
         renderer.clear(COSMETIC);
         started.current = 0;
         setAnimated(null);
+        if (loaded !== source) setLoaded(null);
         if (!source || (Array.isArray(source) && !source.length)) return;
 
         (async () => {
@@ -209,6 +224,7 @@ export function CosmeticPreview({
             } else {
                 throw new Error("Nothing previewable in this file");
             }
+            if (!cancelled) setLoaded(source);
         })().catch((e) => !cancelled && setError(String(e?.message ?? e)));
 
         return () => {
@@ -220,15 +236,26 @@ export function CosmeticPreview({
         renderer?.setVisible(PLAYER, !skipPlayer);
     }, [renderer, skipPlayer, source, type, bodySlot, slim]);
 
-    useEffect(
-        () =>
-            attachOrbit(canvas.current!, () => camera.current, {
-                minDistance: 22,
-                maxDistance: 130,
-                reset: () => (camera.current = { ...HOME }),
-            }),
-        [],
-    );
+    useEffect(() => {
+        if (!renderer || !loaded || mode !== "model" || preset === CUSTOM) return;
+        const at = started.current + (live.current.frozenAt ?? POSE_AT);
+        try {
+            home.current = presetCamera(renderer.canvas, HOME, preset, skipPlayer, (view, hidePlayer) => {
+                renderer.setVisible(PLAYER, !skipPlayer && !hidePlayer);
+                renderer.draw(view, at);
+            });
+            camera.current = { ...home.current };
+        } catch {
+            // Nothing on screen to frame yet, so the plain view stays.
+        } finally {
+            renderer.setVisible(PLAYER, !skipPlayer);
+        }
+    }, [renderer, loaded, mode, preset, skipPlayer, bodySlot]);
+
+    const resetView = () => {
+        camera.current = { ...home.current };
+    };
+    useEffect(() => attachOrbit(canvas.current!, () => camera.current, resetView), []);
 
     const replay = () => {
         if (!renderer || !animated) return;
@@ -236,10 +263,12 @@ export function CosmeticPreview({
         renderer.play(animated.slot, started.current);
     };
 
+    const view = (): PreviewView => ({ camera: { ...camera.current }, slim });
     const saveCover = () => {
         if (!onCoverBlob) return;
         capture.current = (target) => {
-            captureSquare(target).then(onCoverBlob, (e) => setError(String(e?.message ?? e)));
+            const from = view();
+            captureSquare(target).then((blob) => onCoverBlob(blob, from), (e) => setError(String(e?.message ?? e)));
         };
     };
 
@@ -251,6 +280,8 @@ export function CosmeticPreview({
                     variantKey={variantKey}
                     className={className}
                     onCoverBlob={onCoverBlob}
+                    onAnimate={onAnimate && (() => onAnimate())}
+                    animating={animating}
                     onVariantKeys={(keys) => infoCallback.current?.({ mode: "nameplate", variantKeys: keys })}
                 />
             )}
@@ -265,7 +296,10 @@ export function CosmeticPreview({
                     signals={signals}
                     colorway={colorway}
                     customColors={customColors}
+                    preset={preset}
                     onCoverBlob={onCoverBlob}
+                    onAnimate={onAnimate}
+                    animating={animating}
                     onInfo={(info) => infoCallback.current?.({ mode: "session", ...info })}
                     onUnavailable={(message) => {
                         setMode("pending");
@@ -286,8 +320,8 @@ export function CosmeticPreview({
                 <ViewToolbar
                     spin={spin}
                     onSpin={setSpin}
-                    onZoom={(factor) => (camera.current.distance = Math.min(130, Math.max(22, camera.current.distance * factor)))}
-                    onReset={() => (camera.current = { ...HOME })}
+                    onZoom={(factor) => zoomView(camera.current, factor)}
+                    onReset={resetView}
                     slim={slim}
                     onSlim={setSlim}
                 >
@@ -305,9 +339,11 @@ export function CosmeticPreview({
                         </>
                     )}
                     {onCoverBlob && <SaveCoverButton onClick={saveCover} />}
+                    {onAnimate && loaded && <AnimateButton onClick={() => onAnimate(view())} busy={animating} />}
                     {error && <span role="alert" className="text-destructive">{error}</span>}
                 </ViewToolbar>
             )}
+            {mode === "model" && <CameraHint />}
             {(mode === "nameplate" || mode === "pending") && error && (
                 <span role="alert" className="text-xs text-destructive">
                     {error}
