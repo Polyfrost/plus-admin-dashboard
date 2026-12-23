@@ -604,6 +604,8 @@ export function AutoCoverPicker({ manual, auto, onChange }: { manual: File | nul
                     Couldn't make a cover from the preview ({auto.error}). Add one yourself to upload.
                 </p>
             )}
+            {auto.previewError && <p className="text-xs text-amber-400">It'll have no animated preview: {auto.previewError}</p>}
+            {auto.preview && <p className="text-xs text-muted-foreground">An animated preview is uploaded with it.</p>}
         </div>
     );
 }
@@ -735,7 +737,7 @@ export function PresetPicker({
     const options = PRESETS.map((preset) => ({ value: preset.id, label: preset.id === suggested ? `${preset.label} (suggested)` : preset.label }));
     return (
         <>
-            <Field label="Cover preset" help={value === CUSTOM ? "Frame it in the preview and press Save as cover, or add a PNG." : undefined}>
+            <Field label="Camera preset" help={value === CUSTOM ? "Frame it in the preview and press Save as cover, or add a PNG." : undefined}>
                 <OptionSelect
                     value={value}
                     onChange={(next) => (next === CUSTOM ? setAsking(true) : onChange(next))}

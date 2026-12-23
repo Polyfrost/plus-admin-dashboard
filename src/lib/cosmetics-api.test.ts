@@ -245,6 +245,9 @@ describe("multipart bodies", () => {
         const plain = buildSetCoverForm(3, cover, false);
         expect(plain.get("clear_preview")).toBeNull();
         expect(plain.get("cosmetic_id")).toBe("3");
+        const animation = buildSetCoverForm(3, null, false, { blob: new Blob(["x"]), name: "preview.webp" });
+        expect(animation.get("file")).toBeNull();
+        expect(animation.get("preview")).not.toBeNull();
     });
 
     test("variant updates only send what changed", () => {

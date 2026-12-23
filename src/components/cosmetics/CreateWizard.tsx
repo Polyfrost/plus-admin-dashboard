@@ -31,7 +31,7 @@ import {
 import { groupByKind, kindLabel } from "@/lib/cosmetics";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview, type PreviewSource } from "@/components/CosmeticPreview";
-import { useAutoCover, type AutoCover, type CoverRequest } from "@/components/preview/autoCover";
+import { useAutoCover, type AutoCover, type CoverRequest, type PreviewView } from "@/components/preview/autoCover";
 import { CUSTOM, defaultPreset } from "@/components/preview/presets";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
 import { Badge, CheckList, Field, OptionSelect, Toggle, inputClass } from "@/components/store/shared";
@@ -93,6 +93,8 @@ interface Draft extends Picked {
     variantKey: string;
     reuse: string;
     cover: File | null;
+    /** Where `cover` was captured from, so its animation matches. */
+    view: PreviewView | null;
 }
 const newDraft = (): Draft => ({
     ...NOTHING,
@@ -102,6 +104,7 @@ const newDraft = (): Draft => ({
     variantKey: "",
     reuse: "",
     cover: null,
+    view: null,
 });
 
 type UploadState = "busy" | "done" | Error;
@@ -225,7 +228,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
     };
     const coverRequest = (draft: Draft): CoverRequest | null => {
         const source = sourceOf(draft);
-        if (!type || !source || draft.cover || preset === CUSTOM || states[draft.key] === "done") return null;
+        if (!type || !source || (preset === CUSTOM && !draft.view) || states[draft.key] === "done") return null;
         return {
             source,
             type,
@@ -233,8 +236,9 @@ function Wizard({ onClose }: { onClose: () => void }) {
             skipPlayer,
             seconds: isNameplate ? null : coverSeconds,
             bodySlot: slots[0] ?? null,
-            slim: draft.model === "slim",
+            slim: draft.view?.slim ?? draft.model === "slim",
             preset,
+            camera: draft.view?.camera,
         };
     };
     const coverFor = (draft: Draft) => draft.cover ?? autoCovers[draft.key]?.file ?? null;
@@ -304,6 +308,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                     file = await prepareChecked(type!, draft);
                 }
                 const cover = coverFor(draft);
+                const preview = autoCovers[draft.key]?.preview;
                 const form = buildCreateForm(
                     {
                         type: type!,
@@ -320,6 +325,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                     },
                     file,
                     cover ? { blob: cover, name: cover.name } : null,
+                    preview ? { blob: preview, name: preview.name } : null,
                 );
                 const outcome = parseUploadOutcome(await create.mutateAsync(form));
                 if (outcome.cosmeticId !== null) created[draft.key] = outcome.cosmeticId;
@@ -608,12 +614,13 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                     source={previewSource}
                                     type={type}
                                     bodySlot={slots[0] ?? previewSlot(type)}
-                                    className="h-80 w-full"
+                                    className="aspect-square w-full"
+                                    preset={preset}
                                     frozenAt={isNameplate ? null : coverSeconds}
                                     skipPlayer={skipPlayer}
                                     variantKey={isNameplate ? shownKey || null : null}
                                     colorway={shownKey && previewColorways.includes(shownKey) ? shownKey : undefined}
-                                    onCoverBlob={(blob) => void adoptCover(blob, (cover) => patchDraft(preview.key, { cover })).then(setCaptureProblems)}
+                                    onCoverBlob={(blob, view) => void adoptCover(blob, (cover) => patchDraft(preview.key, { cover, view: view ?? null })).then(setCaptureProblems)}
                                 />
                                 {captureProblems.length > 0 && <ProblemList problems={captureProblems} />}
                                 <SkipPlayerToggle type={type} value={skipPlayer} onChange={setSkipPicked} />
@@ -661,7 +668,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                         showCover={states[draft.key] !== "done"}
                                         request={coverRequest(draft)}
                                         onAutoCover={onAutoCover}
-                                        onCover={(cover) => patchDraft(draft.key, { cover })}
+                                        onCover={(cover) => patchDraft(draft.key, { cover, view: null })}
                                     />
                                 ))}
                             </ul>
@@ -861,7 +868,7 @@ function DraftCard({
             {!draft.reuse && <FilePicker type={type} picked={draft} onChange={(picked) => onPatch(picked)} />}
             <BundleNotes report={draft.reuse ? null : report} problems={problems} keys={draft.reuse ? [] : bundleKeys} />
             <Advanced summary={draft.cover ? "Cover: your own PNG" : "Cover"} hint="Otherwise it's made from the preview.">
-                <CoverPicker file={draft.cover} onChange={(cover) => onPatch({ cover })} optional />
+                <CoverPicker file={draft.cover} onChange={(cover) => onPatch({ cover, view: null })} optional />
             </Advanced>
         </div>
     );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { OptionSelect } from "@/components/store/shared";
-import { SaveCoverButton, inlineSelect } from "./ViewControls";
+import { AnimateButton, SaveCoverButton, inlineSelect } from "./ViewControls";
 import { coverPng, frameAt, loadNameplate, nameplateEngine, nameplateKeys, paint, utcFrame, variantOf, type Nameplate } from "./nameplateRaster";
 import { bundleFiles, resolveEntries, type PreviewSource } from "./source";
 
@@ -11,6 +11,8 @@ export function NameplatePreview({
     className = "h-72 w-full",
     onVariantKeys,
     onCoverBlob,
+    onAnimate,
+    animating = false,
 }: {
     source: PreviewSource | null;
     variantKey?: string | null;
@@ -18,6 +20,8 @@ export function NameplatePreview({
     className?: string;
     onVariantKeys?: (keys: string[]) => void;
     onCoverBlob?: (blob: Blob) => void;
+    onAnimate?: () => void;
+    animating?: boolean;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [asset, setAsset] = useState<Nameplate | null>(null);
@@ -103,6 +107,7 @@ export function NameplatePreview({
                 {onCoverBlob && asset && (
                     <SaveCoverButton onClick={saveCover} />
                 )}
+                {onAnimate && asset && <AnimateButton onClick={onAnimate} busy={animating} />}
                 {asset?.textureNote && (
                     <span className={asset.texturesBlank ? "text-amber-400" : undefined}>{asset.textureNote}</span>
                 )}

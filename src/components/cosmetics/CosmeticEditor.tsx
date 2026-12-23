@@ -20,12 +20,12 @@ import {
     type NamedBlob,
     type UploadOutcome,
 } from "@/lib/cosmetics-api";
-import { kindLabel } from "@/lib/cosmetics";
+import { isAnimated, kindLabel } from "@/lib/cosmetics";
 import { Perm, has } from "@/lib/permissions";
 import { useRequiredMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview } from "@/components/CosmeticPreview";
-import { makeCoverFile, useAutoCover } from "@/components/preview/autoCover";
+import { makeRenders, useAutoCover, type PreviewView } from "@/components/preview/autoCover";
 import { useCoverMaker, useCoverUpload, variantCoverRequest } from "@/components/preview/coverMaker";
 import { CUSTOM, defaultPreset, presetById } from "@/components/preview/presets";
 import { OutcomeNotes, ProblemBanner } from "@/components/IssueList";
@@ -105,6 +105,7 @@ function Editor({ unit, onClose }: { unit: CosmeticUnit; onClose: () => void }) 
                 <div className="flex flex-wrap items-center gap-2 pr-8">
                     <SheetTitle className="text-xl">{unit.name}</SheetTitle>
                     <Badge>{kindLabel(unit.type)}</Badge>
+                    {isAnimated(unit) && <Badge tone="blue">Animated</Badge>}
                     <Badge tone={unit.enabled ? "green" : "amber"}>{unit.enabled ? "Enabled" : hiddenNameplate ? "Hidden" : "Disabled"}</Badge>
                     <Badge tone={unit.store_product_id ? "blue" : "gray"}>{unit.store_product_id ? formatPrice(unit.base_price) : "Not sold"}</Badge>
                 </div>
@@ -309,13 +310,17 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
     const [presetPicked, setPreset] = useState<string | null>(null);
     const preset = presetPicked ?? defaultPreset(unit.type, variant.slots?.[0]);
     const makeCover = useCoverMaker();
-    const [remake, setRemake] = useState<"busy" | "done" | Error | null>(null);
-    const regenerate = () => {
-        setRemake("busy");
-        makeCover(variant, preset, timed ? coverSeconds : null, skipPlayer).then(
-            () => {
-                setRemake("done");
-                toast.success("Cover made from the preview and uploaded");
+    const [remake, setRemake] = useState<"cover" | "animation" | Error | null>(null);
+    const busy = typeof remake === "string";
+    const render = (what: "cover" | "animation", view?: PreviewView) => {
+        setRemake(what);
+        const options = { preset, view, seconds: timed ? coverSeconds : null, skipPlayer };
+        makeCover(variant, { ...options, parts: what === "animation" ? "preview" : "both" }).then(
+            ({ animated }) => {
+                setRemake(null);
+                if (what === "cover") toast.success(animated ? "Cover and animated preview uploaded" : "Cover uploaded. Nothing in it moves, so it has no animated preview.");
+                else if (animated) toast.success("Animated preview uploaded");
+                else toast.info("Nothing in it moves, so it has no animated preview");
             },
             (error: Error) => setRemake(error),
         );
@@ -328,7 +333,8 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
                     source={variant.url}
                     type={unit.type}
                     bodySlot={variant.slots?.[0] ?? previewSlot(unit.type)}
-                    className="h-[26rem] w-full"
+                    className="mx-auto aspect-square w-full max-w-xl"
+                    preset={preset}
                     frozenAt={timed ? coverSeconds : null}
                     skipPlayer={skipPlayer}
                     variantKey={unit.type === "nameplate" ? key : null}
@@ -336,24 +342,28 @@ function PreviewTab({ unit, variant }: { unit: CosmeticUnit; variant: CatalogCos
                     coverUrl={variant.cover_url}
                     onInfo={(info) => setColorways(info.colorways ?? [])}
                     onCoverBlob={(blob) => void adoptCover(blob, setCaptured).then(setCaptureProblems)}
+                    onAnimate={(view) => render("animation", view)}
+                    animating={busy}
                 />
                 {captureProblems.length > 0 && <ProblemList problems={captureProblems} />}
             </div>
             <div className="flex flex-col gap-4">
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
                     <Figure caption="Store cover" src={variant.cover_url} empty="No cover yet" />
-                    <Figure caption="Animated preview" src={variant.preview_url} empty="Doesn't move" />
+                    <Figure caption="Animated preview" src={variant.preview_url} empty="None yet" />
                 </div>
                 {remake instanceof Error && <ProblemBanner error={remake} />}
                 <PresetPicker type={unit.type} slot={variant.slots?.[0]} value={preset} onChange={setPreset} />
                 {preset !== CUSTOM && (
-                    <Button variant="outline" onClick={regenerate} disabled={remake === "busy"}>
-                        <RefreshCw className={cn(remake === "busy" && "animate-spin")} />
-                        {remake === "busy" ? "Making the cover…" : timed ? `Regenerate: ${presetById(preset).label}` : "Regenerate cover"}
+                    <Button variant="outline" onClick={() => render("cover")} disabled={busy}>
+                        <RefreshCw className={cn(remake === "cover" && "animate-spin")} />
+                        {remake === "cover" ? "Rendering…" : timed ? `Regenerate: ${presetById(preset).label}` : "Regenerate cover"}
                     </Button>
                 )}
                 <p className="text-xs text-muted-foreground">
-                    Covers are made here from the preview. To use the frame you see, press Save as cover under the preview.
+                    {timed
+                        ? "Regenerate frames both the cover and the animated preview for you. To use your own angle, move the camera, then press Save as cover and Render animation under the preview."
+                        : "Regenerate makes both the cover and the animated preview. To use the frame you see, press Save as cover under the preview."}
                 </p>
                 {timed && (
                     <Advanced summary="Cover options">
@@ -702,9 +712,10 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
         setCovers({ busy: true, made, failed });
         for (const target of targets) {
             try {
-                const file = await makeCoverFile({ ...variantCoverRequest(target), source, skipPlayer, preset });
-                await uploadCover.mutateAsync({ id: target.id, file });
+                const { cover, preview, previewError } = await makeRenders({ ...variantCoverRequest(target), source, skipPlayer, preset, animate: true });
+                await uploadCover.mutateAsync({ id: target.id, file: cover, preview });
                 made++;
+                if (previewError) failed.push(`${variantLabel(target)} (animated preview): ${previewError}`);
             } catch (error) {
                 failed.push(`${variantLabel(target)}: ${(error as Error).message}`);
             }
@@ -848,7 +859,7 @@ function VariantForm({ variant, siblings, grouped }: { variant: CatalogCosmetic;
                     </p>
                 )}
                 {covers && !covers.busy && covers.failed.length > 0 && (
-                    <ProblemList problems={covers.failed.map((line) => `Couldn't make a cover for ${line}`)} />
+                    <ProblemList problems={covers.failed.map((line) => `Couldn't render ${line}`)} />
                 )}
                 <OutcomeNotes outcome={outcome} />
                 <Button
@@ -895,7 +906,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
     const fileReady = reuse ? true : picked.files.length > 0 && report !== null && report !== "busy" && !reportInvalid(report);
     const coverSource = reuse ? (unit.variants.find((variant) => variant.id === Number(reuse))?.url ?? null) : picked.files;
     const auto = useAutoCover(
-        !cover && preset !== CUSTOM && fileReady && problems.length === 0 && coverSource
+        preset !== CUSTOM && fileReady && problems.length === 0 && coverSource
             ? {
                   source: coverSource,
                   type: unit.type,
@@ -928,6 +939,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                 },
                 file,
                 sentCover ? { blob: sentCover, name: sentCover.name } : null,
+                auto.preview ? { blob: auto.preview, name: auto.preview.name } : null,
             );
             create.mutate(form, {
                 onSuccess: (data) => {
@@ -1005,7 +1017,7 @@ function AddVariantForm({ unit, onClose }: { unit: CosmeticUnit; onClose: () => 
                     }
                 >
                     <Upload />
-                    {create.isPending ? "Uploading…" : auto.busy ? "Making a cover…" : "Upload variant"}
+                    {create.isPending ? "Uploading…" : auto.busy ? "Rendering…" : "Upload variant"}
                 </Button>
             </form>
         </section>

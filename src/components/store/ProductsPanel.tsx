@@ -702,7 +702,7 @@ function ProductTools({
         setCovers({ ...run });
         for (const variant of variants) {
             try {
-                await makeCover(variant, preset);
+                await makeCover(variant, { preset });
                 run.made++;
             } catch (error) {
                 run.failed.push(`${variant.variant_name ?? variant.name ?? `#${variant.id}`}: ${(error as Error).message}`);
@@ -752,7 +752,7 @@ function ProductTools({
                         <ImageUp className={rendering ? "animate-pulse" : undefined} />
                         {rendering ? "Making covers…" : "Make covers again"}
                     </Button>
-                    <p className="text-xs text-muted-foreground">Renders each variant's cover from its file.</p>
+                    <p className="text-xs text-muted-foreground">Renders each variant's cover from its file, and its animated preview if it moves.</p>
                     {covers && <CoverProgress run={covers} />}
                 </>
             ) : (

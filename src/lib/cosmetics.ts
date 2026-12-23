@@ -58,6 +58,9 @@ export function groupByKind<T extends { type: string }>(items: T[]): { type: str
         .map(([type, items]) => ({ type, items }));
 }
 
+/** Whether any variant has an animated preview. */
+export const isAnimated = (unit: Pick<CosmeticUnit, "variants">) => unit.variants.some((variant) => variant.preview_url);
+
 /** Every word must appear in the unit's name, kind, variant labels or ids. */
 export function matchesSearch(unit: CosmeticUnit, needle: string): boolean {
     if (!needle) return true;

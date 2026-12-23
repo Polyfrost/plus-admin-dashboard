@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Check, ListChecks, Plus, Search } from "lucide-react";
 import { cosmeticUnits, formatPrice, useCatalog, type CosmeticUnit } from "@/lib/store-api";
-import { SORTS, groupByKind, kindLabel, kindPlural, matchesSearch, sortUnits, type SortKey } from "@/lib/cosmetics";
+import { SORTS, groupByKind, isAnimated, kindLabel, kindPlural, matchesSearch, sortUnits, type SortKey } from "@/lib/cosmetics";
+import { toggleRange } from "@/lib/selection";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/page";
-import { ErrorBanner, OptionSelect, Thumb, inputClass } from "@/components/store/shared";
+import { Badge, ErrorBanner, OptionSelect, Thumb, inputClass } from "@/components/store/shared";
 import { Chip, Count } from "@/components/cosmetics/CosmeticPicker";
+import { BulkBar } from "@/components/cosmetics/BulkBar";
 import { CosmeticEditorSheet } from "@/components/cosmetics/CosmeticEditor";
 import { CreateWizard } from "@/components/cosmetics/CreateWizard";
 import { Button } from "@/components/ui/button";
@@ -14,12 +16,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type Status = "enabled" | "disabled" | "all";
 type Sale = "all" | "sold" | "unsold";
+type Motion = "all" | "animated" | "still";
 
 interface Filters {
     q?: string;
     kind?: string;
     status?: Status;
     sale?: Sale;
+    motion?: Motion;
     sort?: SortKey;
     /** The open cosmetic's unit key, e.g. `g12`. */
     open?: string;
@@ -36,6 +40,7 @@ export const Route = createFileRoute("/cosmetics")({
         kind: typeof search.kind === "string" && search.kind ? search.kind : undefined,
         status: pick(search.status, ["enabled", "disabled", "all"] as const),
         sale: pick(search.sale, ["all", "sold", "unsold"] as const),
+        motion: pick(search.motion, ["all", "animated", "still"] as const),
         sort: pick(search.sort, ["name", "newest", "popular"] as const),
         open: typeof search.open === "string" && search.open ? search.open : undefined,
     }),
@@ -46,21 +51,37 @@ function CosmeticsRoute() {
     const navigate = Route.useNavigate();
     // resetScroll: false, or every search change (opening a cosmetic included) jumps the grid back to the top.
     const set = (patch: Partial<Filters>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true, resetScroll: false });
-    const { q = "", kind, status = "enabled", sale = "all", sort = "name" } = filters;
+    const { q = "", kind, status = "enabled", sale = "all", motion = "all", sort = "name" } = filters;
 
     const catalog = useCatalog();
     const units = useMemo(() => cosmeticUnits(catalog.data), [catalog.data]);
     const [creating, setCreating] = useState(false);
+    const [selecting, setSelecting] = useState(false);
+    const [picked, setPicked] = useState<string[]>([]);
+    const anchor = useRef<string | null>(null);
 
     // Kind counts follow every filter but the kind itself.
     const filtered = units.filter(
         (unit) =>
             (status === "all" || unit.enabled === (status === "enabled")) &&
             (sale === "all" || !!unit.store_product_id === (sale === "sold")) &&
+            (motion === "all" || isAnimated(unit) === (motion === "animated")) &&
             matchesSearch(unit, q.trim()),
     );
     const kinds = groupByKind(filtered);
     const sections = groupByKind(sortUnits(filtered, sort)).filter((section) => !kind || section.type === kind);
+    // Only what's on screen is acted on, so a filter never hides part of a bulk change.
+    const shown = sections.flatMap((section) => section.items);
+    const selected = shown.filter((unit) => picked.includes(unit.key));
+    const toggle = (key: string, shift: boolean) => {
+        setPicked(toggleRange(shown.map((unit) => unit.key), picked, key, shift, anchor.current));
+        anchor.current = key;
+    };
+    const stopSelecting = () => {
+        setSelecting(false);
+        setPicked([]);
+        anchor.current = null;
+    };
     // Looked up from every unit, so disabling one doesn't close it.
     const openUnit = units.find((unit) => unit.key === filters.open);
     const disabledCount = units.filter((unit) => !unit.enabled).length;
@@ -71,7 +92,7 @@ function CosmeticsRoute() {
         scrolled.current = true;
         document.getElementById(`cosmetic-${openUnit.key}`)?.scrollIntoView({ block: "center" });
     }, [openUnit]);
-    const filtering = !!(q || kind || status !== "enabled" || sale !== "all");
+    const filtering = !!(q || kind || status !== "enabled" || sale !== "all" || motion !== "all");
 
     return (
         <Page>
@@ -79,10 +100,18 @@ function CosmeticsRoute() {
                 title="Cosmetics"
                 description="Every cosmetic and emote, by kind. Open one to preview it, change its cover, edit its variants, disable or delete it."
                 actions={
-                    <Button onClick={() => setCreating(true)}>
-                        <Plus />
-                        New cosmetic
-                    </Button>
+                    <>
+                        {!selecting && (
+                            <Button variant="outline" onClick={() => setSelecting(true)} disabled={!units.length}>
+                                <ListChecks />
+                                Select
+                            </Button>
+                        )}
+                        <Button onClick={() => setCreating(true)}>
+                            <Plus />
+                            New cosmetic
+                        </Button>
+                    </>
                 }
             />
 
@@ -122,6 +151,17 @@ function CosmeticsRoute() {
                         className="w-auto"
                     />
                     <OptionSelect
+                        aria-label="Animation"
+                        value={motion}
+                        onChange={(value) => set({ motion: value === "all" ? undefined : (value as Motion) })}
+                        options={[
+                            { value: "all", label: "Animated or not" },
+                            { value: "animated", label: "Animated" },
+                            { value: "still", label: "No animated preview" },
+                        ]}
+                        className="w-auto"
+                    />
+                    <OptionSelect
                         aria-label="Sort"
                         value={sort}
                         onChange={(value) => set({ sort: value === "name" ? undefined : (value as SortKey) })}
@@ -139,6 +179,15 @@ function CosmeticsRoute() {
                         </Chip>
                     ))}
                 </div>
+                {selecting && (
+                    <BulkBar
+                        units={selected}
+                        total={shown.length}
+                        onSelectAll={() => setPicked(shown.map((unit) => unit.key))}
+                        onClear={() => setPicked([])}
+                        onClose={stopSelecting}
+                    />
+                )}
             </div>
 
             <ErrorBanner error={catalog.error} />
@@ -158,7 +207,7 @@ function CosmeticsRoute() {
                                 <button
                                     type="button"
                                     className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                                    onClick={() => set({ q: undefined, kind: undefined, status: undefined, sale: undefined })}
+                                    onClick={() => set({ q: undefined, kind: undefined, status: undefined, sale: undefined, motion: undefined })}
                                 >
                                     Clear filters
                                 </button>
@@ -179,7 +228,11 @@ function CosmeticsRoute() {
                     <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
                         {section.items.map((unit) => (
                             <li key={unit.key} id={`cosmetic-${unit.key}`}>
-                                <Tile unit={unit} onOpen={() => set({ open: unit.key })} />
+                                <Tile
+                                    unit={unit}
+                                    selected={selecting ? picked.includes(unit.key) : undefined}
+                                    onClick={(shift) => (selecting ? toggle(unit.key, shift) : set({ open: unit.key }))}
+                                />
                             </li>
                         ))}
                     </ul>
@@ -192,19 +245,39 @@ function CosmeticsRoute() {
     );
 }
 
-function Tile({ unit, onOpen }: { unit: CosmeticUnit; onOpen: () => void }) {
+/** `selected` is undefined outside multi-select, where a click opens the cosmetic. */
+function Tile({ unit, selected, onClick }: { unit: CosmeticUnit; selected?: boolean; onClick: (shift: boolean) => void }) {
     const hidden = unit.type === "nameplate" ? "Hidden" : "Disabled";
     return (
         <button
             type="button"
-            onClick={onOpen}
+            aria-pressed={selected}
+            onClick={(event) => onClick(event.shiftKey)}
             className={cn(
-                "group/tile flex w-full flex-col overflow-hidden rounded-xl border bg-card text-left transition hover:border-primary/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                "group/tile relative flex w-full flex-col overflow-hidden rounded-xl border bg-card text-left transition hover:border-primary/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                 !unit.enabled && "opacity-60",
+                selected !== undefined && "select-none",
+                selected && "border-primary ring-2 ring-primary/50",
             )}
         >
             {/* Thumb is opaque and hides the cover while the animated preview plays. */}
             <Thumb cover={unit.cover_url} preview={unit.preview_url} className="aspect-square size-auto w-full rounded-none" />
+            {isAnimated(unit) && (
+                <span className="absolute top-2 left-2 rounded-md bg-background/80 backdrop-blur">
+                    <Badge tone="blue">Animated</Badge>
+                </span>
+            )}
+            {selected !== undefined && (
+                <span
+                    aria-hidden
+                    className={cn(
+                        "absolute top-2 right-2 flex size-5 items-center justify-center rounded-md border bg-background/80",
+                        selected && "border-primary bg-primary text-primary-foreground",
+                    )}
+                >
+                    {selected && <Check className="size-3.5" />}
+                </span>
+            )}
             <div className="flex flex-col gap-0.5 p-2.5">
                 <span className="truncate text-sm font-medium">{unit.name}</span>
                 <span className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
