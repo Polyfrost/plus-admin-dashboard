@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { CalendarDays, ChartColumn, Pencil, Plus, Search, Users } from "lucide-react";
+import { CalendarDays, ChartColumn, Dices, Pencil, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminMutation, useAdminQuery } from "@/lib/store-api";
 import { useRequiredMe } from "@/lib/session";
@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CountFailed, plural, useImpact } from "@/components/impact";
 import { EVENT_KINDS } from "@/components/events/kinds";
 import { EventDialog } from "@/components/events/EventDialog";
+import { BiasSheet } from "@/components/events/BiasSheet";
 import { ClaimsSheet } from "@/components/events/ClaimsSheet";
 import { EventAnalyticsSheet } from "@/components/events/EventAnalytics";
 import { FilterSelect } from "@/components/store/kit";
@@ -82,6 +83,7 @@ function Events() {
     const [claimsOf, setClaimsOf] = useState<EventView | null>(null);
     const [analyticsOf, setAnalyticsOf] = useState<EventView | null>(null);
     const canViewAnalytics = has(useRequiredMe().permissions, Perm.VIEW_ANALYTICS);
+    const [boosting, setBoosting] = useState(false);
     const [deleting, setDeleting] = useState<EventView | null>(null);
     const remove = useAdminMutation<number>((id) => ({ method: "DELETE", path: `/v1/admin/events/${id}` }));
     const impact = useImpact("deleteEvent", deleting?.id ?? null, () => ({ id: deleting?.id }), deleting !== null);
@@ -109,10 +111,16 @@ function Events() {
                 title="Events"
                 description="Time-limited rewards players claim in game. Rewards stay hidden from players until they open."
                 actions={
-                    <Button onClick={() => setEditing("new")}>
-                        <Plus />
-                        New event
-                    </Button>
+                    <>
+                        <Button variant="outline" onClick={() => setBoosting(true)}>
+                            <Dices />
+                            Boosted players
+                        </Button>
+                        <Button onClick={() => setEditing("new")}>
+                            <Plus />
+                            New event
+                        </Button>
+                    </>
                 }
             />
 
@@ -163,7 +171,7 @@ function Events() {
                             <CalendarDays />
                         </EmptyMedia>
                         <EmptyTitle>No events yet</EmptyTitle>
-                        <EmptyDescription>Create one to hand out daily rewards.</EmptyDescription>
+                        <EmptyDescription>Create one to hand out daily rewards or a rare drop.</EmptyDescription>
                     </EmptyHeader>
                     <Button onClick={() => setEditing("new")}>
                         <Plus />
@@ -218,6 +226,7 @@ function Events() {
 
             {editing && <EventDialog initial={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
             {analyticsOf && <EventAnalyticsSheet event={analyticsOf} onClose={() => setAnalyticsOf(null)} />}
+            {boosting && <BiasSheet onClose={() => setBoosting(false)} />}
             {claimsOf && <ClaimsSheet event={claimsOf} name={name} onClose={() => setClaimsOf(null)} />}
             <ConfirmDialog
                 open={deleting !== null}

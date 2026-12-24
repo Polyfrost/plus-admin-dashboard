@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { dailyRewards } from "./DailyRewards";
+import { luckyDrop } from "./LuckyDrop";
 
 /**
  * One kind of event, mirroring a variant of the backend's `EventKind`. The
@@ -21,4 +22,5 @@ export interface KindDef<C> {
 /** A new kind of event is one entry here (and its module). */
 export const EVENT_KINDS: Record<string, KindDef<any>> = {
     daily_rewards: dailyRewards,
+    lucky_drop: luckyDrop,
 };
