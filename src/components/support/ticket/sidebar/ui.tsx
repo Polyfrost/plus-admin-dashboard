@@ -99,12 +99,14 @@ export function RadioRow({
     title,
     description,
     selected,
+    disabled,
     onSelect,
     end,
 }: {
     title: ReactNode;
     description?: ReactNode;
     selected: boolean;
+    disabled?: boolean;
     onSelect: () => void;
     end?: ReactNode;
 }) {
@@ -113,9 +115,10 @@ export function RadioRow({
             type="button"
             role="radio"
             aria-checked={selected}
+            disabled={disabled}
             onClick={onSelect}
             className={cn(
-                "flex w-full items-start gap-2.5 rounded-[10px] border px-3 py-2.5 text-left text-[13px] leading-[18px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "flex w-full items-start gap-2.5 rounded-[10px] border px-3 py-2.5 text-left text-[13px] leading-[18px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
                 selected && "border-primary bg-primary/[0.07]",
             )}
         >

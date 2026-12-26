@@ -49,6 +49,7 @@ import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
 import type { IssueDetail, ViewList } from "@/lib/issues-api";
 import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges, type NavBadge } from "@/components/support/TopBarStatus";
+import { PublicNameItem } from "@/components/support/ticket/composer/PublicName";
 import { cn } from "@/lib/utils";
 import { useTrackedAlert } from "@/components/players/TrackedPanel";
 import { SignIn } from "@/components/SignIn";
@@ -213,6 +214,8 @@ function AppSidebar() {
         ...(tracked > 0 && { "/players": { text: String(tracked), hot: true } }),
     };
     const away = useAwayDot(me.permissions);
+    const access = supportAccess(me.permissions);
+    const showPublicName = (access.manage || access.dev) && /^\/support(\/|$)/.test(pathname);
     const [activity, setActivity] = useState(false);
     const [clients, setClients] = useState(false);
     const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -311,6 +314,7 @@ function AppSidebar() {
             </SidebarContent>
             <SidebarFooter>
                 <SidebarMenu>
+                    {showPublicName && <PublicNameItem />}
                     <SidebarMenuItem>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -451,6 +455,7 @@ function TopBar() {
     const extra = useExtraCrumbs(pathname, me.permissions);
     const pageCrumb = useCurrentPageCrumb();
     const pageBack = useCurrentPageBack();
+    const onTicket = /^\/support\/tickets\/[^/]+\/?$/.test(pathname);
     const isMyStatus = /^\/support\/me\/?$/.test(pathname);
     const back =
         page && allowed && pathname.replace(/\/+$/, "") !== page.to && pathname.startsWith(`${page.to}/`) ? page.to : null;
@@ -461,9 +466,11 @@ function TopBar() {
         if (page && allowed) {
             if (page.to === "/support/tickets" && devOnly && extra.length) crumbs.push("Escalated to you");
             else crumbs.push(page.label);
-            crumbs.push(...(pageCrumb ? [pageCrumb] : extra));
+            crumbs.push(...(pageCrumb && !onTicket ? [pageCrumb] : extra));
         }
     }
+    const phoneLabel = phoneTitle(pathname, crumbs);
+    if (onTicket && allowed && pageCrumb) crumbs.push(pageCrumb);
 
     return (
         <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1.5 border-b bg-background/80 pr-2.5 pl-2 backdrop-blur md:gap-2 md:px-4">
@@ -482,14 +489,14 @@ function TopBar() {
             )}
             <SidebarTrigger className={cn("md:-ml-1", (back || pageBack) && "max-md:hidden")} />
             <Separator orientation="vertical" className="mr-1 max-md:hidden data-vertical:self-center data-[orientation=vertical]:h-4" />
-            <span className="min-w-0 truncate text-[15px] font-semibold md:hidden">{phoneTitle(pathname, crumbs)}</span>
+            <span className="min-w-0 truncate text-[15px] font-semibold md:hidden">{phoneLabel}</span>
             <nav
                 aria-label="Breadcrumb"
                 className="flex min-w-0 items-center text-sm whitespace-nowrap text-muted-foreground max-md:hidden"
             >
                 {crumbs.map((crumb, index) =>
                     index === crumbs.length - 1 ? (
-                        <span key={index} className="truncate text-foreground" aria-current="page">
+                        <span key={index} className="truncate text-foreground" title={crumb} aria-current="page">
                             {crumb}
                         </span>
                     ) : (
@@ -502,7 +509,7 @@ function TopBar() {
                     ),
                 )}
             </nav>
-            <div id="topbar-actions" className="ml-auto flex items-center gap-0.5 md:gap-2" />
+            <div id="topbar-actions" className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-2" />
         </header>
     );
 }

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { UserPen } from "lucide-react";
 import { toast } from "sonner";
 import { supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import type { PublicName } from "@/lib/support/types";
@@ -6,6 +7,7 @@ import { ErrorNote, Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
 const PATH = "/admin/support/me/public-name";
 const MAX_LENGTH = 32;
@@ -26,32 +28,29 @@ export function usePublicName(enabled: boolean) {
     return useSupportQuery<PublicName>(["me", "public-name"], PATH, { enabled, staleTime: 5 * 60_000, retry: false });
 }
 
-export function PublicNameLine() {
+export function PublicNameItem() {
     const name = usePublicName(true);
     const [open, setOpen] = useState(false);
     if (!name.data) return null;
     const data = name.data;
+    const label = `Shown to players as ${data.shown_name}`;
     return (
-        <p className="flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate">
-                Shown to players as <b className="font-medium text-foreground">{data.shown_name}</b>
-            </span>
-            <span aria-hidden>·</span>
+        <SidebarMenuItem>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
-                    <button
-                        type="button"
-                        className="shrink-0 text-primary underline-offset-[3px] hover:underline"
-                        aria-label="Edit the name players see"
-                    >
-                        Edit
-                    </button>
+                    <SidebarMenuButton size="sm" tooltip={label} aria-label={`${label}. Edit`} className="text-muted-foreground">
+                        <UserPen className="hidden group-data-[collapsible=icon]:block" />
+                        <span className="min-w-0 truncate" title={data.shown_name}>
+                            Shown to players as <b className="font-medium text-foreground">{data.shown_name}</b>
+                        </span>
+                        <span className="ml-auto shrink-0 text-primary">Edit</span>
+                    </SidebarMenuButton>
                 </PopoverTrigger>
-                <PopoverContent align="end" side="top" className="w-80">
+                <PopoverContent align="start" side="top" className="w-80 max-w-[calc(100vw-1rem)]">
                     {open && <PublicNameForm data={data} onDone={() => setOpen(false)} />}
                 </PopoverContent>
             </Popover>
-        </p>
+        </SidebarMenuItem>
     );
 }
 
