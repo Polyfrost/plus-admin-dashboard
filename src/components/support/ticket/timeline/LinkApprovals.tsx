@@ -11,7 +11,7 @@ type Decision = "approve" | "deny" | "always_allow";
 
 const DONE: Record<Decision, string> = {
     approve: "Link approved.",
-    deny: "Link denied. Frost rewrites the reply, or it goes out without the link.",
+    deny: "Link denied. The reply is rewritten, or goes out without the link.",
     always_allow: "Link approved, and the site is always allowed now.",
 };
 

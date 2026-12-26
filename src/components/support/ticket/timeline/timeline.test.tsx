@@ -67,6 +67,14 @@ describe("event wording", () => {
         expect(line("incident", { action: "detach", by: "fix" })).toBe("Left its incident when its fix came out");
     });
 
+    it("says what was decided about a link", () => {
+        const decided = (decision: string) => line("link_approval", { action: "decided", decision, host: "acer.com" }, "Ref");
+        expect(decided("deny")).toBe("Ref denied the link to acer.com");
+        expect(decided("approve")).toBe("Ref approved the link to acer.com");
+        expect(decided("always_allow")).toBe("Ref approved the link to acer.com and always allows the site now");
+        expect(line("link_approval", { action: "rewrite" })).toBe("Frost is rewriting the reply without a link");
+    });
+
     it("names who renamed the ticket", () => {
         expect(line("subject", { from: "a", to: "Sodium crash" }, "Ref")).toBe("Ref renamed the ticket to “Sodium crash”");
         expect(line("subject", { from: "a", to: "Sodium crash" })).toBe("Frost renamed the ticket to “Sodium crash”");

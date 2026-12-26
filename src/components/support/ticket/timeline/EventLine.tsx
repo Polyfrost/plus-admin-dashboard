@@ -576,10 +576,11 @@ export function describe(
         case "link_approval": {
             const host = dataString(data, "host");
             const target = host ? `the link to ${host}` : "a link";
-            if (action === "approved" || action === "approve") return { icon: <Globe />, text: `${who} approved ${target}` };
-            if (action === "denied" || action === "deny") return { icon: <Globe />, text: `${who} denied ${target}` };
-            if (action === "always_allow") return { icon: <Globe />, text: `${who} approved ${target} and always allows the site now` };
-            if (action === "expired") return { icon: <Globe />, text: `Nobody answered in time, so ${target} was left out` };
+            const decision = action === "decided" ? dataString(data, "decision") : action;
+            if (decision === "approved" || decision === "approve") return { icon: <Globe />, text: `${who} approved ${target}` };
+            if (decision === "denied" || decision === "deny") return { icon: <Globe />, text: `${who} denied ${target}` };
+            if (decision === "always_allow") return { icon: <Globe />, text: `${who} approved ${target} and always allows the site now` };
+            if (action === "expired") return { icon: <Globe />, text: `Nobody answered in time, so ${target} wasn't approved` };
             if (action === "rewrite") return { icon: <Globe />, text: `${persona} is rewriting the reply without ${target}` };
             if (action === "cancelled" || action === "dropped") return { icon: <Globe />, text: `The approval for ${target} was dropped` };
             return { icon: <Globe />, text: `${persona}'s reply has ${target} that needs approval`, tone: "warn" };

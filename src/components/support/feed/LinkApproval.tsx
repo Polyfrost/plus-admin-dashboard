@@ -166,7 +166,7 @@ export function LinkApprovalBanner({ approval, now }: { approval: LinkApproval; 
                 </p>
                 <p className="text-[13px] leading-5 text-muted-foreground">
                     It's not on the allowlist, so Frost holds the reply. {countdown(approval.expires_at, now)} left. With no
-                    answer, the reply goes out without the link.
+                    answer, the reply is rewritten, or goes out without the link.
                 </p>
                 {approval.text_names_other_site && (
                     <p className="mt-1 flex items-start gap-1.5 text-xs text-destructive">

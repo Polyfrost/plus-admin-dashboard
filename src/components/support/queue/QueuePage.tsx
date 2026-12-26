@@ -864,7 +864,7 @@ function LiveApprovals({
             { id: approval.id, decision },
             {
                 onSuccess: () =>
-                    toast.success(decision === "deny" ? "Denied. Frost rewrites the reply, or it goes out without the link." : "Approved. Frost sends the reply with the link."),
+                    toast.success(decision === "deny" ? "Denied. The reply is rewritten, or goes out without the link." : "Approved. Frost sends the reply with the link."),
                 onError: (error) => toast.error(errorText(error)),
             },
         );
@@ -888,7 +888,7 @@ function LiveApprovals({
                         description={
                             <>
                                 It's not on the allowlist, so Frost holds {player} reply. {leftText(approval.expires_at, Math.max(now, tick))} left. With
-                                no answer, the reply goes out without the link.
+                                no answer, the reply is rewritten, or goes out without the link.
                                 <LinkApprovalDetails approval={approval} className="mt-1.5" />
                             </>
                         }
