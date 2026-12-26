@@ -533,8 +533,13 @@ export function TicketHeader() {
                             aria-invalid={subject.length > MAX_SUBJECT || undefined}
                             aria-describedby="ticket-subject-hint"
                         />
-                        <p id="ticket-subject-hint" className="text-xs text-muted-foreground">
-                            Up to {MAX_SUBJECT} characters.
+                        <p
+                            id="ticket-subject-hint"
+                            className={cn("text-xs", subject.length > MAX_SUBJECT ? "text-destructive" : "text-muted-foreground")}
+                        >
+                            {subject.length > MAX_SUBJECT
+                                ? `${subject.length} of ${MAX_SUBJECT} characters. Shorten it to save.`
+                                : `Up to ${MAX_SUBJECT} characters.`}
                         </p>
                     </div>
                 </InsetDialog>
