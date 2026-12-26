@@ -296,7 +296,7 @@ export function OwnerSection() {
                             <ChevronDown />
                         </Button>
                     )}
-                    {ownerIsMe && (
+                    {(ownerIsMe || (ownership === "up_for_grabs" && access.manage)) && (
                         <Button size="sm" variant="outline" onClick={() => setHandBack(true)}>
                             <Bot />
                             {phone ? "Hand back" : `Hand back to ${persona}`}

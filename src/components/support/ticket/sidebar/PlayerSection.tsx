@@ -183,7 +183,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 
 const DISCORD_EPOCH = 1420070400000;
 const UNSOLVED = new Set(["open", "pending", "on_hold"]);
-const DISCORD_ONLY_LIMIT = 2;
+const OPEN_TICKET_LIMIT = 3;
 const CONTACT_STATUSES = "open,pending,on_hold,resolved";
 
 function snowflakeDate(id: string): Date | null {
@@ -249,11 +249,11 @@ function TicketCountRow() {
         );
     }
     const open = contactTickets.items.filter((item) => UNSOLVED.has(item.status)).length;
-    const left = Math.max(0, DISCORD_ONLY_LIMIT - open);
+    const left = Math.max(0, OPEN_TICKET_LIMIT - open);
     return (
         <Row label="Tickets">
             <span className="min-w-0 break-words">
-                {open} open · {left > 0 ? `can open ${left} more before linking` : "has to link before opening another"}
+                {open} open · {left > 0 ? `can open ${left} more` : "at the open ticket limit"}
             </span>
         </Row>
     );
