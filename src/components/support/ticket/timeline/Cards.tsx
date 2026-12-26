@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
+import { ArrowUpRight, ChevronDown, FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
 import { clock, suspectedLabel, clockInline } from "@/lib/support/format";
+import { cn } from "@/lib/utils";
 import type { LogException, LogSummary } from "@/lib/support/types";
 import { useTicket } from "@/components/support/ticket/context";
 import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
@@ -26,7 +27,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="flex min-w-0 items-baseline gap-2 [&+&]:mt-[3px]">
             <dt className="w-[76px] shrink-0 text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 truncate">{children}</dd>
+            <dd className="min-w-0 break-words">{children}</dd>
         </div>
     );
 }
@@ -78,13 +79,13 @@ function FingerprintLine({ fingerprint, project }: { fingerprint: string; projec
         ? `${crash.tickets_30d} ${crash.tickets_30d === 1 ? "ticket" : "tickets"} · ${crash.issue ? `linked to ${issueRef(crash.issue)}` : "no issue yet"}`
         : null;
     return (
-        <div className="flex min-w-0 items-center gap-2 [&+&]:mt-[3px]">
+        <div className="flex min-w-0 items-baseline gap-2 [&+&]:mt-[3px]">
             <dt className="w-[76px] shrink-0 text-muted-foreground">Fingerprint</dt>
-            <dd className="flex min-w-0 items-center gap-1.5">
+            <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <Code className="shrink-0">
                     <span title={fingerprint}>{shortHash(fingerprint)}</span>
                 </Code>
-                {facts && <span className="min-w-0 truncate">{facts}</span>}
+                {facts && <span className="min-w-0">{facts}</span>}
                 <Link
                     to="/support/crashes"
                     search={{ fingerprint, project: crash?.project_id ?? project ?? undefined }}
@@ -109,10 +110,9 @@ function LogSummaryCard({ summary, project }: { summary: LogSummary; project: st
         .filter(Boolean)
         .join(", ");
     const suspect = suspectedLabel(summary);
-    const cause = [suspect, signatures].filter(Boolean).join(" · ");
     return (
         <Mini icon={<FileText />} title="Log summary" aside={from || undefined}>
-            <dl className="flex flex-col" title={[game, mods, cause].filter(Boolean).join("\n")}>
+            <dl className="flex flex-col">
                 {game && <Line label="Game">{game}</Line>}
                 {mods && <Line label="Mods">{mods}</Line>}
                 <Line label="Likely cause">
@@ -163,12 +163,12 @@ function AgentNotesCard({ ticket }: { ticket: TicketExtras }) {
         .join(" · ");
     return (
         <Mini icon={<StickyNote />} title={`${personaName(ticket)}'s notes`} aside={updated || undefined}>
-            <div className="max-h-[120px] overflow-y-auto" title={ticket.agent_notes ?? undefined}>
+            <div>
                 {lines.map((line, index) => {
                     const note = parseNote(line);
                     if (!note) {
                         return (
-                            <p key={index} className="truncate [&+*]:mt-[3px]">
+                            <p key={index} className="break-words [&+*]:mt-[3px]">
                                 {line}
                             </p>
                         );
@@ -180,7 +180,7 @@ function AgentNotesCard({ ticket }: { ticket: TicketExtras }) {
                                 {note.kind}
                             </TkBadge>
                             <span className="w-[52px] shrink-0 text-xs text-muted-foreground">{note.turn}</span>
-                            <span className="min-w-0 truncate">{note.text}</span>
+                            <span className="min-w-0 break-words">{note.text}</span>
                         </div>
                     );
                 })}
@@ -189,13 +189,52 @@ function AgentNotesCard({ ticket }: { ticket: TicketExtras }) {
     );
 }
 
+const CARDS_KEY = "support.ticketCardsOpen";
+
+function readCardsOpen(): boolean {
+    try {
+        return localStorage.getItem(CARDS_KEY) === "true";
+    } catch {
+        return false;
+    }
+}
+
 export function TicketCards() {
     const { ticket } = useTicket();
+    const id = useId();
+    const [open, setOpen] = useState(readCardsOpen);
+    const toggle = () => {
+        setOpen(!open);
+        try {
+            localStorage.setItem(CARDS_KEY, String(!open));
+        } catch {}
+    };
     const cards: ReactNode[] = [];
     if (ticket.agent_notes) cards.push(<AgentNotesCard key="notes" ticket={ticket} />);
     if (ticket.log_summary) cards.push(<LogSummaryCard key="log" summary={ticket.log_summary} project={ticket.project_ids[0] ?? null} />);
     if (!cards.length) return null;
-    return <div className="flex shrink-0 flex-col gap-3 px-4 pt-3 md:flex-row">{cards}</div>;
+    const label = [ticket.agent_notes && `${personaName(ticket)}'s notes`, ticket.log_summary && "Log summary"].filter(Boolean).join(" · ");
+    return (
+        <div className="shrink-0 border-b">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={open ? id : undefined}
+                onClick={toggle}
+                className="flex w-full items-center gap-1.5 px-4 py-1.5 text-left text-[13px] leading-5 font-medium text-muted-foreground outline-none hover:bg-muted/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            >
+                <StickyNote className="size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 truncate">{label}</span>
+                <span className="ml-auto shrink-0 text-xs font-normal">{open ? "Hide" : "Show"}</span>
+                <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-180")} aria-hidden />
+            </button>
+            {open && (
+                <div id={id} className="flex max-h-[30svh] flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-3 md:max-h-[40svh] md:flex-row md:items-start">
+                    {cards}
+                </div>
+            )}
+        </div>
+    );
 }
 
 export function TicketNotices() {
