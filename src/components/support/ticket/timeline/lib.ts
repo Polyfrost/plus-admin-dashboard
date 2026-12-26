@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import { isMe, type SupportAccess } from "@/lib/support/access";
 import { useSupportQuery, projectsOf } from "@/lib/support/api";
+import type { MentionNames } from "@/lib/support/discord-text";
 import type { Channel, Project, StaffMessage, SupportRequest, TicketDetail, TicketEvent } from "@/lib/support/types";
 
 export function useProjects() {
@@ -23,6 +25,12 @@ export function replyAuthor(event: TicketEvent, ticket: TicketDetail): string | 
 
 export function contactName(ticket: TicketDetail): string {
     return ticket.contact?.display_name ?? ticket.contact_name ?? "Player";
+}
+
+export function useMentionNames(ticket: TicketDetail): MentionNames {
+    const id = ticket.contact?.discord_user_id ?? null;
+    const name = contactName(ticket);
+    return useMemo(() => ({ users: id ? new Map([[id, name]]) : new Map<string, string>() }), [id, name]);
 }
 
 export function channelPhrase(channel: Channel | string | null | undefined): string {

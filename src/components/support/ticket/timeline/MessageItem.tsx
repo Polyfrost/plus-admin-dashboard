@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
     AlertTriangle,
     BotMessageSquare,
@@ -44,6 +44,7 @@ import {
     personaName,
     requestForMessage,
     sentBySystem,
+    useMentionNames,
     waited,
 } from "@/components/support/ticket/timeline/lib";
 import { MediaPreviews, RichText, onlyMedia, previewedFileIds } from "@/components/support/ticket/timeline/RichText";
@@ -294,12 +295,6 @@ function useOriginal(message: StaffMessage, extras: MessageExtras, ours = false)
 }
 
 type BubbleTone = "contact" | "team" | "agent" | "auto";
-
-export function useMentionNames(ticket: TicketDetail): MentionNames {
-    const id = ticket.contact?.discord_user_id ?? null;
-    const name = contactName(ticket);
-    return useMemo(() => ({ users: id ? new Map([[id, name]]) : new Map<string, string>() }), [id, name]);
-}
 
 function Bubble({
     message,

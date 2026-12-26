@@ -15,7 +15,7 @@ import { FIX_KINDS, VERDICT_LABELS, resolvedText, sourceText, sourceTone, type R
 import { PhoneSheet } from "@/components/support/tools/mobile";
 import { CASES_PATH, RegressionDialog, canAddCase, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
 import { shortDate } from "@/components/support/settings/agent/ui";
-import { contactName, missingText, personaName, sentBySystem } from "@/components/support/ticket/timeline/lib";
+import { contactName, missingText, personaName, sentBySystem, useMentionNames } from "@/components/support/ticket/timeline/lib";
 import { RichText } from "@/components/support/ticket/timeline/RichText";
 import { SysLine } from "@/components/support/ticket/ui";
 
@@ -50,11 +50,12 @@ function pickThread(messages: StaffMessage[], messageId: number | null): StaffMe
 }
 
 function Content({ message, ticket, onDark }: { message: StaffMessage; ticket: TicketDetail; onDark?: boolean }) {
+    const names = useMentionNames(ticket);
     const loaded = message.attachment_ids.filter((id) => ticket.attachments.some((file) => file.id === id)).length;
     const note = missingText(message, loaded) ?? (message.content.trim() ? null : `${loaded === 1 ? "1 file" : `${loaded} files`}, shown in the ticket`);
     return (
         <>
-            <RichText content={message.content} onDark={onDark} />
+            <RichText content={message.content} names={names} onDark={onDark} />
             {note && <span className="block text-xs italic opacity-75">{note}</span>}
         </>
     );

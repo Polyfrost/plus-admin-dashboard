@@ -580,6 +580,7 @@ export function describe(
             if (action === "denied" || action === "deny") return { icon: <Globe />, text: `${who} denied ${target}` };
             if (action === "always_allow") return { icon: <Globe />, text: `${who} approved ${target} and always allows the site now` };
             if (action === "expired") return { icon: <Globe />, text: `Nobody answered in time, so ${target} was left out` };
+            if (action === "rewrite") return { icon: <Globe />, text: `${persona} is rewriting the reply without ${target}` };
             if (action === "cancelled" || action === "dropped") return { icon: <Globe />, text: `The approval for ${target} was dropped` };
             return { icon: <Globe />, text: `${persona}'s reply has ${target} that needs approval`, tone: "warn" };
         }

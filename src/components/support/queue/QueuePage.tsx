@@ -864,7 +864,7 @@ function LiveApprovals({
             { id: approval.id, decision },
             {
                 onSuccess: () =>
-                    toast.success(decision === "deny" ? "Denied. The reply goes out without the link." : "Approved. Frost sends the reply with the link."),
+                    toast.success(decision === "deny" ? "Denied. Frost rewrites the reply, or it goes out without the link." : "Approved. Frost sends the reply with the link."),
                 onError: (error) => toast.error(errorText(error)),
             },
         );
