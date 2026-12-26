@@ -6,6 +6,7 @@ export type QueueTab =
     | "up_for_grabs"
     | "review"
     | "mine"
+    | "watching"
     | "escalated"
     | "open"
     | "pending"
@@ -18,6 +19,7 @@ export const QUEUE_TABS: QueueTab[] = [
     "up_for_grabs",
     "review",
     "mine",
+    "watching",
     "escalated",
     "open",
     "pending",
@@ -31,6 +33,7 @@ export const TAB_LABELS: Record<QueueTab, string> = {
     up_for_grabs: "Up for grabs",
     review: "Review",
     mine: "Mine",
+    watching: "Watching",
     escalated: "Escalated",
     open: "Open",
     pending: "Pending",

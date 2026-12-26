@@ -39,6 +39,7 @@ import {
     User,
     UserCheck,
     Ellipsis,
+    EyeOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -593,7 +594,8 @@ function RowMenu({ ticket, context }: { ticket: QueueTicket; context: RowContext
     const takeover = useTicketAction("POST", "/takeover");
     const pause = useTicketAction("PUT", "/agent-pause");
     const resume = useTicketAction("DELETE", "/agent-pause");
-    const watch = useTicketAction("PUT", "/watch");
+    const watching = context.tab === "watching";
+    const watch = useTicketAction(watching ? "DELETE" : "PUT", "/watch");
     const release = useTicketAction("DELETE", "/claim");
     const { access, now } = context;
     const agent = ticket.ownership === "agent";
@@ -645,9 +647,9 @@ function RowMenu({ ticket, context }: { ticket: QueueTicket; context: RowContext
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => run(watch, `You're watching #${ticket.number}.`)}>
-                    <Eye className="text-muted-foreground" />
-                    Watch
+                <DropdownMenuItem onSelect={() => run(watch, watching ? `You stopped watching #${ticket.number}.` : `You're watching #${ticket.number}.`)}>
+                    {watching ? <EyeOff className="text-muted-foreground" /> : <Eye className="text-muted-foreground" />}
+                    {watching ? "Stop watching" : "Watch"}
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
@@ -809,6 +811,7 @@ const ACTIVITY: Column = {
     drop: 0,
     render: (ticket, context) => <span className="whitespace-nowrap text-muted-foreground">{spanAgo(lastActivity(ticket), context.now)}</span>,
 };
+const STATUS: Column = { key: "status", header: "Status", width: 100, render: (ticket) => <StatusPill status={ticket.status} /> };
 const OWNER: Column = { key: "owner", header: "Owner", width: 120, min: 96, render: (ticket, context) => <OwnerCell ticket={ticket} context={context} /> };
 const WAITING: Column = { key: "waiting", header: "Waiting", width: 86, render: (ticket, context) => <WaitCell ticket={ticket} now={context.now} /> };
 const ACTION: Column = {
@@ -884,12 +887,33 @@ export function columnsFor(tab: QueueTab, stale: boolean): Column[] {
             NUMBER,
             PLAYER,
             PROJECT,
-            { key: "status", header: "Status", width: 100, render: (ticket) => <StatusPill status={ticket.status} /> },
+            STATUS,
             { ...SUBJECT_ONLY, render: (ticket, context) => <MineSubject ticket={ticket} context={context} /> },
             { ...ACTIVITY, width: 110 },
             { key: "waiting-on", header: "Waiting on", width: 120, drop: 1, render: (ticket, context) => <WaitingOnCell ticket={ticket} now={context.now} /> },
             { key: "release", header: "Auto-release", width: 170, min: 140, render: (ticket, context) => <AutoReleaseCell ticket={ticket} now={context.now} /> },
             { key: "action", header: "", width: 50, align: "right", render: (ticket, context) => <RowMenu ticket={ticket} context={context} /> },
+        ];
+    }
+    if (tab === "watching") {
+        return [
+            NUMBER,
+            PLAYER,
+            PROJECT,
+            STATUS,
+            SUBJECT,
+            ACTIVITY,
+            OWNER,
+            {
+                ...ACTION,
+                width: 136,
+                render: (ticket, context) => (
+                    <ActionRow>
+                        <RowAction ticket={ticket} context={context} />
+                        <RowMenu ticket={ticket} context={context} />
+                    </ActionRow>
+                ),
+            },
         ];
     }
     const waiting: Column =
@@ -1036,6 +1060,7 @@ function MobileLine({ ticket, context }: { ticket: QueueTicket; context: RowCont
     }
     return (
         <>
+            {context.tab === "watching" && <StatusPill status={ticket.status} />}
             {reasonLine(ticket, context)}
             {ticket.ownership !== "up_for_grabs" && !context.lost.has(ticket.id) && (
                 <span className="text-xs">
@@ -1049,7 +1074,7 @@ function MobileLine({ ticket, context }: { ticket: QueueTicket; context: RowCont
 function MobileAction({ ticket, context }: { ticket: QueueTicket; context: RowContext }) {
     if (context.stale) return context.access.assign ? <AssignMenu ticket={ticket} context={context} /> : null;
     if (context.tab === "live") return context.access.manage && ticket.ownership === "agent" ? <TakeOverButton ticket={ticket} /> : null;
-    if (context.tab === "mine") return <RowMenu ticket={ticket} context={context} />;
+    if (context.tab === "mine" || context.tab === "watching") return <RowMenu ticket={ticket} context={context} />;
     return <RowAction ticket={ticket} context={context} />;
 }
 
@@ -1072,7 +1097,7 @@ export function QueueList({
                 const name = ticket.contact_name ?? "Unknown player";
                 const projects = projectText(ticket, context.projectNames);
                 const right =
-                    context.tab === "mine" ? (
+                    context.tab === "mine" || context.tab === "watching" ? (
                         <span className="text-sm whitespace-nowrap text-muted-foreground">{spanAgo(lastActivity(ticket), context.now)}</span>
                     ) : context.lost.has(ticket.id) ? (
                         <span className="text-sm">

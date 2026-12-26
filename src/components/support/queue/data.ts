@@ -49,6 +49,8 @@ export function useTicketList(params: ListParams, enabled = true) {
         initialPageParam: null,
         getNextPageParam: (last) => last.next ?? null,
         enabled,
+        // Watching from the ticket page doesn't invalidate the lists, so this one reloads every time it opens.
+        ...(params.watching ? { staleTime: 0 } : {}),
         retry: (count, error) => !(error instanceof SupportError && error.status < 500) && count < 2,
     });
 }
