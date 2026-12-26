@@ -1,7 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { discordMedia, formatDiscordTime, tokenize, type DiscordMedia, type MentionNames } from "@/lib/support/discord-text";
+import {
+    discordLinks,
+    discordMedia,
+    formatDiscordTime,
+    parseDiscordMarkdown,
+    type DiscordMedia,
+    type DiscordNode,
+    type MentionNames,
+} from "@/lib/support/discord-text";
 import type { StaffAttachment } from "@/lib/support/types";
 
 const LINK_REL = "noopener noreferrer";
@@ -19,32 +27,73 @@ function Mention({ children, onDark }: { children: ReactNode; onDark: boolean })
     );
 }
 
+export const LINK_TEXT = "text-sky-700 dark:text-sky-400";
+const LINK_ON_DARK = "text-sky-300 dark:text-sky-950";
+
 export function RichText({ content, names, onDark = false }: { content: string; names?: MentionNames; onDark?: boolean }) {
-    const tokens = tokenize(content);
-    if (tokens.length === 1 && tokens[0].kind === "text") return <>{content}</>;
+    return <Nodes nodes={parseDiscordMarkdown(content)} names={names} onDark={onDark} />;
+}
+
+function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: MentionNames; onDark: boolean }) {
+    const inner = (children: DiscordNode[]) => <Nodes nodes={children} names={names} onDark={onDark} />;
+    const link = cn("break-words underline underline-offset-2 hover:opacity-80", onDark ? LINK_ON_DARK : LINK_TEXT);
+    const code = onDark ? "bg-primary-foreground/20" : "bg-foreground/10";
     return (
         <>
-            {tokens.map((token, index) => {
-                switch (token.kind) {
+            {nodes.map((node, index) => {
+                switch (node.kind) {
                     case "text":
-                        return token.text;
-                    case "link": {
-                        const media = discordMedia(token.url);
+                        return node.text;
+                    case "bold":
                         return (
-                            <a
-                                key={index}
-                                href={token.url}
-                                target="_blank"
-                                rel={LINK_REL}
-                                title={token.url}
-                                className="break-all underline underline-offset-2 hover:opacity-80"
-                            >
-                                {media ? media.name : token.url}
+                            <strong key={index} className="font-semibold">
+                                {inner(node.children)}
+                            </strong>
+                        );
+                    case "italic":
+                        return <em key={index}>{inner(node.children)}</em>;
+                    case "underline":
+                        return <u key={index}>{inner(node.children)}</u>;
+                    case "strike":
+                        return <s key={index}>{inner(node.children)}</s>;
+                    case "code":
+                        return (
+                            <code key={index} className={cn("rounded-[4px] px-1 py-px text-[0.9em]", code)}>
+                                {node.text}
+                            </code>
+                        );
+                    case "codeblock":
+                        return (
+                            <pre key={index} className={cn("my-1 max-h-80 max-w-full overflow-auto rounded-md px-2.5 py-2 font-mono text-xs whitespace-pre", code)}>
+                                {node.text}
+                            </pre>
+                        );
+                    case "list":
+                        return (
+                            <ul key={index} className="list-disc pl-5">
+                                {node.items.map((item, itemIndex) => (
+                                    <li key={itemIndex} style={{ marginLeft: `${item.depth}rem` }}>
+                                        {inner(item.children)}
+                                    </li>
+                                ))}
+                            </ul>
+                        );
+                    case "masked":
+                        return (
+                            <a key={index} href={node.url} target="_blank" rel={LINK_REL} title={node.url} className={link}>
+                                <bdi>{inner(node.children)}</bdi> ({node.host})
+                            </a>
+                        );
+                    case "link": {
+                        const media = discordMedia(node.url);
+                        return (
+                            <a key={index} href={node.url} target="_blank" rel={LINK_REL} title={node.url} className={cn(link, "break-all")}>
+                                {media ? media.name : node.url}
                             </a>
                         );
                     }
                     case "user": {
-                        const name = names?.users?.get(token.id);
+                        const name = names?.users?.get(node.id);
                         return (
                             <Mention key={index} onDark={onDark}>
                                 @{name ?? "user"}
@@ -64,13 +113,19 @@ export function RichText({ content, names, onDark = false }: { content: string; 
                             </Mention>
                         );
                     case "emoji":
-                        return `:${token.name}:`;
-                    case "time":
+                        return `:${node.name}:`;
+                    case "time": {
+                        const date = new Date(node.at);
                         return (
-                            <time key={index} dateTime={new Date(token.at).toISOString()} className="underline decoration-dotted underline-offset-2">
-                                {formatDiscordTime(token.at, token.style)}
+                            <time
+                                key={index}
+                                dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}
+                                className="underline decoration-dotted underline-offset-2"
+                            >
+                                {formatDiscordTime(node.at, node.style)}
                             </time>
                         );
+                    }
                 }
             })}
         </>
@@ -78,24 +133,19 @@ export function RichText({ content, names, onDark = false }: { content: string; 
 }
 
 export function mediaLinks(content: string): DiscordMedia[] {
-    const seen = new Set<string>();
-    const media: DiscordMedia[] = [];
-    for (const token of tokenize(content)) {
-        if (token.kind !== "link") continue;
-        const found = discordMedia(token.url);
-        if (found && !seen.has(found.url)) {
-            seen.add(found.url);
-            media.push(found);
-        }
+    const media = new Map<string, DiscordMedia>();
+    for (const url of discordLinks(parseDiscordMarkdown(content))) {
+        const found = discordMedia(url);
+        if (found) media.set(found.url, found);
     }
-    return media;
+    return [...media.values()];
 }
 
 export function onlyMedia(content: string): boolean {
-    const tokens = tokenize(content);
+    const nodes = parseDiscordMarkdown(content);
     return (
-        tokens.some((token) => token.kind === "link") &&
-        tokens.every((token) => (token.kind === "link" ? discordMedia(token.url) !== null : token.kind === "text" && !token.text.trim()))
+        nodes.some((node) => node.kind === "link") &&
+        nodes.every((node) => (node.kind === "link" ? discordMedia(node.url) !== null : node.kind === "text" && !node.text.trim()))
     );
 }
 
@@ -120,7 +170,7 @@ function MediaItem({ media, file, onOpenFile }: { media: DiscordMedia; file: Sta
             href={media.url}
             target="_blank"
             rel={LINK_REL}
-            className="inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+            className={cn("inline-flex max-w-full items-center gap-1 text-xs hover:underline", LINK_TEXT)}
         >
             <span className="truncate">{media.name}</span>
             <ExternalLink className="size-3 shrink-0" aria-hidden />
@@ -146,7 +196,7 @@ function MediaItem({ media, file, onOpenFile }: { media: DiscordMedia; file: Sta
                     controls
                     preload="metadata"
                     onError={() => setFailed(true)}
-                    className="max-h-72 max-w-full rounded-lg bg-muted"
+                    className="max-h-72 max-w-full self-start rounded-lg bg-muted"
                     aria-label={`Video: ${media.name}`}
                 />
                 <figcaption>{caption}</figcaption>

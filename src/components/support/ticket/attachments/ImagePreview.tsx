@@ -71,7 +71,7 @@ export function ImagePreview({
             aria-pressed={active}
             aria-label={`Open ${file.file_name} in the file viewer`}
             className={cn(
-                "block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "block w-fit max-w-80 cursor-zoom-in self-start overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 active && "shadow-[0_0_0_2px_var(--primary)]",
             )}
         >
@@ -82,7 +82,7 @@ export function ImagePreview({
                     loading="lazy"
                     decoding="async"
                     onError={() => setBroken(true)}
-                    className="block h-auto max-h-60 w-auto max-w-[min(20rem,100%)] object-contain"
+                    className="block h-auto max-h-60 w-auto max-w-full"
                 />
             ) : (
                 <span className="block h-36 w-48 max-w-full motion-safe:animate-pulse" aria-hidden />

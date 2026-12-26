@@ -28,6 +28,7 @@ import {
     Link2,
     ListChecks,
     Pause,
+    Pencil,
     Play,
     Rocket,
     Shield,
@@ -67,6 +68,7 @@ import {
     dataString,
     dataStrings,
     personaName,
+    replyAuthor,
     shortDay,
 } from "@/components/support/ticket/timeline/lib";
 
@@ -182,7 +184,7 @@ function systemName(ticket: TicketDetail, event: TicketEvent, persona: string): 
     return "Intake";
 }
 
-function describe(
+export function describe(
     event: TicketEvent,
     ticket: TicketDetail,
     projects: Map<string, string>,
@@ -222,7 +224,8 @@ function describe(
                 return { icon: <CircleDot />, text: `The player wrote, so the ticket moved to ${statusLabel(to)}` };
             }
             if (reason === "reply") {
-                return { icon: <CircleDot />, text: `${who}'s reply moved the ticket to ${statusLabel(to)}` };
+                const author = replyAuthor(event, ticket);
+                return { icon: <CircleDot />, text: `${author ? `${author}'s` : "A"} reply moved the ticket to ${statusLabel(to)}` };
             }
             if (reason === "greeting_only") {
                 return { icon: <CircleDot />, text: "Only a greeting so far, so the ticket waits on the player" };
@@ -405,16 +408,30 @@ function describe(
                 tone: "danger",
             };
         }
+        case "subject": {
+            const to = dataString(data, "to");
+            const name = actor ?? persona;
+            return { icon: <Pencil />, text: to ? `${name} renamed the ticket to “${to}”` : `${name} renamed the ticket` };
+        }
         case "incident": {
             const title = dataString(data, "title");
             if (action === "detached" || action === "detach" || action === "removed") {
-                return { icon: <Siren />, text: `${who} took this out of ${title ? `the incident ${title}` : "its incident"}` };
+                return { icon: <Siren />, text: `${dataString(data, "by") === "player" ? "The player" : who} took this out of ${title ? `the incident ${title}` : "its incident"}` };
             }
             if (action === "fixed") return { icon: <Siren />, text: `The incident${title ? ` ${title}` : ""} was marked fixed` };
-            return {
-                icon: <Siren />,
-                text: actor ? `${actor} added this to ${title ? `the incident ${title}` : "an incident"}` : `Joined ${title ? `the incident ${title}` : "an incident"}`,
-            };
+            const known = title ? `the known issue ${title}` : "a known issue";
+            if (action === "banner") return { icon: <Siren />, text: `Asked the player if this is ${known}` };
+            if (action === "chosen") return { icon: <Siren />, text: `The player said this is ${known}` };
+            if (action === "not_this_incident") return { icon: <Siren />, text: `The player said this isn't ${known}` };
+            if (action === "fix_sent") {
+                return {
+                    icon: <Siren />,
+                    text: data.delivered === false ? "The incident's fix is out, but the player wasn't told" : "Told the player the incident's fix is out",
+                };
+            }
+            if (action !== "join") return { icon: <Siren />, text: `${actor ? `${actor}: ` : ""}incident update` };
+            const incident = title ? `the incident ${title}` : "an incident";
+            return { icon: <Siren />, text: actor ? `${actor} added this to ${incident}` : `Joined ${incident}` };
         }
         case "escalate": {
             const note = dataString(data, "note");

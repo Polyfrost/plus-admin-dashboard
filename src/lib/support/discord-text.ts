@@ -71,6 +71,112 @@ export function tokenize(content: string): DiscordToken[] {
     return tokens;
 }
 
+export type DiscordNode =
+    | DiscordToken
+    | { kind: "bold" | "italic" | "underline" | "strike"; children: DiscordNode[] }
+    | { kind: "code"; text: string }
+    | { kind: "codeblock"; text: string }
+    | { kind: "masked"; url: string; host: string; children: DiscordNode[] }
+    | { kind: "list"; items: { depth: number; children: DiscordNode[] }[] };
+
+const BLOCK = /```(?:[\w+#.-]+\n)?([\s\S]+?)```\n?|(?:^[ \t]*[-*][ \t]+(?!.*```)\S.*(?:\n|$))+/gm;
+const LIST_ITEM = /^([ \t]*)[-*][ \t]+(.*)$/;
+
+// Underscores next to a word, or inside a path or file name, are part of the name.
+const BEFORE_UNDERSCORE = String.raw`(?<![\p{L}\p{N}_/\\.])`;
+const AFTER_UNDERSCORE = String.raw`(?![./\\]?[\p{L}\p{N}_])`;
+
+const FORMAT = new RegExp(
+    [
+        String.raw`\\(?<escaped>[\\*_~\x60|[\]<>])`,
+        String.raw`(?<!\x60)(?<ticks>\x60+)(?!\x60)(?<code>[\s\S]*?[^\x60])\k<ticks>(?!\x60)`,
+        String.raw`\[(?<label>(?:\\.|[^[\]\\\n])+)\]\(<?(?<url>https?://(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:[ ]+"[^"\n]*")?\)`,
+        String.raw`\*\*(?=\S)(?<bold>[\s\S]*?\S)\*\*(?!\*)`,
+        String.raw`\*(?=[^\s*])(?<star>(?:\*\*|[^*])*?(?:\*\*|[^\s*]))\*(?!\*)`,
+        String.raw`${BEFORE_UNDERSCORE}__(?=\S)(?<underline>[\s\S]*?\S)__${AFTER_UNDERSCORE}`,
+        String.raw`${BEFORE_UNDERSCORE}_(?=[^\s_])(?<under>[\s\S]*?\S)_${AFTER_UNDERSCORE}`,
+        String.raw`~~(?=\S)(?<strike>[\s\S]*?\S)~~`,
+        TOKEN.source,
+    ].join("|"),
+    "gu",
+);
+
+const MAX_NESTING = 6;
+
+function hostOf(url: string): string | null {
+    try {
+        return new URL(url).hostname;
+    } catch {
+        return null;
+    }
+}
+
+function pushNode(nodes: DiscordNode[], node: DiscordNode) {
+    const previous = nodes.at(-1);
+    if (node.kind !== "text") nodes.push(node);
+    else if (previous?.kind === "text") previous.text += node.text;
+    else if (node.text) nodes.push(node);
+}
+
+function parseInline(content: string, links = true, nesting = 0): DiscordNode[] {
+    const nodes: DiscordNode[] = [];
+    if (nesting > MAX_NESTING) return [{ kind: "text", text: content }];
+    const nested = (text: string, inLink = !links) => parseInline(text, !inLink, nesting + 1);
+    let index = 0;
+    for (const match of content.matchAll(FORMAT)) {
+        pushNode(nodes, { kind: "text", text: content.slice(index, match.index) });
+        index = match.index + match[0].length;
+        const { escaped, code, label, url, bold, star, underline, under, strike } = match.groups!;
+        const italic = star ?? under;
+        const host = url ? hostOf(url) : null;
+        if (escaped) pushNode(nodes, { kind: "text", text: escaped });
+        else if (code) nodes.push({ kind: "code", text: code });
+        else if (label) {
+            if (host) nodes.push({ kind: "masked", url, host, children: nested(label, true) });
+            else pushNode(nodes, { kind: "text", text: match[0] });
+        } else if (bold) nodes.push({ kind: "bold", children: nested(bold) });
+        else if (italic) nodes.push({ kind: "italic", children: nested(italic) });
+        else if (underline) nodes.push({ kind: "underline", children: nested(underline) });
+        else if (strike) nodes.push({ kind: "strike", children: nested(strike) });
+        else {
+            for (const token of tokenize(match[0])) {
+                pushNode(nodes, token.kind === "link" && !links ? { kind: "text", text: token.url } : token);
+            }
+        }
+    }
+    pushNode(nodes, { kind: "text", text: content.slice(index) });
+    return nodes;
+}
+
+export function parseDiscordMarkdown(source: string): DiscordNode[] {
+    const content = source.replace(/\r\n?/g, "\n");
+    const nodes: DiscordNode[] = [];
+    let index = 0;
+    for (const match of content.matchAll(BLOCK)) {
+        nodes.push(...parseInline(content.slice(index, match.index)));
+        index = match.index + match[0].length;
+        if (match[1] !== undefined) {
+            nodes.push({ kind: "codeblock", text: match[1].replace(/^\n+/, "").trimEnd() });
+            continue;
+        }
+        const items = match[0].trimEnd().split("\n").map((line) => {
+            const [, indent, text] = LIST_ITEM.exec(line)!;
+            return { depth: Math.min(4, Math.floor(indent.replaceAll("\t", "  ").length / 2)), children: parseInline(text) };
+        });
+        nodes.push({ kind: "list", items });
+    }
+    nodes.push(...parseInline(content.slice(index)));
+    return nodes;
+}
+
+export function discordLinks(nodes: DiscordNode[]): string[] {
+    return nodes.flatMap((node) => {
+        if (node.kind === "link") return [node.url];
+        if (node.kind === "list") return node.items.flatMap((item) => discordLinks(item.children));
+        return "children" in node ? discordLinks(node.children) : [];
+    });
+}
+
 export function discordMedia(url: string): DiscordMedia | null {
     let parsed: URL;
     try {
@@ -79,7 +185,12 @@ export function discordMedia(url: string): DiscordMedia | null {
         return null;
     }
     if (parsed.protocol !== "https:" || !MEDIA_HOSTS.has(parsed.hostname)) return null;
-    const name = decodeURIComponent(parsed.pathname.split("/").at(-1) ?? "");
+    let name = parsed.pathname.split("/").at(-1) ?? "";
+    try {
+        name = decodeURIComponent(name);
+    } catch {
+        // A malformed escape stays as written.
+    }
     if (IMAGE_FILE.test(parsed.pathname)) return { kind: "image", url: parsed.href, name: name || "image" };
     if (VIDEO_FILE.test(parsed.pathname)) return { kind: "video", url: parsed.href, name: name || "video" };
     return null;

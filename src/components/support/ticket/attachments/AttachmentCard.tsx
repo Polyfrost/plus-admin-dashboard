@@ -4,9 +4,12 @@ import { cn } from "@/lib/utils";
 import { bytes } from "@/lib/support/format";
 import type { StaffAttachment } from "@/lib/support/types";
 import { goneText, isImage } from "@/components/support/ticket/attachments/files";
+import { LINK_TEXT } from "@/components/support/ticket/timeline/RichText";
 
 const SHELL =
-    "inline-flex max-w-full items-center gap-2 rounded-[10px] border bg-card py-1.5 pr-2.5 pl-2 text-left text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
+    "inline-flex max-w-full items-center gap-2 rounded-[10px] border py-1.5 pr-2.5 pl-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-ring";
+const LINKED = cn("border-sky-500/30 bg-sky-500/5 hover:bg-sky-500/15", LINK_TEXT);
+const GONE = "bg-card text-foreground hover:bg-muted";
 
 function Inner({ icon, name, detail }: { icon: ReactNode; name: ReactNode; detail: ReactNode }) {
     return (
@@ -22,7 +25,7 @@ function Inner({ icon, name, detail }: { icon: ReactNode; name: ReactNode; detai
 
 export function AttachmentShell({ icon, name, detail, href }: { icon: ReactNode; name: ReactNode; detail: ReactNode; href: string }) {
     return (
-        <a href={href} target="_blank" rel="noreferrer noopener" className={SHELL}>
+        <a href={href} target="_blank" rel="noreferrer noopener" className={cn(SHELL, LINKED)}>
             <Inner icon={icon} name={name} detail={detail} />
         </a>
     );
@@ -56,7 +59,7 @@ export function AttachmentCard({
             title={title}
             onClick={() => onOpen(file.id)}
             aria-pressed={active}
-            className={cn(SHELL, active && "shadow-[0_0_0_2px_var(--primary)]")}
+            className={cn(SHELL, gone ? GONE : LINKED, active && "shadow-[0_0_0_2px_var(--primary)]")}
         >
             <Inner icon={<Icon />} name={file.file_name} detail={details.join(" · ")} />
         </button>

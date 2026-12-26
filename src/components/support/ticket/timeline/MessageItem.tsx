@@ -40,8 +40,10 @@ import {
     canDeleteMessage,
     canEditMessage,
     contactName,
+    missingText,
     personaName,
     requestForMessage,
+    sentBySystem,
     waited,
 } from "@/components/support/ticket/timeline/lib";
 import { MediaPreviews, RichText, onlyMedia, previewedFileIds } from "@/components/support/ticket/timeline/RichText";
@@ -131,7 +133,9 @@ export function MessageItem({
 }) {
     const { ticket, selection } = useTicket();
     if (message.author_kind === "system") {
-        if (welcome) return <TeamMessage message={message} extras={extras} onOpenFile={onOpenFile} viewing={viewing} welcome />;
+        if (welcome || sentBySystem(message)) {
+            return <TeamMessage message={message} extras={extras} onOpenFile={onOpenFile} viewing={viewing} welcome={welcome} />;
+        }
         return (
             <SysLine icon={message.merged_into_id ? <Merge /> : <Info />} className="whitespace-pre-wrap">
                 {message.merged_into_id ? <MergedText content={message.content} target={message.merged_into_id} /> : message.content} ·{" "}
@@ -214,7 +218,8 @@ function Files({
     const files = message.attachment_ids
         .map((id) => ticket.attachments.find((item) => item.id === id))
         .filter((item) => item !== undefined);
-    if (!files.length) return null;
+    const missing = missingText(message, files.length);
+    if (!files.length && !missing) return null;
     const requests = ticket.requests ?? [];
     const titleFor = (id: string) => {
         const request = requests.find((item) => item.attachment_id === id);
@@ -234,6 +239,7 @@ function Files({
             {others.map((file) => (
                 <AttachmentCard key={file.id} file={file} onOpen={onOpenFile} active={viewing === file.id} title={titleFor(file.id)} />
             ))}
+            {missing && <p className="text-xs text-muted-foreground italic">{missing}</p>}
         </div>
     );
 }
@@ -312,7 +318,7 @@ function Bubble({
     names?: MentionNames;
     children?: ReactNode;
 }) {
-    if (!message.content && !children) return null;
+    if (!message.content.trim() && !children) return null;
     const crossed = struck || !!message.deleted_at || message.delivery === "dropped";
     return (
         <div
@@ -330,7 +336,7 @@ function Bubble({
             )}
         >
             {markdown ? (
-                <Markdown source={message.content} className="gap-2 text-sm whitespace-normal" />
+                <Markdown source={message.content} className="gap-2 text-sm whitespace-normal [&_a]:text-sky-700 dark:[&_a]:text-sky-400" />
             ) : (
                 <RichText content={message.content} names={names} onDark={tone === "team"} />
             )}
@@ -445,8 +451,9 @@ function TeamMessage({
     const [flagging, setFlagging] = useState(false);
     const { marker, original } = useOriginal(message, extras, true);
     const agent = message.author_kind === "agent";
-    const auto = message.author_kind === "auto" || welcome;
-    const release = auto && !welcome && isReleaseMessage(ticket, message);
+    const system = message.author_kind === "system";
+    const auto = message.author_kind === "auto" || system;
+    const release = auto && !system && isReleaseMessage(ticket, message);
     const channel = agent || auto ? null : CHANNEL_META[message.channel];
     const avatar = agent ? (
         <AgentAvatar />
@@ -484,7 +491,7 @@ function TeamMessage({
                     {agent
                         ? (message.author_name ?? personaName(ticket))
                         : auto
-                          ? (message.author_name ?? (welcome ? "Welcome" : release ? "Release watch" : "Automatic reply"))
+                          ? (message.author_name ?? (welcome ? "Welcome" : system ? "Automatic message" : release ? "Release watch" : "Automatic reply"))
                           : (message.author_name ?? "Staff")}
                 </Name>
                 {!agent && !auto && <AccountName message={message} />}

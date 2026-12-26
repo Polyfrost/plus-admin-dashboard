@@ -1,6 +1,6 @@
 import { isMe, type SupportAccess } from "@/lib/support/access";
 import { useSupportQuery, projectsOf } from "@/lib/support/api";
-import type { Channel, Project, StaffMessage, SupportRequest, TicketDetail } from "@/lib/support/types";
+import type { Channel, Project, StaffMessage, SupportRequest, TicketDetail, TicketEvent } from "@/lib/support/types";
 
 export function useProjects() {
     return useSupportQuery<Project[]>(["projects"], "/admin/support/projects", {
@@ -12,6 +12,13 @@ export function useProjects() {
 
 export function personaName(ticket: TicketDetail): string {
     return ticket.persona ?? "Frost";
+}
+
+export function replyAuthor(event: TicketEvent, ticket: TicketDetail): string | null {
+    if (event.actor_name) return event.actor_name;
+    const message = ticket.messages.find((item) => item.id === event.data.message_id);
+    if (!message) return null;
+    return message.author_name ?? (message.author_kind === "agent" ? personaName(ticket) : null);
 }
 
 export function contactName(ticket: TicketDetail): string {
@@ -150,6 +157,18 @@ export function agentWorkingAt(ticket: TicketDetail, iso: string): boolean {
         }
     }
     return agent && pausedUntil <= at;
+}
+
+/** Every system message that isn't internal is shown to the player. A merge line has its own link line. */
+export function sentBySystem(message: StaffMessage): boolean {
+    return message.author_kind === "system" && !message.internal && !message.to_agent && !message.merged_into_id;
+}
+
+export function missingText(message: StaffMessage, loaded: number): string | null {
+    const missing = message.attachment_ids.length - loaded;
+    if (missing > 0) return missing === 1 ? "File not loaded" : `${missing} files not loaded`;
+    if (message.content.trim() || loaded > 0) return null;
+    return "Empty message, no file on the ticket";
 }
 
 export function isTeam(message: StaffMessage): boolean {

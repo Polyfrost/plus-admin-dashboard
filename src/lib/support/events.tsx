@@ -14,6 +14,7 @@ export type StreamEventName =
     | "test_build_updated"
     | "handover_request"
     | "handover_kept"
+    | "agent_progress"
     | "resync";
 
 export const STREAM_EVENTS: StreamEventName[] = [
@@ -27,6 +28,7 @@ export const STREAM_EVENTS: StreamEventName[] = [
     "test_build_updated",
     "handover_request",
     "handover_kept",
+    "agent_progress",
     "resync",
 ];
 
@@ -105,7 +107,7 @@ export function SupportEventsProvider({ children }: { children: ReactNode }) {
                 invalidate(JSON.stringify(["link-approvals"]));
                 invalidate(JSON.stringify(["feed"]));
                 if (ticketId) invalidate(JSON.stringify(["ticket", ticketId]));
-            } else if (name !== "test_build_updated") {
+            } else if (name !== "test_build_updated" && name !== "agent_progress") {
                 invalidate(JSON.stringify(["tickets"]));
                 if (ticketId) invalidate(JSON.stringify(["ticket", ticketId]));
             }
