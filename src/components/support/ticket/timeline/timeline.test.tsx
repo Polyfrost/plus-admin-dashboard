@@ -4,7 +4,7 @@ import type { StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/type
 import { RichText, mediaLinks, onlyMedia } from "./RichText";
 import { describe as describeEvent } from "./EventLine";
 import { missingText, replyAuthor, sentBySystem } from "./lib";
-import { MAX_STEPS, MAX_STEP_CHARS, NO_STEPS, addStep, endTurn } from "./steps";
+import { MAX_STEPS, MAX_STEP_CHARS, NO_STEPS, addStep, currentSteps } from "./steps";
 
 const image = "https://cdn.discordapp.com/attachments/1/2/shot.png";
 
@@ -64,6 +64,7 @@ describe("event wording", () => {
         expect(line("incident", { action: "fix_sent", delivered: true })).toBe("Told the player the incident's fix is out");
         expect(line("incident", { action: "new_thing" })).toBe("incident update");
         expect(line("incident", { action: "detach", by: "player" })).toBe("The player took this out of its incident");
+        expect(line("incident", { action: "detach", by: "fix" })).toBe("Left its incident when its fix came out");
     });
 
     it("names who renamed the ticket", () => {
@@ -102,11 +103,12 @@ describe("turn steps", () => {
         expect(addStep(one, event("b", "z")).steps.map((step) => step.text)).toEqual(["z"]);
     });
 
-    it("drops late events from an ended turn", () => {
-        const ended = endTurn(addStep(NO_STEPS, event("a", "x")));
-        expect(ended.steps).toEqual([]);
-        expect(addStep(ended, event("a", "late"))).toBe(ended);
-        expect(addStep(ended, event("b", "new")).steps).toHaveLength(1);
+    it("hides the last turn's steps and keeps a step that beats the ticket refresh", () => {
+        const old = addStep(NO_STEPS, { ...event("a", "x"), at: "2026-01-01T00:00:05Z" });
+        expect(currentSteps(old, "2026-01-01T00:00:00Z")).toHaveLength(1);
+        expect(currentSteps(old, "2026-01-01T00:01:00Z")).toEqual([]);
+        const next = addStep(old, { ...event("b", "new"), at: "2026-01-01T00:01:02Z" });
+        for (const startedAt of ["2026-01-01T00:00:00Z", null, "2026-01-01T00:01:00Z"]) expect(currentSteps(next, startedAt).map((step) => step.text)).toEqual(["new"]);
     });
 
     it("caps the count and length and keeps ids unique", () => {

@@ -295,7 +295,7 @@ function useOriginal(message: StaffMessage, extras: MessageExtras, ours = false)
 
 type BubbleTone = "contact" | "team" | "agent" | "auto";
 
-function useMentionNames(ticket: TicketDetail): MentionNames {
+export function useMentionNames(ticket: TicketDetail): MentionNames {
     const id = ticket.contact?.discord_user_id ?? null;
     const name = contactName(ticket);
     return useMemo(() => ({ users: id ? new Map([[id, name]]) : new Map<string, string>() }), [id, name]);

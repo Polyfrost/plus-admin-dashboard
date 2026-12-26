@@ -416,7 +416,9 @@ export function describe(
         case "incident": {
             const title = dataString(data, "title");
             if (action === "detached" || action === "detach" || action === "removed") {
-                return { icon: <Siren />, text: `${dataString(data, "by") === "player" ? "The player" : who} took this out of ${title ? `the incident ${title}` : "its incident"}` };
+                const from = title ? `the incident ${title}` : "its incident";
+                if (dataString(data, "by") === "fix") return { icon: <Siren />, text: `Left ${from} when its fix came out` };
+                return { icon: <Siren />, text: `${dataString(data, "by") === "player" ? "The player" : who} took this out of ${from}` };
             }
             if (action === "fixed") return { icon: <Siren />, text: `The incident${title ? ` ${title}` : ""} was marked fixed` };
             const known = title ? `the known issue ${title}` : "a known issue";

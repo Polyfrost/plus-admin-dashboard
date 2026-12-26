@@ -6,14 +6,15 @@ export interface AgentStep {
 
 export interface TurnSteps {
     turnId: string | null;
-    ended: boolean;
+    /** When the turn's first step came in. */
+    at: number;
     next: number;
     steps: AgentStep[];
 }
 
 export const MAX_STEPS = 200;
 export const MAX_STEP_CHARS = 2_000;
-export const NO_STEPS: TurnSteps = { turnId: null, ended: false, next: 0, steps: [] };
+export const NO_STEPS: TurnSteps = { turnId: null, at: 0, next: 0, steps: [] };
 
 export function addStep(state: TurnSteps, data: Record<string, unknown>): TurnSteps {
     const { turn_id: turn, kind } = data;
@@ -22,13 +23,13 @@ export function addStep(state: TurnSteps, data: Record<string, unknown>): TurnSt
     if (kind !== "thinking" && kind !== "text" && kind !== "tool") return state;
     const turnId = String(turn);
     const same = turnId === state.turnId;
-    if (same && state.ended) return state;
     const id = same ? state.next : 0;
     const step: AgentStep = { id, kind, text };
-    return { turnId, ended: false, next: id + 1, steps: [...(same ? state.steps : []), step].slice(-MAX_STEPS) };
+    const at = same ? state.at : new Date(typeof data.at === "string" ? data.at : 0).getTime();
+    return { turnId, at, next: id + 1, steps: [...(same ? state.steps : []), step].slice(-MAX_STEPS) };
 }
 
-/** Remembers the turn, so an event that arrives after its end doesn't bring it back. */
-export function endTurn(state: TurnSteps): TurnSteps {
-    return { ...state, ended: true, steps: [] };
+/** Steps from before the running turn started belong to the last one. */
+export function currentSteps(state: TurnSteps, startedAt: string | null): AgentStep[] {
+    return startedAt && state.at < new Date(startedAt).getTime() ? [] : state.steps;
 }

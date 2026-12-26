@@ -239,7 +239,7 @@ export function TicketHeader() {
     const bugFiled = hasFiledIssue(ticket) === true;
     const watch = useSupportMutation<boolean>(
         (session, on) => supportRequest(session, on ? "PUT" : "DELETE", ticketPath(ticket.id, "/watch")),
-        [["ticket", ticket.id]],
+        [["ticket", ticket.id], ["tickets"]],
     );
     const update = useSupportMutation<TicketUpdate>(
         (session, body) => supportRequest(session, "PUT", ticketPath(ticket.id), body),

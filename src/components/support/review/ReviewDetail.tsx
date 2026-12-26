@@ -15,7 +15,8 @@ import { FIX_KINDS, VERDICT_LABELS, resolvedText, sourceText, sourceTone, type R
 import { PhoneSheet } from "@/components/support/tools/mobile";
 import { CASES_PATH, RegressionDialog, canAddCase, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
 import { shortDate } from "@/components/support/settings/agent/ui";
-import { contactName, personaName } from "@/components/support/ticket/timeline/lib";
+import { contactName, missingText, personaName, sentBySystem } from "@/components/support/ticket/timeline/lib";
+import { RichText } from "@/components/support/ticket/timeline/RichText";
 import { SysLine } from "@/components/support/ticket/ui";
 
 const NONE = "__none";
@@ -48,8 +49,20 @@ function pickThread(messages: StaffMessage[], messageId: number | null): StaffMe
     return visible.slice(start, index + 3);
 }
 
+function Content({ message, ticket, onDark }: { message: StaffMessage; ticket: TicketDetail; onDark?: boolean }) {
+    const loaded = message.attachment_ids.filter((id) => ticket.attachments.some((file) => file.id === id)).length;
+    const note = missingText(message, loaded) ?? (message.content.trim() ? null : `${loaded === 1 ? "1 file" : `${loaded} files`}, shown in the ticket`);
+    return (
+        <>
+            <RichText content={message.content} onDark={onDark} />
+            {note && <span className="block text-xs italic opacity-75">{note}</span>}
+        </>
+    );
+}
+
 function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDetail }) {
-    if (message.author_kind === "system") {
+    const system = sentBySystem(message);
+    if (message.author_kind === "system" && !system) {
         return (
             <SysLine icon={<Info />} className="whitespace-pre-wrap">
                 {message.content} · {clock(message.created_at)}
@@ -78,7 +91,9 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                     )}
                     <span className="ml-auto text-muted-foreground">{clock(message.created_at)}</span>
                 </div>
-                <p className="break-words whitespace-pre-wrap">{message.content}</p>
+                <div className="break-words whitespace-pre-wrap">
+                    <Content message={message} ticket={ticket} />
+                </div>
             </div>
         );
     }
@@ -99,13 +114,15 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                         <b className="font-medium text-foreground">{name}</b>
                         <span>{clock(message.created_at)}</span>
                     </span>
-                    <p className="rounded-2xl rounded-bl-[4px] bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{message.content}</p>
+                    <div className="rounded-2xl rounded-bl-[4px] bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">
+                        <Content message={message} ticket={ticket} />
+                    </div>
                 </div>
             </div>
         );
     }
     const agent = message.author_kind === "agent";
-    const auto = message.author_kind === "auto";
+    const auto = message.author_kind === "auto" || system;
     return (
         <div className="flex max-w-[78%] flex-row-reverse gap-2 self-end">
             {agent || auto ? (
@@ -135,7 +152,7 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                     ) : auto ? (
                         <>
                             <Tag square>Auto</Tag>
-                            <b className="font-medium text-foreground">{message.author_name ?? "Automatic reply"}</b>
+                            <b className="font-medium text-foreground">{message.author_name ?? (system ? "Automatic message" : "Automatic reply")}</b>
                         </>
                     ) : (
                         <>
@@ -144,7 +161,7 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                         </>
                     )}
                 </span>
-                <p
+                <div
                     className={cn(
                         "rounded-2xl rounded-br-[4px] px-3 py-2 text-sm break-words whitespace-pre-wrap",
                         agent || auto ? "bg-card shadow-[inset_0_0_0_1px_var(--border)]" : "bg-primary text-primary-foreground",
@@ -152,8 +169,8 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                         agent && message.flagged && "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_55%,transparent)]",
                     )}
                 >
-                    {message.content}
-                </p>
+                    <Content message={message} ticket={ticket} onDark={!agent && !auto} />
+                </div>
             </div>
         </div>
     );

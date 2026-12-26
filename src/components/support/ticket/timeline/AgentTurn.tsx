@@ -8,7 +8,7 @@ import { Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { useAction, useCanWrite } from "@/components/support/ticket/sidebar/common";
 import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
-import { NO_STEPS, addStep, endTurn, type AgentStep } from "@/components/support/ticket/timeline/steps";
+import { NO_STEPS, addStep, currentSteps, type AgentStep } from "@/components/support/ticket/timeline/steps";
 import { AgentAvatar } from "@/components/support/ticket/ui";
 import { Button } from "@/components/ui/button";
 
@@ -28,16 +28,15 @@ export function AgentTurn() {
     });
     useEffect(() => {
         if (!typing) return;
-        return () => {
-            setTurn(endTurn);
-            setOpen(false);
-        };
+        return () => setOpen(false);
     }, [typing]);
 
     if (!typing) return null;
     const persona = personaName(ticket);
     const paused = !!ticket.agent_paused_until && new Date(ticket.agent_paused_until).getTime() > Date.now();
-    const steps = open ? turn.steps : turn.steps.slice(-LATEST);
+    const startedAt = (ticket as TicketExtras).agent_turn_started_at ?? null;
+    const all = currentSteps(turn, startedAt);
+    const steps = open ? all : all.slice(-LATEST);
 
     const pause = () =>
         void action
@@ -57,7 +56,7 @@ export function AgentTurn() {
                             Pause 30 m
                         </Button>
                     )}
-                    <TurnClock since={(ticket as TicketExtras).agent_turn_started_at ?? null} />
+                    <TurnClock since={startedAt} />
                     <b className="font-medium text-foreground" role="status">
                         {persona}
                         <span className="sr-only"> is working on a reply</span>
@@ -71,7 +70,7 @@ export function AgentTurn() {
                             ))}
                         </ol>
                     )}
-                    {turn.steps.length > 0 && (
+                    {all.length > 0 && (
                         <button
                             type="button"
                             className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"

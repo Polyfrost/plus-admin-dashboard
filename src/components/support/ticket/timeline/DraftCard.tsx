@@ -19,6 +19,7 @@ import { ErrorNote, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { projectName } from "@/components/support/ticket/sidebar/common";
 import { contactName, dataString, isAcknowledgement, personaName, useProjects } from "@/components/support/ticket/timeline/lib";
+import { RichText } from "@/components/support/ticket/timeline/RichText";
 import { SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
 import { Button } from "@/components/ui/button";
 
@@ -277,7 +278,9 @@ export function DraftCard({
                     ) : undefined
                 }
             >
-                <p className={cn("break-words whitespace-pre-wrap", (superseded || discarded) && "line-through")}>{message.content}</p>
+                <div className={cn("break-words whitespace-pre-wrap", (superseded || discarded) && "line-through")}>
+                    <RichText content={message.content} />
+                </div>
                 {words.length > 0 && !discarded && <p className="mt-1.5 text-xs text-muted-foreground">With it: {joinWords(words)}</p>}
                 {footer && <div className="mt-2 empty:hidden">{footer}</div>}
                 {blocked && <p className="mt-1.5 text-xs text-muted-foreground">{blocked.reason}</p>}
