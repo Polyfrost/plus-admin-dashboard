@@ -37,7 +37,7 @@ export function RichText({ content, names, onDark = false }: { content: string; 
 function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: MentionNames; onDark: boolean }) {
     const inner = (children: DiscordNode[]) => <Nodes nodes={children} names={names} onDark={onDark} />;
     const link = cn("break-words underline underline-offset-2 hover:opacity-80", onDark ? LINK_ON_DARK : LINK_TEXT);
-    const code = onDark ? "bg-black/20" : "bg-foreground/10";
+    const code = onDark ? "bg-primary-foreground/20 dark:bg-black/20" : "bg-foreground/10";
     return (
         <>
             {nodes.map((node, index) => {
