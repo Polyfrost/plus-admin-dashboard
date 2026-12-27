@@ -5,7 +5,7 @@ import { useSession } from "@/lib/session";
 import { supportKey } from "@/lib/support/api";
 import type { StaffAttachment } from "@/lib/support/types";
 import { AttachmentCard } from "@/components/support/ticket/attachments/AttachmentCard";
-import { contentPath, fetchBlob, isImage } from "@/components/support/ticket/attachments/files";
+import { contentPath, fetchBlob, fileErrorText, isImage } from "@/components/support/ticket/attachments/files";
 
 export function canPreview(file: StaffAttachment): boolean {
     return isImage(file) && file.gone_at === null && (file.storage === "discord_ref" || file.ready);
@@ -44,7 +44,7 @@ function useImageUrl(file: StaffAttachment, enabled: boolean) {
         setUrl(next);
         return () => URL.revokeObjectURL(next);
     }, [query.data]);
-    return { url, failed: query.isError };
+    return { url, error: query.error };
 }
 
 export function ImagePreview({
@@ -59,9 +59,12 @@ export function ImagePreview({
     active?: boolean;
 }) {
     const [ref, near] = useNear<HTMLButtonElement>();
-    const { url, failed } = useImageUrl(file, near);
+    const { url, error } = useImageUrl(file, near);
     const [broken, setBroken] = useState(false);
-    if (failed || broken) return <AttachmentCard file={file} onOpen={onOpen} title={title} active={active} />;
+    if (error || broken) {
+        const problem = error ? fileErrorText(error) : "The image can't be shown";
+        return <AttachmentCard file={file} onOpen={onOpen} title={title} active={active} problem={problem} />;
+    }
     return (
         <button
             ref={ref}

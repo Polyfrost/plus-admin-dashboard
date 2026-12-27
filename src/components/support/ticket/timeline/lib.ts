@@ -178,8 +178,6 @@ export function isReopenLine(message: StaffMessage): boolean {
 }
 
 export function missingText(message: StaffMessage, loaded: number): string | null {
-    const missing = message.attachment_ids.length - loaded;
-    if (missing > 0) return missing === 1 ? "File not loaded" : `${missing} files not loaded`;
     if (message.content.trim() || loaded > 0) return null;
     return "Empty message, no file on the ticket";
 }

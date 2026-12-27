@@ -36,17 +36,21 @@ export function AttachmentCard({
     onOpen,
     title,
     active = false,
+    problem,
 }: {
     file: StaffAttachment;
     onOpen: (id: string) => void;
     title?: string;
     active?: boolean;
+    problem?: string;
 }) {
     const gone = file.gone_at !== null;
-    const Icon = gone ? FileX : isImage(file) ? Image : FileText;
+    const Icon = gone || problem ? FileX : isImage(file) ? Image : FileText;
     const details: string[] = [];
     if (gone) {
         details.push(goneText(file));
+    } else if (problem) {
+        details.push(problem);
     } else {
         details.push(bytes(file.size_bytes));
         if (file.storage === "discord_ref") details.push("Stored on Discord");
@@ -59,7 +63,7 @@ export function AttachmentCard({
             title={title}
             onClick={() => onOpen(file.id)}
             aria-pressed={active}
-            className={cn(SHELL, gone ? GONE : LINKED, active && "shadow-[0_0_0_2px_var(--primary)]")}
+            className={cn(SHELL, gone || problem ? GONE : LINKED, active && "shadow-[0_0_0_2px_var(--primary)]")}
         >
             <Inner icon={<Icon />} name={file.file_name} detail={details.join(" · ")} />
         </button>
