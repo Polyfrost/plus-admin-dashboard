@@ -221,9 +221,10 @@ export function describe(
                 if (from === "resolved" || from === "closed") {
                     return { icon: <Undo2 />, text: "Reopened by the player's reply", time: false };
                 }
-                return { icon: <CircleDot />, text: `The player wrote, so the ticket moved to ${statusLabel(to)}` };
+                return null;
             }
             if (reason === "reply") {
+                if (to === "pending") return null;
                 const author = replyAuthor(event, ticket);
                 return { icon: <CircleDot />, text: `${author ? `${author}'s` : "A"} reply moved the ticket to ${statusLabel(to)}` };
             }

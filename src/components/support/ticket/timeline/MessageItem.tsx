@@ -322,8 +322,9 @@ function Bubble({
                 "w-fit max-w-full rounded-2xl rounded-bl-[4px] px-3 py-2 text-sm leading-5 break-words whitespace-pre-wrap",
                 tone === "contact" && "bg-muted",
                 tone === "team" && "rounded-bl-2xl rounded-br-[4px] bg-primary text-primary-foreground",
-                (tone === "agent" || tone === "auto") &&
-                    "rounded-bl-2xl rounded-br-[4px] bg-card text-foreground shadow-[inset_0_0_0_1px_var(--border)]",
+                (tone === "agent" || tone === "auto") && "rounded-bl-2xl rounded-br-[4px] text-foreground",
+                tone === "agent" && "bg-violet-500/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-violet-500)_35%,transparent)]",
+                tone === "auto" && "bg-card shadow-[inset_0_0_0_1px_var(--border)]",
                 tone === "auto" && "max-w-[460px] text-muted-foreground",
                 crossed && (tone === "contact" ? "line-through opacity-60" : "line-through opacity-55"),
                 message.delivery === "held" && "opacity-80 outline-1 outline-amber-500/50 outline-dashed",

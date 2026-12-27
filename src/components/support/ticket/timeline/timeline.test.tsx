@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { RichText, mediaLinks, onlyMedia } from "./RichText";
 import { describe as describeEvent } from "./EventLine";
-import { missingText, replyAuthor, sentBySystem } from "./lib";
+import { isReopenLine, missingText, replyAuthor, sentBySystem } from "./lib";
 import { MAX_STEPS, MAX_STEP_CHARS, NO_STEPS, addStep, currentSteps } from "./steps";
 
 const image = "https://cdn.discordapp.com/attachments/1/2/shot.png";
@@ -67,6 +67,12 @@ describe("event wording", () => {
         expect(line("incident", { action: "detach", by: "fix" })).toBe("Left its incident when its fix came out");
     });
 
+    it("leaves out the status changes every message makes", () => {
+        expect(line("status", { reason: "contact_reply", from: "pending", to: "open" })).toBeUndefined();
+        expect(line("status", { reason: "reply", from: "open", to: "pending" })).toBeUndefined();
+        expect(line("status", { reason: "contact_reply", from: "resolved", to: "open" })).toBe("Reopened by the player's reply");
+    });
+
     it("says what was decided about a link", () => {
         const decided = (decision: string) => line("link_approval", { action: "decided", decision, host: "acer.com" }, "Ref");
         expect(decided("deny")).toBe("Ref denied the link to acer.com");
@@ -90,6 +96,11 @@ describe("messages", () => {
         expect(sentBySystem(message({ internal: true }))).toBe(false);
         expect(sentBySystem(message({ merged_into_id: "x" }))).toBe(false);
         expect(sentBySystem(message({ author_kind: "auto" }))).toBe(false);
+    });
+
+    it("finds the line that tells the player they reopened the ticket", () => {
+        expect(isReopenLine(message({ content: "You reopened this ticket" }))).toBe(true);
+        expect(isReopenLine(message({ content: "You reopened this ticket", author_kind: "contact" }))).toBe(false);
     });
 
     it("explains a message with nothing to show", () => {

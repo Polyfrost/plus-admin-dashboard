@@ -172,6 +172,11 @@ export function sentBySystem(message: StaffMessage): boolean {
     return message.author_kind === "system" && !message.internal && !message.to_agent && !message.merged_into_id;
 }
 
+/** Written to the player ("You reopened this ticket"). The status event already tells staff. */
+export function isReopenLine(message: StaffMessage): boolean {
+    return message.author_kind === "system" && !message.internal && message.content === "You reopened this ticket";
+}
+
 export function missingText(message: StaffMessage, loaded: number): string | null {
     const missing = message.attachment_ids.length - loaded;
     if (missing > 0) return missing === 1 ? "File not loaded" : `${missing} files not loaded`;
