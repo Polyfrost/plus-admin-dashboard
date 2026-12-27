@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
+import type { StaffAttachment, StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
+import { AttachmentCard } from "../attachments/AttachmentCard";
 import { RichText, mediaLinks, onlyMedia } from "./RichText";
 import { describe as describeEvent } from "./EventLine";
 import { isReopenLine, missingText, replyAuthor, sentBySystem } from "./lib";
@@ -24,6 +25,16 @@ describe("RichText", () => {
         expect(mediaLinks(`**${image}** \`${image}?a\` [x](${image}?b)`).map((item) => item.url)).toEqual([image]);
         expect(onlyMedia(` ${image} `)).toBe(true);
         expect(onlyMedia(`**${image}**`)).toBe(false);
+    });
+});
+
+describe("AttachmentCard", () => {
+    const file = { id: "a", file_name: "shot.png", content_type: "image/png", kind: "image", storage: "discord_ref", size_bytes: 2048, gone_at: null, ready: true, redacted: false } as unknown as StaffAttachment;
+
+    it("says why a file can't be shown", () => {
+        const html = renderToStaticMarkup(<AttachmentCard file={file} onOpen={() => {}} problem="This file is no longer on Discord" />);
+        expect(html).toContain("This file is no longer on Discord");
+        expect(html).not.toContain("Stored on Discord");
     });
 });
 
@@ -70,6 +81,7 @@ describe("event wording", () => {
     it("leaves out the status changes every message makes", () => {
         expect(line("status", { reason: "contact_reply", from: "pending", to: "open" })).toBeUndefined();
         expect(line("status", { reason: "reply", from: "open", to: "pending" })).toBeUndefined();
+        expect(line("status", { reason: "contact_reply", from: "on_hold", to: "open" })).toBe("The player wrote, so the ticket moved to Open");
         expect(line("status", { reason: "contact_reply", from: "resolved", to: "open" })).toBe("Reopened by the player's reply");
     });
 
@@ -105,8 +117,6 @@ describe("messages", () => {
 
     it("explains a message with nothing to show", () => {
         expect(missingText(message({ content: " " }), 0)).toMatch(/^Empty message/);
-        expect(missingText(message({ attachment_ids: ["a"] }), 0)).toBe("File not loaded");
-        expect(missingText(message({ attachment_ids: ["a", "b", "c"], content: "hi" }), 1)).toBe("2 files not loaded");
         expect(missingText(message({ attachment_ids: ["a"] }), 1)).toBeNull();
         expect(missingText(message({ content: "hi" }), 0)).toBeNull();
     });

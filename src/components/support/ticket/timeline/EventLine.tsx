@@ -48,6 +48,7 @@ import {
     categoryLabel,
     handoffLabel,
     languageLabel,
+    lower,
     resolutionLabel,
     slotLabel,
 } from "@/lib/support/copy";
@@ -156,10 +157,6 @@ function fulfilledBy(ticket: TicketDetail, request: SupportRequest): string {
     return "a file";
 }
 
-function lower(value: string): string {
-    return value ? value.slice(0, 1).toLowerCase() + value.slice(1) : value;
-}
-
 function span(minutes: number): string {
     if (minutes < 60 || minutes % 60 !== 0) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
     const hours = minutes / 60;
@@ -221,7 +218,8 @@ export function describe(
                 if (from === "resolved" || from === "closed") {
                     return { icon: <Undo2 />, text: "Reopened by the player's reply", time: false };
                 }
-                return null;
+                if (from === "pending") return null;
+                return { icon: <CircleDot />, text: `The player wrote, so the ticket moved to ${statusLabel(to)}` };
             }
             if (reason === "reply") {
                 if (to === "pending") return null;
