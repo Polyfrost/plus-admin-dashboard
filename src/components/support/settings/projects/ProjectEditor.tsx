@@ -16,7 +16,7 @@ import { ErrorNote, InsetDialog, InsetSheet, Spinner } from "@/components/suppor
 import { shortDay } from "@/components/support/incidents/fields";
 import { StaffAvatar } from "@/components/support/incidents/parts";
 import { AddMaintainerDialog } from "@/components/support/settings/projects/AddMaintainerDialog";
-import { useSaveAgent } from "@/components/support/settings/agent/data";
+import { useSaveAgent, useServerSettings } from "@/components/support/settings/agent/data";
 import { RELEASE_SOURCES, REPO_PATTERN, SLUG_PATTERN, needsRef, refLabel, slugify } from "@/components/support/settings/projects/sources";
 import { Field, TagBox, maintainersOf, ticketsLine, type MaintainerInfo, type ProjectView } from "@/components/support/settings/projects/parts";
 
@@ -107,7 +107,11 @@ function EditorBody({
 
     const repoRefused = isSupportError(save.error, "repo_not_allowed");
     const repoError = (() => {
-        if (repoRefused) return "Not on the GitHub allowlist. Bug issues only go to allowlisted repos.";
+        if (repoRefused) {
+            return access.admin
+                ? "Not on the GitHub allowlist. Close this, add it under GitHub allowlist on this tab, then try again."
+                : "Not on the GitHub allowlist. Ask an admin to add it, then save again.";
+        }
         if (touched && repo.trim() && !REPO_PATTERN.test(repo.trim())) return "Use owner/repo, like Polyfrost/Polydium.";
         return undefined;
     })();
@@ -179,7 +183,10 @@ function EditorBody({
         if (value === "github_releases" && !releaseRef.trim() && REPO_PATTERN.test(repo.trim())) setReleaseRef(repo.trim());
     };
 
-    const knownRepos = [...new Set(projects.map((item) => item.github_repo).filter((item): item is string => !!item))].sort();
+    const allowlist = useServerSettings(access.admin).data?.support?.github_repos ?? [];
+    const knownRepos = [
+        ...new Set([...allowlist, ...projects.map((item) => item.github_repo).filter((item): item is string => !!item)]),
+    ].sort();
     const people = uniquePeople(projects);
 
     const nameRow = (
@@ -319,7 +326,7 @@ function EditorBody({
     );
 
     const saveButton = (size?: "sm") => (
-        <Button size={size} onClick={submit} disabled={busy || repoRefused || (touched && !valid)}>
+        <Button size={size} onClick={submit} disabled={busy || (touched && !valid)}>
             {busy && <Spinner />}
             Save
         </Button>

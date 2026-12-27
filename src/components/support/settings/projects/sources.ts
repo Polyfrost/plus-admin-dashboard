@@ -22,6 +22,12 @@ export function refLabel(source: ReleaseSource): string {
 
 export const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
+export function repoListError(repo: string, others: string[]): string | null {
+    if (!REPO_PATTERN.test(repo)) return "Use owner/repo, like Polyfrost/Polydium.";
+    if (others.some((other) => other.toLowerCase() === repo.toLowerCase())) return "Already on the list.";
+    return null;
+}
+
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function slugify(name: string): string {

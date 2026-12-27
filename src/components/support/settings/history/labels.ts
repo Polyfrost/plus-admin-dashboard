@@ -67,6 +67,7 @@ const KEY_LABELS: Record<string, string> = {
     "support_agent.overflow": "Overflow",
     "support_agent.incident_overflow": "Incident overflow",
     "support.queue.max_per_contact": "Message queue",
+    "support.github_repos": "GitHub allowlist",
     "support.feed_all_tickets": "Frost's tickets in the feed",
     "support_kb.fresh_since": "Fresh since",
     "support.panel": "#support panel",
