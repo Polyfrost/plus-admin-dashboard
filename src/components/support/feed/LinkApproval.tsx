@@ -28,6 +28,17 @@ export function useLinkDecision() {
     );
 }
 
+export function FrostReason({ approval }: { approval: Pick<LinkApproval, "reason" | "suggest_site"> }) {
+    if (!approval.reason && !approval.suggest_site) return null;
+    return (
+        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+            {/* A player may have steered this text, so it stays plain and quoted. */}
+            {approval.reason && <p className="break-words">Frost's reason: "{approval.reason}"</p>}
+            {approval.suggest_site && <p>Frost suggests always allowing this site.</p>}
+        </div>
+    );
+}
+
 export function LinkApprovalDetails({ approval, className }: { approval: LinkApproval; className?: string }) {
     const host = hostOf(approval);
     return (
@@ -47,6 +58,7 @@ export function LinkApprovalDetails({ approval, className }: { approval: LinkApp
                     </p>
                 )}
             </div>
+            <FrostReason approval={approval} />
             {approval.held_reply && (
                 <blockquote className="line-clamp-4 border-l-2 pl-3 text-sm whitespace-pre-wrap text-muted-foreground">
                     {approval.held_reply}
@@ -178,6 +190,7 @@ export function LinkApprovalBanner({ approval, now }: { approval: LinkApproval; 
                         </span>
                     </p>
                 )}
+                <FrostReason approval={approval} />
             </div>
             <LinkApprovalActions approval={approval} alwaysAllow className="col-start-2 self-center lg:col-start-3" />
         </div>

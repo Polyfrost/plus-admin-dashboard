@@ -36,7 +36,7 @@ import { Page, PageHeader } from "@/components/page";
 import { EmptyState, PlayerAvatar, QueryState, Spinner, Tag } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
 import { canClaim, claimError, isDiscordOnly, useClaim, useNow, useProjectNames } from "@/components/support/queue/data";
-import { LinkApprovalActions, hostOf } from "@/components/support/feed/LinkApproval";
+import { FrostReason, LinkApprovalActions, hostOf } from "@/components/support/feed/LinkApproval";
 import { openMyStatus } from "@/components/support/me/MyStatusSheet";
 import { BandChip } from "@/components/issues/parts";
 import { BANDS, useIssueAccess, type Band } from "@/lib/issues-api";
@@ -335,9 +335,15 @@ function TicketFeedItem({
         });
 
     const line = approval ? (
-        <Reason icon={<Clock />}>
-            Reply on hold · {until(approval.expires_at, now)} left, then it goes without the link
-        </Reason>
+        <div className="flex min-w-0 flex-col">
+            <Reason icon={<Clock />}>
+                Reply on hold · {until(approval.expires_at, now)} left, then it goes without the link
+            </Reason>
+            {/* A phone row cuts off the link's host, and the reason must not stand in for it. */}
+            <div className="max-md:hidden">
+                <FrostReason approval={approval} />
+            </div>
+        </div>
     ) : (
         <>
             {overdue && (

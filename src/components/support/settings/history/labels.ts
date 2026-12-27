@@ -5,6 +5,7 @@ const REASONS: Record<string, string> = {
     kill_switch: "Kill switch",
     circuit_breaker: "Circuit breaker",
     always_allow: "Always allow",
+    link_site: "Suggested site",
     restore: "Restored",
     reconfirm: "Overflow re-confirmed",
     github_rename: "Repo renamed on GitHub",
@@ -20,6 +21,7 @@ const SOURCES: Record<string, string> = {
     handover: "a handover",
     panel: "the panel",
     always_allow: "Always allow",
+    link_site: "Suggested sites",
     assign: "an assignment",
 };
 

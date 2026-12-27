@@ -24,6 +24,7 @@ import {
 import { NumberFields, SaveNumbers, useNumbers, type NumSpec } from "@/components/support/settings/agent/numbers";
 import { Alert, Card, Head, Meter, NumField, Pill, type PillTone } from "@/components/support/settings/agent/ui";
 import { ListEditor, linkError, phraseError } from "@/components/support/settings/limits/ListEditor";
+import { SuggestedSites } from "@/components/support/settings/limits/SuggestedSites";
 import { KeyPoolSection } from "@/components/support/settings/limits/KeyPool";
 import { KillSwitchButton } from "@/components/support/settings/agent/KillSwitch";
 import { SettingsActions, SettingsDescription } from "@/components/support/settings/agent/SettingsActions";
@@ -385,6 +386,7 @@ function SafetyKeys({ config, admin, focused }: { config: AgentConfig; admin: bo
                     unit="hosts"
                     description="Other links wait for a staff member to approve them. Discord invites and mentions are always blocked."
                 />
+                <SuggestedSites admin={admin} />
                 <ListEditor
                     title="Human-only keywords"
                     path="human_only_keywords"

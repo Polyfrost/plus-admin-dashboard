@@ -5,6 +5,7 @@ import { until } from "@/lib/support/format";
 import type { LinkApproval, TicketDetail } from "@/lib/support/types";
 import { useSupportAccess } from "@/lib/support/access";
 import { Spinner } from "@/components/support/shared";
+import { FrostReason } from "@/components/support/feed/LinkApproval";
 import { Button } from "@/components/ui/button";
 
 type Decision = "approve" | "deny" | "always_allow";
@@ -53,6 +54,7 @@ export function LinkApprovalCard({ ticket, approval }: { ticket: TicketDetail; a
                     The link text names a different site than the one it goes to.
                 </p>
             )}
+            <FrostReason approval={approval} />
             {approval.held_reply && (
                 <blockquote className="border-l-2 pl-2 text-xs whitespace-pre-wrap text-muted-foreground">{approval.held_reply}</blockquote>
             )}
