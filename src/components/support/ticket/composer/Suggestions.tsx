@@ -21,7 +21,7 @@ export function Suggestions({
 }) {
     if (items.length === 0) return null;
     return (
-        <div className="flex max-h-24 flex-col gap-2 overflow-y-auto sm:max-h-56">
+        <div className="flex max-h-24 flex-col gap-2 overflow-y-auto sm:max-h-[min(14rem,25svh)]">
             {items.map((suggestion) => {
                 const resolves = suggestionResolvesAs(suggestion);
                 return (

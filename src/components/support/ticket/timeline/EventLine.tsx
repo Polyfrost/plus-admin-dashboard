@@ -28,6 +28,7 @@ import {
     Link2,
     ListChecks,
     Pause,
+    Pencil,
     Play,
     Rocket,
     Shield,
@@ -404,6 +405,11 @@ function describe(
                 text: `${who} blocked this player${span ? ` ${span}` : ""}${reason ? `: ${reason}` : ""}`,
                 tone: "danger",
             };
+        }
+        case "subject": {
+            const to = dataString(data, "to");
+            const name = actor ?? persona;
+            return { icon: <Pencil />, text: to ? `${name} renamed the ticket to “${to}”` : `${name} renamed the ticket` };
         }
         case "incident": {
             const title = dataString(data, "title");

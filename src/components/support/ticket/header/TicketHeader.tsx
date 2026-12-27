@@ -297,8 +297,9 @@ export function TicketHeader() {
     };
 
     const subject = name.trim();
+    const subjectLength = Array.from(subject).length;
     const saveName = () => {
-        if (!subject || subject.length > MAX_SUBJECT || update.isPending) return;
+        if (!subject || subjectLength > MAX_SUBJECT || update.isPending) return;
         if (subject === ticket.subject) return setRenaming(false);
         save({ subject }, "Ticket renamed.", () => setRenaming(false));
     };
@@ -509,7 +510,7 @@ export function TicketHeader() {
                             <Button variant="outline" onClick={() => setRenaming(false)}>
                                 Cancel
                             </Button>
-                            <Button onClick={saveName} disabled={!subject || subject.length > MAX_SUBJECT || update.isPending}>
+                            <Button onClick={saveName} disabled={!subject || subjectLength > MAX_SUBJECT || update.isPending}>
                                 {update.isPending && <Spinner />}
                                 Save
                             </Button>
@@ -521,25 +522,24 @@ export function TicketHeader() {
                         <Input
                             id="ticket-subject"
                             value={name}
-                            maxLength={MAX_SUBJECT}
                             onChange={(event) => setName(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === "Enter") {
+                                if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                                     event.preventDefault();
                                     saveName();
                                 }
                             }}
                             aria-required
-                            aria-invalid={subject.length > MAX_SUBJECT || undefined}
+                            aria-invalid={subjectLength > MAX_SUBJECT || undefined}
                             aria-describedby="ticket-subject-hint"
                         />
                         <p
                             id="ticket-subject-hint"
-                            className={cn("text-xs", subject.length > MAX_SUBJECT ? "text-destructive" : "text-muted-foreground")}
+                            className={cn("text-xs", subjectLength > MAX_SUBJECT ? "text-destructive" : "text-muted-foreground")}
                         >
-                            {subject.length > MAX_SUBJECT
-                                ? `${subject.length} of ${MAX_SUBJECT} characters. Shorten it to save.`
-                                : `Up to ${MAX_SUBJECT} characters.`}
+                            {subjectLength > MAX_SUBJECT
+                                ? `${subjectLength} of ${MAX_SUBJECT} characters. Shorten it to save.`
+                                : `Players see this title. Up to ${MAX_SUBJECT} characters.`}
                         </p>
                     </div>
                 </InsetDialog>
@@ -571,7 +571,7 @@ export function TicketHeader() {
                             placeholder="The mod's name, like Krypton"
                             onChange={(event) => setMod(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === "Enter") {
+                                if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                                     event.preventDefault();
                                     saveMod();
                                 }
