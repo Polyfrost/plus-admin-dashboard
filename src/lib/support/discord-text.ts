@@ -74,12 +74,15 @@ export function tokenize(content: string): DiscordToken[] {
 export type DiscordNode =
     | DiscordToken
     | { kind: "bold" | "italic" | "underline" | "strike"; children: DiscordNode[] }
+    | { kind: "heading"; level: number; children: DiscordNode[] }
+    | { kind: "quote"; children: DiscordNode[] }
     | { kind: "code"; text: string }
     | { kind: "codeblock"; text: string }
     | { kind: "masked"; url: string; host: string; children: DiscordNode[] }
     | { kind: "list"; items: { depth: number; children: DiscordNode[] }[] };
 
-const BLOCK = /```(?:[\w+#.-]+\n)?([\s\S]+?)```\n?|(?:^[ \t]*[-*][ \t]+(?!.*```)\S.*(?:\n|$))+/gm;
+const BLOCK =
+    /```(?:[\w+#.-]+\n)?(?<codeblock>[\s\S]+?)```\n?|^(?<hashes>#{1,3})[ \t]+(?!.*```)(?<heading>\S.*)(?:\n|$)|(?<quote>(?:^> (?!.*```).*(?:\n|$))+)|(?:^[ \t]*[-*][ \t]+(?!.*```)\S.*(?:\n|$))+/gm;
 const LIST_ITEM = /^([ \t]*)[-*][ \t]+(.*)$/;
 
 // Underscores next to a word, or inside a path or file name, are part of the name.
@@ -148,15 +151,24 @@ function parseInline(content: string, links = true, nesting = 0): DiscordNode[] 
     return nodes;
 }
 
-export function parseDiscordMarkdown(source: string): DiscordNode[] {
-    const content = source.replace(/\r\n?/g, "\n");
+function parseBlocks(content: string, quotes = true): DiscordNode[] {
     const nodes: DiscordNode[] = [];
     let index = 0;
     for (const match of content.matchAll(BLOCK)) {
+        const { codeblock, hashes, heading, quote } = match.groups!;
         nodes.push(...parseInline(content.slice(index, match.index)));
         index = match.index + match[0].length;
-        if (match[1] !== undefined) {
-            nodes.push({ kind: "codeblock", text: match[1].replace(/^\n+/, "").trimEnd() });
+        if (codeblock !== undefined) {
+            nodes.push({ kind: "codeblock", text: codeblock.replace(/^\n+/, "").trimEnd() });
+            continue;
+        }
+        if (heading) {
+            nodes.push({ kind: "heading", level: hashes.length, children: parseInline(heading.trimEnd()) });
+            continue;
+        }
+        if (quote) {
+            if (quotes) nodes.push({ kind: "quote", children: parseBlocks(quote.replace(/^> /gm, "").replace(/\n$/, ""), false) });
+            else nodes.push(...parseInline(quote));
             continue;
         }
         const items = match[0].trimEnd().split("\n").map((line) => {
@@ -167,6 +179,10 @@ export function parseDiscordMarkdown(source: string): DiscordNode[] {
     }
     nodes.push(...parseInline(content.slice(index)));
     return nodes;
+}
+
+export function parseDiscordMarkdown(source: string): DiscordNode[] {
+    return parseBlocks(source.replace(/\r\n?/g, "\n"));
 }
 
 export function discordLinks(nodes: DiscordNode[]): string[] {

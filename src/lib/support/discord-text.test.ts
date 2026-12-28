@@ -43,6 +43,13 @@ describe("parseDiscordMarkdown", () => {
         expect(parse("-5 fps\n---")).toBe("-5 fps\n---");
     });
 
+    it("reads headings and quotes at the start of a line", () => {
+        expect(parse("# One\n### **Two**\ntext # three\n#four")).toBe("heading(One)heading(bold(Two))text # three\n#four");
+        expect(parse("> a **b**\n> - c\nd > e\n>f")).toBe("quote(a bold(b)\nlist(0:c))d > e\n>f");
+        expect(parse("> > a")).toBe("quote(> a)");
+        expect(parse("```\n# a\n> b\n```")).toBe("codeblock(# a\n> b)");
+    });
+
     it("gives a masked link the host it really opens", () => {
         expect(parse("[https://google.com](https://google.com@evil.example/a_(b)_c)")).toBe(
             "masked(https://google.com|https://google.com@evil.example/a_(b)_c|evil.example)",
@@ -62,7 +69,7 @@ describe("parseDiscordMarkdown", () => {
 
     it("survives hostile input", () => {
         const started = performance.now();
-        for (const part of ["**a", "*a", "_a ", "__a ", "`a", "[a", "[a](https://", "```", "- ", "~~a", "*_", "`", "*", "_", "~", "```\n", "(", "- \t"]) {
+        for (const part of ["**a", "*a", "_a ", "__a ", "`a", "[a", "[a](https://", "```", "- ", "~~a", "*_", "`", "*", "_", "~", "```\n", "(", "- \t", "> ", "> a\n", "# ", "# a\n"]) {
             parse(part.repeat(1500));
             parse(`\`\`\`${part.repeat(1500)}`);
             parse(`[a](https://${part.repeat(1500)}`);

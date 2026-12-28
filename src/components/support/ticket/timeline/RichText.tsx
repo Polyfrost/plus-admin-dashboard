@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -30,12 +30,37 @@ function Mention({ children, onDark }: { children: ReactNode; onDark: boolean })
 export const LINK_TEXT = "text-sky-700 dark:text-sky-400";
 const LINK_ON_DARK = "text-sky-300 dark:text-sky-950";
 
-export function RichText({ content, names, onDark = false }: { content: string; names?: MentionNames; onDark?: boolean }) {
-    return <Nodes nodes={parseDiscordMarkdown(content)} names={names} onDark={onDark} />;
+export function useDiscordNodes(content: string): DiscordNode[] {
+    return useMemo(() => parseDiscordMarkdown(content), [content]);
 }
 
-function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: MentionNames; onDark: boolean }) {
-    const inner = (children: DiscordNode[]) => <Nodes nodes={children} names={names} onDark={onDark} />;
+interface NodeProps {
+    names?: MentionNames;
+    onDark?: boolean;
+    /** Highlights plain @name text, which is how staff mention each other in notes. */
+    staffMentions?: boolean;
+}
+
+export function RichText({ content, ...props }: NodeProps & { content: string }) {
+    return <Nodes nodes={useDiscordNodes(content)} {...props} />;
+}
+
+function withStaffMentions(text: string): ReactNode {
+    const parts = text.split(/(@[A-Za-z0-9_]{2,32})/g);
+    if (parts.length === 1) return text;
+    return parts.map((part, index) =>
+        index % 2 === 1 ? (
+            <Mention key={index} onDark={false}>
+                {part}
+            </Mention>
+        ) : (
+            part
+        ),
+    );
+}
+
+export function Nodes({ nodes, names, onDark = false, staffMentions = false }: NodeProps & { nodes: DiscordNode[] }) {
+    const inner = (children: DiscordNode[]) => <Nodes nodes={children} names={names} onDark={onDark} staffMentions={staffMentions} />;
     const link = cn("break-words underline underline-offset-2 hover:opacity-80", onDark ? LINK_ON_DARK : LINK_TEXT);
     const code = onDark ? "bg-primary-foreground/20 dark:bg-black/20" : "bg-foreground/10";
     return (
@@ -43,7 +68,7 @@ function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: Mention
             {nodes.map((node, index) => {
                 switch (node.kind) {
                     case "text":
-                        return node.text;
+                        return staffMentions ? withStaffMentions(node.text) : node.text;
                     case "bold":
                         return (
                             <strong key={index} className="font-semibold">
@@ -56,6 +81,18 @@ function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: Mention
                         return <u key={index}>{inner(node.children)}</u>;
                     case "strike":
                         return <s key={index}>{inner(node.children)}</s>;
+                    case "heading":
+                        return (
+                            <strong key={index} className={cn("block font-semibold", node.level === 1 ? "text-lg" : node.level === 2 && "text-base")}>
+                                {inner(node.children)}
+                            </strong>
+                        );
+                    case "quote":
+                        return (
+                            <blockquote key={index} className="border-l-2 border-current/30 pl-2">
+                                {inner(node.children)}
+                            </blockquote>
+                        );
                     case "code":
                         return (
                             <code key={index} className={cn("rounded-[4px] px-1 py-px text-[0.9em]", code)}>
@@ -132,17 +169,16 @@ function Nodes({ nodes, names, onDark }: { nodes: DiscordNode[]; names?: Mention
     );
 }
 
-export function mediaLinks(content: string): DiscordMedia[] {
+export function mediaLinks(nodes: DiscordNode[]): DiscordMedia[] {
     const media = new Map<string, DiscordMedia>();
-    for (const url of discordLinks(parseDiscordMarkdown(content))) {
+    for (const url of discordLinks(nodes)) {
         const found = discordMedia(url);
         if (found) media.set(found.url, found);
     }
     return [...media.values()];
 }
 
-export function onlyMedia(content: string): boolean {
-    const nodes = parseDiscordMarkdown(content);
+export function onlyMedia(nodes: DiscordNode[]): boolean {
     return (
         nodes.some((node) => node.kind === "link") &&
         nodes.every((node) => (node.kind === "link" ? discordMedia(node.url) !== null : node.kind === "text" && !node.text.trim()))
@@ -153,9 +189,9 @@ function matchingFile(media: DiscordMedia, files: StaffAttachment[]): StaffAttac
     return files.find((file) => file.storage === "discord_ref" && file.gone_at === null && file.file_name === media.name) ?? null;
 }
 
-export function previewedFileIds(content: string, files: StaffAttachment[]): Set<string> {
+export function previewedFileIds(links: DiscordMedia[], files: StaffAttachment[]): Set<string> {
     const ids = new Set<string>();
-    for (const media of mediaLinks(content)) {
+    for (const media of links) {
         if (media.kind !== "image") continue;
         const file = matchingFile(media, files);
         if (file) ids.add(file.id);
@@ -241,15 +277,14 @@ function MediaItem({ media, file, onOpenFile }: { media: DiscordMedia; file: Sta
 }
 
 export function MediaPreviews({
-    content,
+    media,
     files,
     onOpenFile,
 }: {
-    content: string;
+    media: DiscordMedia[];
     files: StaffAttachment[];
     onOpenFile: (id: string) => void;
 }) {
-    const media = mediaLinks(content);
     if (!media.length) return null;
     return (
         <div className="flex max-w-full flex-col gap-2">

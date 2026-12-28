@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
     AlertTriangle,
     BotMessageSquare,
@@ -24,7 +24,7 @@ import { useSupportAccess } from "@/lib/support/access";
 import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { REQUEST_LABELS } from "@/lib/support/copy";
 import { clock } from "@/lib/support/format";
-import type { MentionNames } from "@/lib/support/discord-text";
+import type { DiscordNode, MentionNames } from "@/lib/support/discord-text";
 import type { Channel, LinkApproval, StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
@@ -47,7 +47,7 @@ import {
     useMentionNames,
     waited,
 } from "@/components/support/ticket/timeline/lib";
-import { MediaPreviews, RichText, onlyMedia, previewedFileIds } from "@/components/support/ticket/timeline/RichText";
+import { MediaPreviews, Nodes, RichText, mediaLinks, onlyMedia, previewedFileIds, useDiscordNodes } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
@@ -85,7 +85,7 @@ export function parseHandoff(content: string): HandoffNote | null {
             const heading = HANDOFF_HEADINGS.find((item) => item.toLowerCase() === match[1].toLowerCase()) ?? match[1];
             rows.push({ heading, text: match[2].trim() });
         } else if (rows.length) {
-            if (line.trim()) rows[rows.length - 1].text = `${rows[rows.length - 1].text} ${line.trim()}`.trim();
+            if (line.trim()) rows[rows.length - 1].text = `${rows[rows.length - 1].text}\n${line.trim()}`.trim();
         } else if (line.trim()) {
             intro.push(line.trim().replace(/^\*\*(.*)\*\*$/, "$1"));
         }
@@ -289,7 +289,9 @@ function useOriginal(message: StaffMessage, extras: MessageExtras, ours = false)
     ) : null;
     const original =
         message.edited_at && shown && previous !== null ? (
-            <div className="max-w-full border-l-2 py-0.5 pl-2 text-xs leading-4 whitespace-pre-wrap text-muted-foreground">{previous}</div>
+            <div className="max-w-full border-l-2 py-0.5 pl-2 text-xs leading-4 whitespace-pre-wrap text-muted-foreground">
+                <RichText content={previous} />
+            </div>
         ) : null;
     return { marker, original };
 }
@@ -302,6 +304,7 @@ function Bubble({
     struck = false,
     flagging = false,
     markdown = false,
+    nodes,
     names,
     children,
 }: {
@@ -310,6 +313,8 @@ function Bubble({
     struck?: boolean;
     flagging?: boolean;
     markdown?: boolean;
+    /** The parsed content, when the caller already has it. */
+    nodes?: DiscordNode[];
     names?: MentionNames;
     children?: ReactNode;
 }) {
@@ -333,6 +338,8 @@ function Bubble({
         >
             {markdown ? (
                 <Markdown source={message.content} className="gap-2 text-sm whitespace-normal [&_a]:text-sky-700 dark:[&_a]:text-sky-400" />
+            ) : nodes ? (
+                <Nodes nodes={nodes} names={names} onDark={tone === "team"} />
             ) : (
                 <RichText content={message.content} names={names} onDark={tone === "team"} />
             )}
@@ -369,6 +376,8 @@ function ContactMessage({
     const attached = message.attachment_ids
         .map((id) => ticket.attachments.find((item) => item.id === id))
         .filter((item) => item !== undefined);
+    const nodes = useDiscordNodes(message.content);
+    const links = useMemo(() => mediaLinks(nodes), [nodes]);
     const media = !spark && !message.deleted_at;
     return (
         <Row
@@ -410,16 +419,16 @@ function ContactMessage({
                     href={request.spark_url!}
                 />
             ) : (
-                !(onlyMedia(message.content) && !message.deleted_at) && <Bubble message={message} tone="contact" names={names} />
+                !(onlyMedia(nodes) && !message.deleted_at) && <Bubble message={message} tone="contact" nodes={nodes} names={names} />
             )}
-            {media && <MediaPreviews content={message.content} files={attached} onOpenFile={onOpenFile} />}
+            {media && <MediaPreviews media={links} files={attached} onOpenFile={onOpenFile} />}
             {original}
             <Files
                 ticket={ticket}
                 message={message}
                 onOpenFile={onOpenFile}
                 viewing={viewing}
-                shown={media ? previewedFileIds(message.content, attached) : undefined}
+                shown={media ? previewedFileIds(links, attached) : undefined}
             />
             {message.awaiting_choice && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">Waiting for the player to pick Same problem or Something new</p>
@@ -555,20 +564,6 @@ function ResolvedMark({ resolved }: { resolved: RuleResolved }) {
     );
 }
 
-function withMentions(content: string): ReactNode {
-    const parts = content.split(/(@[A-Za-z0-9_]{2,32})/g);
-    if (parts.length === 1) return content;
-    return parts.map((part, index) =>
-        index % 2 === 1 ? (
-            <span key={index} className="rounded-[4px] bg-primary/12 px-[3px] font-medium text-primary">
-                {part}
-            </span>
-        ) : (
-            part
-        ),
-    );
-}
-
 function NoteMessage({
     message,
     extras,
@@ -582,6 +577,7 @@ function NoteMessage({
     const [editing, setEditing] = useState(false);
     const { marker, original } = useOriginal(message, extras);
     const persona = personaName(ticket);
+    const names = useMentionNames(ticket);
     const automatic = message.author_kind === "auto";
     const staffName = (
         <>
@@ -621,20 +617,22 @@ function NoteMessage({
                 <EditBox message={message} onDone={() => setEditing(false)} />
             ) : handoff ? (
                 <div>
-                    {handoff.title && <p className="font-medium">{handoff.title}</p>}
+                    {handoff.title && <p className="font-medium"><RichText content={handoff.title} names={names} staffMentions /></p>}
                     <dl className="mt-1 grid grid-cols-1 gap-x-2.5 gap-y-0.5 text-[13px] leading-[18px] sm:grid-cols-[118px_minmax(0,1fr)]">
                         {handoff.rows.map((row) => (
                             <div key={row.heading} className="contents">
                                 <dt className="font-medium text-muted-foreground">{row.heading}</dt>
-                                <dd className="mb-1 break-words sm:mb-0">{row.text}</dd>
+                                <dd className="mb-1 break-words whitespace-pre-wrap sm:mb-0">
+                                    <RichText content={row.text} names={names} staffMentions />
+                                </dd>
                             </div>
                         ))}
                     </dl>
                 </div>
             ) : (
-                <p className={cn("break-words whitespace-pre-wrap", message.deleted_at && "text-muted-foreground line-through")}>
-                    {withMentions(message.content)}
-                </p>
+                <div className={cn("break-words whitespace-pre-wrap", message.deleted_at && "text-muted-foreground line-through")}>
+                    <RichText content={message.content} names={names} staffMentions />
+                </div>
             )}
             {original}
             <div className="mt-2 empty:hidden">

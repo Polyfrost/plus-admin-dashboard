@@ -172,9 +172,11 @@ export function sentBySystem(message: StaffMessage): boolean {
     return message.author_kind === "system" && !message.internal && !message.to_agent && !message.merged_into_id;
 }
 
-/** Written to the player ("You reopened this ticket"). The status event already tells staff. */
-export function isReopenLine(message: StaffMessage): boolean {
-    return message.author_kind === "system" && !message.internal && message.content === "You reopened this ticket";
+const PLAYER_STATUS_LINES = new Set(["You reopened this ticket", "You marked this as solved"]);
+
+/** Written to the player. The status event already tells staff. */
+export function isPlayerStatusLine(message: StaffMessage): boolean {
+    return message.author_kind === "system" && !message.internal && PLAYER_STATUS_LINES.has(message.content);
 }
 
 export function missingText(message: StaffMessage, loaded: number): string | null {
