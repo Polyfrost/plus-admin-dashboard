@@ -184,7 +184,6 @@ const REASON_ICONS: Record<string, typeof User> = {
 
 const REASON_SHORT: Record<string, string> = {
     human_only: "Human-only",
-    agent_paused: "Agent paused",
     not_sure: "Not sure",
     screened: "Screened",
     data_loss: "Data loss",

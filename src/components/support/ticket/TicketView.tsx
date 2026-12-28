@@ -195,6 +195,16 @@ export function TicketView({ ticketId }: { ticketId: string }) {
         const box = scrollRef.current;
         if (box && nearBottom.current) box.scrollTop = box.scrollHeight;
     }, [count, removed, stream.lostAt]);
+    const typing = !!ticket?.agent_typing;
+    useEffect(() => {
+        const box = scrollRef.current;
+        if (!typing || !box?.firstElementChild) return;
+        const observer = new ResizeObserver(() => {
+            if (nearBottom.current) box.scrollTop = box.scrollHeight;
+        });
+        observer.observe(box.firstElementChild);
+        return () => observer.disconnect();
+    }, [typing, removed]);
 
     if (!ticket || !value) {
         return (
