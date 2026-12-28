@@ -409,6 +409,8 @@ export interface LinkApproval {
     text_names_other_site?: boolean;
     shared_host?: boolean;
     held_reply?: string | null;
+    reason?: string | null;
+    suggest_site?: boolean;
     status: LinkApprovalStatus;
     decided_by: number | null;
     always_allow: boolean;

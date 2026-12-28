@@ -828,7 +828,7 @@ function WarnAlert({ icon, title, description, action }: { icon: ReactNode; titl
         <div className="grid grid-cols-[auto_1fr_auto] items-start gap-x-2 rounded-lg border border-amber-500/35 bg-[color-mix(in_oklab,var(--color-amber-500)_8%,var(--card))] px-2.5 py-2 text-sm max-md:m-3">
             <span className="mt-0.5 text-amber-700 dark:text-amber-400 [&_svg]:size-4">{icon}</span>
             <div className="min-w-0 font-medium">{title}</div>
-            <div className="row-span-2 flex flex-wrap items-center gap-1.5 self-center">{action}</div>
+            <div className="row-span-2 flex flex-wrap items-center gap-1.5 self-center max-md:col-start-2 max-md:row-span-1 max-md:row-start-3 max-md:mt-2">{action}</div>
             <div className="col-start-2 text-[13px] text-muted-foreground">{description}</div>
         </div>
     );
