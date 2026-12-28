@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SaveDialog } from "@/components/support/settings/agent/common";
-import { patchFor, useSaveAgent } from "@/components/support/settings/agent/data";
+import { patchFor, useSaveAgent, useSaveServerSettings } from "@/components/support/settings/agent/data";
 import { listLanguage } from "@/components/support/settings/history/labels";
 
 const PREVIEW = 12;
@@ -31,6 +31,7 @@ export function linkError(entry: string, hostOnly: boolean): string | null {
 export function ListEditor({
     title,
     path,
+    server = false,
     values,
     canEdit,
     description,
@@ -43,10 +44,12 @@ export function ListEditor({
 }: {
     title: string;
     path: string;
+    /** Saves to the server settings, with `path` from their root. Otherwise to the agent settings. */
+    server?: boolean;
     values: string[];
     canEdit: boolean;
     description?: ReactNode;
-    validate: (entry: string) => string | null;
+    validate: (entry: string, others: string[]) => string | null;
     normalize?: (entry: string) => string;
     highlight?: boolean;
     mono?: boolean;
@@ -61,8 +64,10 @@ export function ListEditor({
     const [entryError, setEntryError] = useState<string | null>(null);
     const [expanded, setExpanded] = useState(false);
     const [confirming, setConfirming] = useState(false);
-    const save = useSaveAgent();
-    const setting = `support_agent.${path}`;
+    const saveAgent = useSaveAgent();
+    const saveServer = useSaveServerSettings();
+    const save = server ? saveServer : saveAgent;
+    const setting = server ? path : `support_agent.${path}`;
 
     const next = lines
         ? text
@@ -71,7 +76,7 @@ export function ListEditor({
               .filter((line) => line.length > 0)
         : draft;
     const unique = [...new Set(next)];
-    const problems = unique.map((item) => ({ item, error: validate(item) })).filter((row) => row.error);
+    const problems = unique.map((item) => ({ item, error: validate(item, unique.filter((other) => other !== item)) })).filter((row) => row.error);
     const added = unique.filter((item) => !values.includes(item));
     const removed = values.filter((item) => !unique.includes(item));
     const dirty = added.length > 0 || removed.length > 0 || unique.join("\n") !== values.join("\n");
@@ -86,7 +91,7 @@ export function ListEditor({
     const add = () => {
         const value = normalize(entry);
         if (!value) return;
-        const error = validate(value);
+        const error = validate(value, draft);
         if (error) {
             setEntryError(error);
             return;

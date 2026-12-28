@@ -111,6 +111,7 @@ export interface ServerSettings {
     support?: {
         queue?: { max_per_contact?: number };
         feed_all_tickets?: boolean;
+        github_repos?: string[];
         escalation?: { next_after_hours?: number };
         escalation_overdue_secs?: number;
         cover_hours_utc?: [number, number];

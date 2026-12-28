@@ -11,7 +11,10 @@ import { ProjectEditor, type ProjectPart, type ProjectTarget } from "@/component
 import { useHeaderButtonShown, useNewProjectRequests } from "@/components/support/settings/projects/NewProjectButton";
 import { ShippedDialog, canShip } from "@/components/support/settings/projects/ShippedDialog";
 import { ReleaseCheck } from "@/components/support/settings/projects/ReleaseCheck";
-import { RELEASE_SOURCES, SOURCE_LABELS } from "@/components/support/settings/projects/sources";
+import { RELEASE_SOURCES, SOURCE_LABELS, repoListError } from "@/components/support/settings/projects/sources";
+import { useServerSettings } from "@/components/support/settings/agent/data";
+import { Card, Head, Pill } from "@/components/support/settings/agent/ui";
+import { ListEditor } from "@/components/support/settings/limits/ListEditor";
 import {
     FilterChip,
     KIND_LABELS,
@@ -139,6 +142,11 @@ export function ProjectsTab() {
                     </table>
                 </div>
             </QueryState>
+            {access.admin ? (
+                <RepoAllowlist />
+            ) : (
+                canEdit && <p className="text-xs text-muted-foreground">Repo missing from the GitHub allowlist? Ask an admin to add it.</p>
+            )}
             <ReleaseCheck projects={list.projects} />
             <ProjectEditor
                 target={target}
@@ -149,6 +157,40 @@ export function ProjectsTab() {
             />
             <ShippedDialog project={shipping} onClose={() => setShipping(null)} />
         </div>
+    );
+}
+
+function RepoAllowlist() {
+    const server = useServerSettings(true);
+    const repos = server.data?.support?.github_repos;
+    return (
+        <Card>
+            <Head
+                icon={<Github />}
+                title="GitHub allowlist"
+                right={
+                    <Pill tone="gray" icon={<Lock />}>
+                        Needs Administrator
+                    </Pill>
+                }
+            />
+            <div className="mt-3">
+                <QueryState query={server} what="GitHub allowlist" rows={1}>
+                    {repos && (
+                        <ListEditor
+                            title="Allowed repos"
+                            path="support.github_repos"
+                            server
+                            values={repos}
+                            canEdit
+                            validate={repoListError}
+                            mono
+                            description="These repos can be picked for projects, and Frost can search and file issues in them. The support GitHub App also has to be installed on each repo, or searching and filing fail. Removing a repo here doesn't cut Frost off while a project still uses it."
+                        />
+                    )}
+                </QueryState>
+            </div>
+        </Card>
     );
 }
 
