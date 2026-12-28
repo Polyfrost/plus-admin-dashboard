@@ -11,7 +11,7 @@ import { AgentTurn } from "@/components/support/ticket/timeline/AgentTurn";
 import { EventLine } from "@/components/support/ticket/timeline/EventLine";
 import { LinkApprovalCard } from "@/components/support/ticket/timeline/LinkApprovals";
 import { MessageItem, type MessageExtras } from "@/components/support/ticket/timeline/MessageItem";
-import { dataNumber, dataString, isReopenLine, useProjects, welcomeId } from "@/components/support/ticket/timeline/lib";
+import { dataNumber, dataString, isPlayerStatusLine, useProjects, welcomeId } from "@/components/support/ticket/timeline/lib";
 import { isClearRecord, isCleared } from "@/components/support/ticket/timeline/screening";
 import { SysLine } from "@/components/support/ticket/ui";
 
@@ -86,7 +86,7 @@ export function Timeline() {
             );
             if (line) folded.add(line.id);
         }
-        for (const message of ticket.messages) if (isReopenLine(message)) folded.add(message.id);
+        for (const message of ticket.messages) if (isPlayerStatusLine(message)) folded.add(message.id);
         for (const event of ticket.events) {
             const replyId = event.kind === "rule" && event.data.resolved === true ? dataNumber(event.data, "reply_id") : null;
             const resolvedAs = dataString(event.data, "resolved_as");

@@ -253,14 +253,14 @@ function Thread({ item }: { item: ReviewItem }) {
                         </Tag>
                         <b className="font-medium text-foreground">{item.persona ?? "Frost"}</b>
                     </span>
-                    <p
+                    <div
                         className={cn(
                             "max-w-[78%] rounded-2xl rounded-br-[4px] bg-card px-3 py-2 text-sm break-words whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--border)]",
                             item.source === "flag" && "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_55%,transparent)]",
                         )}
                     >
-                        {item.message_content}
-                    </p>
+                        <RichText content={item.message_content} />
+                    </div>
                 </div>
             ) : (
                 <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">

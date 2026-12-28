@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { StaffAttachment, StaffMessage, TicketDetail, TicketEvent } from "@/lib/support/types";
 import { AttachmentCard } from "../attachments/AttachmentCard";
 import { RichText, mediaLinks, onlyMedia } from "./RichText";
+import { parseDiscordMarkdown } from "@/lib/support/discord-text";
 import { describe as describeEvent } from "./EventLine";
-import { isReopenLine, missingText, replyAuthor, sentBySystem } from "./lib";
+import { isPlayerStatusLine, missingText, replyAuthor, sentBySystem } from "./lib";
 import { MAX_STEPS, MAX_STEP_CHARS, NO_STEPS, addStep, currentSteps } from "./steps";
 
 const image = "https://cdn.discordapp.com/attachments/1/2/shot.png";
@@ -22,9 +23,17 @@ describe("RichText", () => {
     });
 
     it("previews bare Discord media only", () => {
-        expect(mediaLinks(`**${image}** \`${image}?a\` [x](${image}?b)`).map((item) => item.url)).toEqual([image]);
-        expect(onlyMedia(` ${image} `)).toBe(true);
-        expect(onlyMedia(`**${image}**`)).toBe(false);
+        expect(mediaLinks(parseDiscordMarkdown(`**${image}** \`${image}?a\` [x](${image}?b)`)).map((item) => item.url)).toEqual([image]);
+        expect(onlyMedia(parseDiscordMarkdown(` ${image} `))).toBe(true);
+        expect(onlyMedia(parseDiscordMarkdown(`**${image}**`))).toBe(false);
+    });
+});
+
+describe("staff notes", () => {
+    it("formats markdown and highlights names outside code", () => {
+        const html = renderToStaticMarkup(<RichText content="**ask @Ref** `@Mixin`" staffMentions />);
+        expect(html).toMatch(/<strong[^>]*>ask <span[^>]*>@Ref<\/span><\/strong>/);
+        expect(html).toMatch(/<code[^>]*>@Mixin<\/code>/);
     });
 });
 
@@ -83,6 +92,13 @@ describe("event wording", () => {
         expect(line("status", { reason: "reply", from: "open", to: "pending" })).toBeUndefined();
         expect(line("status", { reason: "contact_reply", from: "on_hold", to: "open" })).toBe("The player wrote, so the ticket moved to Open");
         expect(line("status", { reason: "contact_reply", from: "resolved", to: "open" })).toBe("Reopened by the player's reply");
+        expect(line("status", { reason: "same_problem", from: "resolved", to: "open" })).toBe("Reopened by the player: same problem");
+    });
+
+    it("says the player solved the ticket on every path that hides their solved line", () => {
+        for (const reason of ["player_solved", "solve_check_no_turn", "solve_check_takeover"]) {
+            expect(line("status", { reason, from: "open", to: "resolved" }, "Steve")).toBe("The player pressed Solved");
+        }
     });
 
     it("says what was decided about a link", () => {
@@ -110,9 +126,10 @@ describe("messages", () => {
         expect(sentBySystem(message({ author_kind: "auto" }))).toBe(false);
     });
 
-    it("finds the line that tells the player they reopened the ticket", () => {
-        expect(isReopenLine(message({ content: "You reopened this ticket" }))).toBe(true);
-        expect(isReopenLine(message({ content: "You reopened this ticket", author_kind: "contact" }))).toBe(false);
+    it("finds the lines that tell the player what they did to the ticket", () => {
+        expect(isPlayerStatusLine(message({ content: "You marked this as solved" }))).toBe(true);
+        expect(isPlayerStatusLine(message({ content: "You reopened this ticket" }))).toBe(true);
+        expect(isPlayerStatusLine(message({ content: "You reopened this ticket", author_kind: "contact" }))).toBe(false);
     });
 
     it("explains a message with nothing to show", () => {

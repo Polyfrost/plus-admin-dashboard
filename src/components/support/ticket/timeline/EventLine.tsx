@@ -221,6 +221,7 @@ export function describe(
                 if (from === "pending") return null;
                 return { icon: <CircleDot />, text: `The player wrote, so the ticket moved to ${statusLabel(to)}` };
             }
+            if (reason === "same_problem") return { icon: <Undo2 />, text: "Reopened by the player: same problem", time: false };
             if (reason === "reply") {
                 if (to === "pending") return null;
                 const author = replyAuthor(event, ticket);
@@ -230,7 +231,7 @@ export function describe(
                 return { icon: <CircleDot />, text: "Only a greeting so far, so the ticket waits on the player" };
             }
             if (reason === "issue_draft") return { icon: <CircleDot />, text: "On hold while the issue draft waits" };
-            if (reason === "player_solved") {
+            if (reason === "player_solved" || reason === "solve_check_no_turn" || reason === "solve_check_takeover") {
                 return {
                     icon: <CircleDot />,
                     text: `The player pressed Solved${resolution ? `. Resolved as ${resolutionLabel(resolution)}` : ""}`,
