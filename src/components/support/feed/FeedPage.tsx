@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { errorText, supportRequest, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { useSupportAccess } from "@/lib/support/access";
-import { alertLabel, categoryShort, handoffLabel } from "@/lib/support/copy";
+import { alertLabel, categoryShort, handoffLabel, lower } from "@/lib/support/copy";
 import { ticketTitle } from "@/lib/support/discord-text";
 import { VIAS, adminAlertText, dayKey } from "@/lib/audit";
 import { ago, clock, since, until, waitTone, DAY, HOUR, MINUTE, clockInline } from "@/lib/support/format";
@@ -128,9 +128,9 @@ function reasonText(item: TicketItem, reason: FeedReason | null, projects = ""):
         case null:
             return "Needs a person";
         case "up_for_grabs":
-            return ticket.handoff_reason ? `Handed off: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Up for grabs";
+            return ticket.handoff_reason ? `Handed off: ${lower(handoffLabel(ticket.handoff_reason))}` : "Up for grabs";
         case "handed_off":
-            return ticket.handoff_reason ? `Handed off: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Handed off";
+            return ticket.handoff_reason ? `Handed off: ${lower(handoffLabel(ticket.handoff_reason))}` : "Handed off";
         case "escalated": {
             const base = projects ? `Escalated to ${projects}` : "Escalated to a maintainer";
             return asked?.name ? `${base} · asked ${asked.name}` : base;
@@ -143,7 +143,7 @@ function reasonText(item: TicketItem, reason: FeedReason | null, projects = ""):
             return flag.retracted ? `${head} · retracted for the player` : head;
         }
         case "agent_paused":
-            return ticket.handoff_reason ? `Frost paused: ${handoffLabel(ticket.handoff_reason).toLowerCase()}` : "Frost is paused";
+            return ticket.handoff_reason ? `Frost stopped: ${lower(handoffLabel(ticket.handoff_reason))}` : "Frost is paused";
         case "draft_ready":
             return "Frost's reply and resolve wait for you";
         case "link_approval":

@@ -318,8 +318,8 @@ function ImageFile({ file }: { file: StaffAttachment }) {
     if (query.error) return <FileError error={query.error} onRetry={() => void query.refetch()} />;
     if (!url) return <Loading />;
     return (
-        <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto rounded-lg bg-muted p-2">
-            <img src={url} alt={file.file_name} className="max-w-full rounded-md" />
+        <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto">
+            <img src={url} alt={file.file_name} className="h-auto max-w-full rounded-lg bg-muted" />
         </div>
     );
 }

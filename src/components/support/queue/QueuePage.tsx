@@ -85,10 +85,10 @@ const COUNTED: QueueTab[] = ["live", "up_for_grabs", "review", "mine", "escalate
 const RELEASE_WARNED = "support.queue.release-warned";
 
 function visibleTabs(access: SupportAccess): QueueTab[] {
-    if (access.devOnly) return ["escalated", "all"];
+    if (access.devOnly) return ["escalated", "watching", "all"];
     const tabs: QueueTab[] = ["live", "up_for_grabs", "review"];
     if (access.manage) tabs.push("mine");
-    tabs.push("escalated", "open", "pending", "on_hold", "resolved", "all");
+    tabs.push("watching", "escalated", "open", "pending", "on_hold", "resolved", "all");
     return tabs;
 }
 
@@ -107,11 +107,13 @@ function paramsFor(tab: QueueTab, search: QueueSearch): ListParams | null {
         case "review":
             return null;
         case "live":
-            return { ownership: "agent", status: "open,pending,on_hold,resolved", ...filters };
+            return { ownership: "agent", status: OPEN_WORK, ...filters };
         case "up_for_grabs":
             return { ownership: "up_for_grabs", status: OPEN_WORK, ...filters };
         case "mine":
             return { ownership: "mine", status: OPEN_WORK, ...filters };
+        case "watching":
+            return { watching: "true", ...filters };
         case "escalated":
             return { ownership: "escalated", status: OPEN_WORK, sort: "escalated", ...filters };
         case "open":
@@ -862,7 +864,7 @@ function LiveApprovals({
             { id: approval.id, decision },
             {
                 onSuccess: () =>
-                    toast.success(decision === "deny" ? "Denied. The reply goes out without the link." : "Approved. Frost sends the reply with the link."),
+                    toast.success(decision === "deny" ? "Denied. The reply is rewritten, or goes out without the link." : "Approved. Frost sends the reply with the link."),
                 onError: (error) => toast.error(errorText(error)),
             },
         );
@@ -886,7 +888,7 @@ function LiveApprovals({
                         description={
                             <>
                                 It's not on the allowlist, so Frost holds {player} reply. {leftText(approval.expires_at, Math.max(now, tick))} left. With
-                                no answer, the reply goes out without the link.
+                                no answer, the reply is rewritten, or goes out without the link.
                                 <LinkApprovalDetails approval={approval} className="mt-1.5" />
                             </>
                         }
@@ -1033,6 +1035,7 @@ function EmptyQueue({
     const text: Partial<Record<QueueTab, [string, string]>> = {
         live: ["Frost has no tickets right now", "New tickets show here while Frost works on them."],
         mine: ["You don't hold any tickets", "Claim one from Up for grabs to start."],
+        watching: ["You aren't watching any tickets", "Press Watch on a ticket to keep it in this list."],
         escalated: ["No open escalations", "Tickets waiting on a developer show here."],
     };
     const [title, description] = text[tab] ?? ["No tickets here", ""];

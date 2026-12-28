@@ -7,12 +7,13 @@ import type { LinkApproval, Page, StaffMessage, TicketEvent } from "@/lib/suppor
 import { ErrorNote } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { AttachmentViewer } from "@/components/support/ticket/attachments/AttachmentViewer";
+import { AgentTurn } from "@/components/support/ticket/timeline/AgentTurn";
 import { EventLine } from "@/components/support/ticket/timeline/EventLine";
 import { LinkApprovalCard } from "@/components/support/ticket/timeline/LinkApprovals";
 import { MessageItem, type MessageExtras } from "@/components/support/ticket/timeline/MessageItem";
-import { dataNumber, dataString, personaName, useProjects, welcomeId, type TicketExtras } from "@/components/support/ticket/timeline/lib";
+import { dataNumber, dataString, isPlayerStatusLine, useProjects, welcomeId } from "@/components/support/ticket/timeline/lib";
 import { isClearRecord, isCleared } from "@/components/support/ticket/timeline/screening";
-import { AgentAvatar, SysLine } from "@/components/support/ticket/ui";
+import { SysLine } from "@/components/support/ticket/ui";
 
 type Item =
     | { kind: "message"; at: number; order: number; message: StaffMessage }
@@ -36,7 +37,6 @@ export function Timeline() {
         if (linked) setViewing(linked);
     }, [linked]);
     const projects = useProjects().data ?? [];
-    const persona = personaName(ticket);
 
     const held = ticket.messages.some((message) => message.delivery === "held");
     const openOnTicket = ticket.link_approvals ? ticket.link_approvals.some((approval) => approval.status === "open") : held;
@@ -86,6 +86,7 @@ export function Timeline() {
             );
             if (line) folded.add(line.id);
         }
+        for (const message of ticket.messages) if (isPlayerStatusLine(message)) folded.add(message.id);
         for (const event of ticket.events) {
             const replyId = event.kind === "rule" && event.data.resolved === true ? dataNumber(event.data, "reply_id") : null;
             const resolvedAs = dataString(event.data, "resolved_as");
@@ -165,7 +166,6 @@ export function Timeline() {
     }, [ticket, approvals]);
 
     const none: MessageExtras = { edit: null, updateFailed: false, screen: null, held: null, approvals: [] };
-    const started = (ticket as TicketExtras).agent_turn_started_at ?? null;
 
     return (
         <div className="flex flex-col gap-3 lg:[body:has(.flag-dialog)_&]:pl-[380px]">
@@ -189,25 +189,7 @@ export function Timeline() {
                 <LinkApprovalCard key={approval.id} ticket={ticket} approval={approval} />
             ))}
             {openOnTicket && <ErrorNote error={fallback.error} />}
-            {ticket.agent_typing && (
-                <div className="flex max-w-[78%] flex-row-reverse gap-2 self-end" role="status">
-                    <AgentAvatar />
-                    <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                            <TurnClock since={started} />
-                            <b className="font-medium text-foreground">{persona}</b>
-                        </div>
-                        <span
-                            className="inline-flex items-center gap-[3px] rounded-2xl rounded-bl-[4px] bg-card px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]"
-                            aria-hidden
-                        >
-                            <i className="size-1.5 animate-bounce rounded-full bg-muted-foreground" />
-                            <i className="size-1.5 animate-bounce rounded-full bg-muted-foreground opacity-70 [animation-delay:150ms]" />
-                            <i className="size-1.5 animate-bounce rounded-full bg-muted-foreground opacity-40 [animation-delay:300ms]" />
-                        </span>
-                    </div>
-                </div>
-            )}
+            <AgentTurn key={ticket.id} />
             {stream?.lostAt != null && (
                 <SysLine icon={<RefreshCw />}>
                     Older than {clockInline(new Date(stream.lostAt).toISOString())}. Reload when the connection is back to see newer
@@ -225,17 +207,4 @@ function previousContact(items: Item[], index: number): StaffMessage | null {
         if (item.kind === "message" && item.message.author_kind === "contact") return item.message;
     }
     return null;
-}
-
-function TurnClock({ since }: { since: string | null }) {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!since) return;
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [since]);
-    if (!since) return <span>Turn running</span>;
-    const seconds = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000));
-    const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    return <span className="tabular-nums">Turn running · {label}</span>;
 }

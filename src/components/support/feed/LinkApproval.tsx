@@ -7,6 +7,7 @@ import { useSupportAccess } from "@/lib/support/access";
 import { until } from "@/lib/support/format";
 import type { LinkApproval } from "@/lib/support/types";
 import { Chip, Spinner } from "@/components/support/shared";
+import { RichText } from "@/components/support/ticket/timeline/RichText";
 import { Button } from "@/components/ui/button";
 
 type Decision = "approve" | "deny" | "always_allow";
@@ -49,7 +50,7 @@ export function LinkApprovalDetails({ approval, className }: { approval: LinkApp
             </div>
             {approval.held_reply && (
                 <blockquote className="line-clamp-4 border-l-2 pl-3 text-sm whitespace-pre-wrap text-muted-foreground">
-                    {approval.held_reply}
+                    <RichText content={approval.held_reply} />
                 </blockquote>
             )}
         </div>
@@ -166,7 +167,7 @@ export function LinkApprovalBanner({ approval, now }: { approval: LinkApproval; 
                 </p>
                 <p className="text-[13px] leading-5 text-muted-foreground">
                     It's not on the allowlist, so Frost holds the reply. {countdown(approval.expires_at, now)} left. With no
-                    answer, the reply goes out without the link.
+                    answer, the reply is rewritten, or goes out without the link.
                 </p>
                 {approval.text_names_other_site && (
                     <p className="mt-1 flex items-start gap-1.5 text-xs text-destructive">

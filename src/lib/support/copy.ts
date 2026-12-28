@@ -209,7 +209,10 @@ export const HANDOFF_REASONS: Record<string, string> = {
     budget: "Hit the token budget",
     agent_error: "Agent error",
     agent_timeout: "Agent didn't answer in time",
-    agent_paused: "Agent paused",
+    agent_paused: "Paused or out of budget",
+    pacing: "Close to today's Frost budget",
+    pool_exhausted: "No Frost credit left",
+    hourly_cap: "Hourly turn cap",
     guardrail: "Guardrail hold",
     screened: "Screened",
     not_sure: "Not sure",
@@ -220,6 +223,10 @@ export const HANDOFF_REASONS: Record<string, string> = {
     self_harm: "Self-harm or threats",
     human: "Asked for a person",
 };
+
+export function lower(value: string): string {
+    return value ? value.slice(0, 1).toLowerCase() + value.slice(1) : value;
+}
 
 export function handoffLabel(reason: string | null | undefined): string {
     if (!reason) return "";

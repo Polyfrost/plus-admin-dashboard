@@ -317,7 +317,7 @@ function WatchButton() {
     const watching = ticket.watching === true;
     const watch = useSupportMutation<boolean>(
         (session, on) => supportRequest(session, on ? "PUT" : "DELETE", ticketPath(ticket.id, "/watch")),
-        [["ticket", ticket.id]],
+        [["ticket", ticket.id], ["tickets"]],
     );
     return (
         <Button

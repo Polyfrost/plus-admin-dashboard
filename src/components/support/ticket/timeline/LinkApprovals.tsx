@@ -5,13 +5,14 @@ import { until } from "@/lib/support/format";
 import type { LinkApproval, TicketDetail } from "@/lib/support/types";
 import { useSupportAccess } from "@/lib/support/access";
 import { Spinner } from "@/components/support/shared";
+import { RichText } from "@/components/support/ticket/timeline/RichText";
 import { Button } from "@/components/ui/button";
 
 type Decision = "approve" | "deny" | "always_allow";
 
 const DONE: Record<Decision, string> = {
     approve: "Link approved.",
-    deny: "Link denied. It's taken out of the reply.",
+    deny: "Link denied. The reply is rewritten, or goes out without the link.",
     always_allow: "Link approved, and the site is always allowed now.",
 };
 
@@ -54,7 +55,9 @@ export function LinkApprovalCard({ ticket, approval }: { ticket: TicketDetail; a
                 </p>
             )}
             {approval.held_reply && (
-                <blockquote className="border-l-2 pl-2 text-xs whitespace-pre-wrap text-muted-foreground">{approval.held_reply}</blockquote>
+                <blockquote className="border-l-2 pl-2 text-xs whitespace-pre-wrap text-muted-foreground">
+                    <RichText content={approval.held_reply} />
+                </blockquote>
             )}
             {open && ticket.can_manage && (
                 <div className="flex flex-wrap gap-2">

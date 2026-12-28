@@ -5,7 +5,7 @@ import { useSession } from "@/lib/session";
 import { supportKey } from "@/lib/support/api";
 import type { StaffAttachment } from "@/lib/support/types";
 import { AttachmentCard } from "@/components/support/ticket/attachments/AttachmentCard";
-import { contentPath, fetchBlob, isImage } from "@/components/support/ticket/attachments/files";
+import { contentPath, fetchBlob, fileErrorText, isImage } from "@/components/support/ticket/attachments/files";
 
 export function canPreview(file: StaffAttachment): boolean {
     return isImage(file) && file.gone_at === null && (file.storage === "discord_ref" || file.ready);
@@ -44,7 +44,7 @@ function useImageUrl(file: StaffAttachment, enabled: boolean) {
         setUrl(next);
         return () => URL.revokeObjectURL(next);
     }, [query.data]);
-    return { url, failed: query.isError };
+    return { url, error: query.error };
 }
 
 export function ImagePreview({
@@ -59,9 +59,12 @@ export function ImagePreview({
     active?: boolean;
 }) {
     const [ref, near] = useNear<HTMLButtonElement>();
-    const { url, failed } = useImageUrl(file, near);
+    const { url, error } = useImageUrl(file, near);
     const [broken, setBroken] = useState(false);
-    if (failed || broken) return <AttachmentCard file={file} onOpen={onOpen} title={title} active={active} />;
+    if (error || broken) {
+        const problem = error ? fileErrorText(error) : "The image can't be shown";
+        return <AttachmentCard file={file} onOpen={onOpen} title={title} active={active} problem={problem} />;
+    }
     return (
         <button
             ref={ref}
@@ -71,7 +74,7 @@ export function ImagePreview({
             aria-pressed={active}
             aria-label={`Open ${file.file_name} in the file viewer`}
             className={cn(
-                "block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "block w-fit max-w-80 cursor-zoom-in self-start overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 active && "shadow-[0_0_0_2px_var(--primary)]",
             )}
         >
@@ -82,7 +85,7 @@ export function ImagePreview({
                     loading="lazy"
                     decoding="async"
                     onError={() => setBroken(true)}
-                    className="block h-auto max-h-60 w-auto max-w-[min(20rem,100%)] object-contain"
+                    className="block h-auto max-h-60 w-auto max-w-full"
                 />
             ) : (
                 <span className="block h-36 w-48 max-w-full motion-safe:animate-pulse" aria-hidden />
