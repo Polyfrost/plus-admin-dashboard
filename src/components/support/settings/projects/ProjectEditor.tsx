@@ -16,7 +16,7 @@ import { ErrorNote, InsetDialog, InsetSheet, Spinner } from "@/components/suppor
 import { shortDay } from "@/components/support/incidents/fields";
 import { StaffAvatar } from "@/components/support/incidents/parts";
 import { AddMaintainerDialog } from "@/components/support/settings/projects/AddMaintainerDialog";
-import { useSaveAgent, useServerSettings } from "@/components/support/settings/agent/data";
+import { patchFor, useSaveAgent, useSaveServerSettings, useServerSettings } from "@/components/support/settings/agent/data";
 import { RELEASE_SOURCES, REPO_PATTERN, SLUG_PATTERN, needsRef, refLabel, slugify } from "@/components/support/settings/projects/sources";
 import { Field, TagBox, maintainersOf, ticketsLine, type MaintainerInfo, type ProjectView } from "@/components/support/settings/projects/parts";
 
@@ -97,7 +97,8 @@ function EditorBody({
     );
 
     const saveMode = useSaveAgent();
-    const busy = save.isPending || saveMode.isPending;
+    const allow = useSaveServerSettings();
+    const busy = save.isPending || saveMode.isPending || allow.isPending;
 
     const archive = useSupportMutation(
         (session, archived: boolean) =>
@@ -105,12 +106,32 @@ function EditorBody({
         [["projects"]],
     );
 
+    const server = useServerSettings(access.admin);
+    const allowlist = (access.admin && server.data?.support?.github_repos) || [];
     const repoRefused = isSupportError(save.error, "repo_not_allowed");
     const repoError = (() => {
         if (repoRefused) {
-            return access.admin
-                ? "Not on the GitHub allowlist. Close this, add it under GitHub allowlist on this tab, then try again."
-                : "Not on the GitHub allowlist. Ask an admin to add it, then save again.";
+            if (!access.admin) return "Not on the GitHub allowlist. Ask an admin to add it, then save again.";
+            if (!server.data) return "Not on the GitHub allowlist.";
+            return (
+                <>
+                    Not on the GitHub allowlist.{" "}
+                    <button
+                        type="button"
+                        className="underline underline-offset-2"
+                        disabled={allow.isPending}
+                        onClick={() =>
+                            allow.mutate(
+                                { patch: patchFor("support.github_repos", [...allowlist, repo.trim()]) },
+                                { onSuccess: () => save.reset() },
+                            )
+                        }
+                    >
+                        Add it
+                    </button>
+                    , then save again.
+                </>
+            );
         }
         if (touched && repo.trim() && !REPO_PATTERN.test(repo.trim())) return "Use owner/repo, like Polyfrost/Polydium.";
         return undefined;
@@ -183,7 +204,6 @@ function EditorBody({
         if (value === "github_releases" && !releaseRef.trim() && REPO_PATTERN.test(repo.trim())) setReleaseRef(repo.trim());
     };
 
-    const allowlist = useServerSettings(access.admin).data?.support?.github_repos ?? [];
     const knownRepos = [
         ...new Set([...allowlist, ...projects.map((item) => item.github_repo).filter((item): item is string => !!item)]),
     ].sort();
@@ -322,6 +342,7 @@ function EditorBody({
             <ErrorNote error={repoRefused ? null : save.error} />
             {saveMode.error && <ErrorNote error={new Error(`The project saved, but its mode override didn't. ${errorText(saveMode.error)}`)} />}
             <ErrorNote error={archive.error} />
+            <ErrorNote error={allow.error} />
         </>
     );
 
