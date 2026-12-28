@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpRight, Copy, FileX, Merge, Pause, Play, RefreshCw, UserCheck, WifiOff } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { ErrorNote, QueryState, Spinner } from "@/components/support/shared";
 import { Composer } from "@/components/support/ticket/Composer";
 import { ResolveDialog } from "@/components/support/ticket/ResolveDialog";
 import { TicketSidebar } from "@/components/support/ticket/Sidebar";
+import { useStickToBottom } from "@/components/support/ticket/stick-to-bottom";
 import { SplitBar } from "@/components/support/ticket/SplitBar";
 import { AgentStatusBanner, EscalationBanner, SolvedBanner } from "@/components/support/ticket/TicketBanners";
 import { Timeline } from "@/components/support/ticket/Timeline";
@@ -188,13 +189,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
         !claimMutation.isPending;
     useShortcut("c", claim, { enabled: claimable });
 
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const nearBottom = useRef(true);
-    const count = (ticket?.messages.length ?? 0) + (ticket?.events.length ?? 0) + (ticket?.agent_typing ? 1 : 0);
-    useLayoutEffect(() => {
-        const box = scrollRef.current;
-        if (box && nearBottom.current) box.scrollTop = box.scrollHeight;
-    }, [count, removed, stream.lostAt]);
+    const scrollRef = useStickToBottom(live);
 
     if (!ticket || !value) {
         return (
@@ -235,10 +230,6 @@ export function TicketView({ ticketId }: { ticketId: string }) {
                             <TicketCards />
                             <div
                                 ref={scrollRef}
-                                onScroll={(event) => {
-                                    const box = event.currentTarget;
-                                    nearBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-                                }}
                                 className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent_0,#000_36px)]"
                             >
                                 <div className="flex min-h-full flex-col justify-end gap-3 p-3 md:p-4">
@@ -386,34 +377,37 @@ function Banners() {
                     {takeover.actor_name ?? "Someone"} took over this ticket. Your draft is kept.
                 </TkBanner>
             )}
-            {pausedUntil &&
-                (phone ? (
-                    <TkBanner tone="warn" icon={<Pause />}>
-                        {pausedBy ? `Paused by ${pausedBy}` : "Paused"} · resumes {clock(pausedUntil)}
-                    </TkBanner>
-                ) : (
-                    <TkBanner
-                        tone="warn"
-                        icon={<Pause />}
-                        actions={
-                            canWrite && (
-                                <Button
-                                    variant="outline"
-                                    size="xs"
-                                    className="text-amber-700 dark:text-amber-400"
-                                    disabled={action.busy !== null}
-                                    onClick={resume}
-                                >
-                                    {action.busy === "resume" ? <Spinner /> : <Play />}
-                                    Resume now
-                                </Button>
-                            )
-                        }
-                    >
-                        {pause?.actor_name ? `Paused by ${pause.actor_name}` : "Paused"} · {personaName(ticket)} resumes {atClock(pausedUntil)} unless you
-                        reply or take over
-                    </TkBanner>
-                ))}
+            {pausedUntil && (
+                <TkBanner
+                    tone="warn"
+                    icon={<Pause />}
+                    actions={
+                        canWrite && (
+                            <Button
+                                variant="outline"
+                                size="xs"
+                                className="text-amber-700 dark:text-amber-400"
+                                disabled={action.busy !== null}
+                                onClick={resume}
+                            >
+                                {action.busy === "resume" ? <Spinner /> : <Play />}
+                                {phone ? "Resume" : "Resume now"}
+                            </Button>
+                        )
+                    }
+                >
+                    {phone ? (
+                        <>
+                            {pausedBy ? `Paused by ${pausedBy}` : "Paused"} · resumes {clock(pausedUntil)}
+                        </>
+                    ) : (
+                        <>
+                            {pause?.actor_name ? `Paused by ${pause.actor_name}` : "Paused"} · {personaName(ticket)} resumes{" "}
+                            {atClock(pausedUntil)} unless you reply or take over
+                        </>
+                    )}
+                </TkBanner>
+            )}
         </>
     );
 }

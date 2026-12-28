@@ -17,6 +17,7 @@ import {
     Monitor,
     Package,
     PanelRight,
+    Pencil,
     Shield,
     ShieldCheck,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { RESOLUTION_HINTS, STAFF_RESOLUTIONS, categoryShort, languageLabel, resolutionLabel } from "@/lib/support/copy";
+import { usePageCrumb } from "@/lib/support/crumbs";
 import { ticketTitle } from "@/lib/support/discord-text";
 import { duration } from "@/lib/support/format";
 import type { Resolution, TicketDetail, TicketUpdate } from "@/lib/support/types";
@@ -31,9 +33,11 @@ import { DiscordMark, InsetDialog, Spinner, StatusPill } from "@/components/supp
 import { useTicket } from "@/components/support/ticket/context";
 import { latestMoveOn, nameOf, useStaffNames } from "@/components/support/ticket/sidebar/escalation";
 import { hasFiledIssue } from "@/components/support/ticket/ResolveDialog";
+import { BottomSheet } from "@/components/support/ticket/header/BottomSheet";
 import { RequestSheet } from "@/components/support/ticket/header/RequestSheet";
 import { RequestsRow } from "@/components/support/ticket/header/RequestsRow";
 import { channelPhrase, draftHeldForLinks, personaName, useProjects } from "@/components/support/ticket/timeline/lib";
+import { RadioRow } from "@/components/support/ticket/sidebar/ui";
 import { AgentAvatar, StaffAvatar, TkBadge, TkBanner, TkChip } from "@/components/support/ticket/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +57,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const NONE = "__none";
+
+const MAX_SUBJECT = 100;
 
 const SUGGESTIONS = STAFF_RESOLUTIONS.filter(
     (resolution) => resolution !== "no_reply" && resolution !== "spam" && resolution !== "duplicate" && resolution !== "known_issue",
@@ -126,7 +132,7 @@ function Chips({ ticket }: { ticket: TicketDetail }) {
     const instance = instanceChip(ticket);
     const fromLauncher = ticket.client_info?.source === "launcher";
     return (
-        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <StatusPill status={ticket.status} className="shrink-0" />
             {isReopened(ticket) && (
                 <TkBadge tone="amber" square>
@@ -236,6 +242,9 @@ export function TicketHeader() {
     const [requesting, setRequesting] = useState(false);
     const [askMod, setAskMod] = useState(false);
     const [mod, setMod] = useState("");
+    const [suggesting, setSuggesting] = useState(false);
+    const [renaming, setRenaming] = useState(false);
+    const [name, setName] = useState("");
     const bugFiled = hasFiledIssue(ticket) === true;
     const watch = useSupportMutation<boolean>(
         (session, on) => supportRequest(session, on ? "PUT" : "DELETE", ticketPath(ticket.id, "/watch")),
@@ -254,6 +263,7 @@ export function TicketHeader() {
     const heading = ticketTitle(ticket, {
         users: contactId ? new Map([[contactId, ticket.contact?.display_name ?? ticket.contact_name ?? "player"]]) : undefined,
     });
+    usePageCrumb(heading.fallback ? null : heading.text);
     const maintainer = ticket.view === "maintainer";
     const readOnly = isReadOnly(ticket);
 
@@ -286,6 +296,14 @@ export function TicketHeader() {
         save({ suggested_resolution: "third_party_mod", resolution_detail: mod.trim() }, "Suggested resolution saved.", () => setAskMod(false));
     };
 
+    const subject = name.trim();
+    const subjectLength = Array.from(subject).length;
+    const saveName = () => {
+        if (!subject || subjectLength > MAX_SUBJECT || update.isPending) return;
+        if (subject === ticket.subject) return setRenaming(false);
+        save({ subject }, "Ticket renamed.", () => setRenaming(false));
+    };
+
     const copyLink = async () => {
         try {
             await navigator.clipboard.writeText(window.location.href);
@@ -298,7 +316,7 @@ export function TicketHeader() {
     const menu = (phone: boolean) => (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" className={cn(!phone && "max-lg:hidden", selection.active && "hidden")} aria-label="More">
+                <Button variant="ghost" size="icon-sm" className={selection.active ? "hidden" : undefined} aria-label="More">
                     <EllipsisVertical />
                 </Button>
             </DropdownMenuTrigger>
@@ -327,6 +345,16 @@ export function TicketHeader() {
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             disabled={update.isPending}
+                            onSelect={() => {
+                                setName(ticket.subject ?? "");
+                                setRenaming(true);
+                            }}
+                        >
+                            <Pencil />
+                            Rename
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            disabled={update.isPending}
                             onSelect={() =>
                                 save(
                                     { priority: ticket.priority >= 1 ? 0 : 1 },
@@ -337,30 +365,37 @@ export function TicketHeader() {
                             <Flag />
                             {ticket.priority >= 1 ? "Set normal priority" : "Mark high priority"}
                         </DropdownMenuItem>
-                        <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
+                        {phone ? (
+                            <DropdownMenuItem onSelect={() => setSuggesting(true)}>
                                 <Lightbulb />
                                 Suggested resolution
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent className="w-56">
-                                <DropdownMenuRadioGroup value={ticket.suggested_resolution ?? NONE} onValueChange={suggest}>
-                                    <DropdownMenuRadioItem value={NONE}>None</DropdownMenuRadioItem>
-                                    {SUGGESTIONS.map((resolution) => {
-                                        const locked = resolution === "bug_filed" && !bugFiled;
-                                        return (
-                                            <DropdownMenuRadioItem
-                                                key={resolution}
-                                                value={resolution}
-                                                disabled={locked}
-                                                title={locked ? "Link a GitHub issue first" : RESOLUTION_HINTS[resolution]}
-                                            >
-                                                {resolutionLabel(resolution)}
-                                            </DropdownMenuRadioItem>
-                                        );
-                                    })}
-                                </DropdownMenuRadioGroup>
-                            </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                            </DropdownMenuItem>
+                        ) : (
+                            <DropdownMenuSub>
+                                <DropdownMenuSubTrigger>
+                                    <Lightbulb />
+                                    Suggested resolution
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) w-56 overflow-y-auto">
+                                    <DropdownMenuRadioGroup value={ticket.suggested_resolution ?? NONE} onValueChange={suggest}>
+                                        <DropdownMenuRadioItem value={NONE}>None</DropdownMenuRadioItem>
+                                        {SUGGESTIONS.map((resolution) => {
+                                            const locked = resolution === "bug_filed" && !bugFiled;
+                                            return (
+                                                <DropdownMenuRadioItem
+                                                    key={resolution}
+                                                    value={resolution}
+                                                    disabled={locked}
+                                                    title={locked ? "Link a GitHub issue first" : RESOLUTION_HINTS[resolution]}
+                                                >
+                                                    {resolutionLabel(resolution)}
+                                                </DropdownMenuRadioItem>
+                                            );
+                                        })}
+                                    </DropdownMenuRadioGroup>
+                                </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                        )}
                     </>
                 )}
             </DropdownMenuContent>
@@ -391,14 +426,16 @@ export function TicketHeader() {
             </header>
             <header className="shrink-0 border-b max-md:hidden">
                 <div className="flex flex-col gap-2 px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                        <h1
-                            className="min-w-0 truncate text-lg leading-[26px] font-semibold tracking-[-0.01em]"
-                            title={ticket.subject || undefined}
-                        >
-                            {heading.text}
-                            {!heading.fallback && <span className="font-medium text-muted-foreground"> #{ticket.number}</span>}
-                        </h1>
+                    <h1 className="sr-only">
+                        {heading.text}
+                        {!heading.fallback && ` #${ticket.number}`}
+                    </h1>
+                    {ticket.escalated_at && ticket.view === "full" && (
+                        <p className="-mt-1.5 text-xs text-muted-foreground">A maintainer's note or reply clears this and notifies you.</p>
+                    )}
+                    {ticket.escalated_at && ticket.view === "full" && <MoveOnLine ticket={ticket} />}
+                    <div className="flex items-start gap-2.5">
+                        <Chips ticket={ticket} />
                         <div className="ml-auto flex shrink-0 items-center gap-1.5">
                             {maintainer ? (
                                 <>
@@ -416,11 +453,6 @@ export function TicketHeader() {
                             {!maintainer && !readOnly && menu(false)}
                         </div>
                     </div>
-                    {ticket.escalated_at && ticket.view === "full" && (
-                        <p className="-mt-1.5 text-xs text-muted-foreground">A maintainer's note or reply clears this and notifies you.</p>
-                    )}
-                    {ticket.escalated_at && ticket.view === "full" && <MoveOnLine ticket={ticket} />}
-                    <Chips ticket={ticket} />
                     <div className={cn("flex-wrap items-center gap-x-1.5 gap-y-2", !selection.active && !maintainer && !readOnly ? "hidden md:flex" : "hidden")}>
                         <RequestsRow />
                         <span className="ml-auto flex items-center gap-1.5">
@@ -446,6 +478,72 @@ export function TicketHeader() {
             </header>
             {maintainer && <MaintainerBanner ticket={ticket} />}
             {canWrite && <RequestSheet open={requesting} onOpenChange={setRequesting} />}
+            {canWrite && (
+                <BottomSheet open={suggesting} onOpenChange={setSuggesting} title="Suggested resolution">
+                    <div role="radiogroup" aria-label="Suggested resolution" className="flex flex-col gap-1.5">
+                        {[NONE, ...SUGGESTIONS].map((value) => {
+                            const locked = value === "bug_filed" && !bugFiled;
+                            return (
+                                <RadioRow
+                                    key={value}
+                                    title={value === NONE ? "None" : resolutionLabel(value as Resolution)}
+                                    description={locked ? "Link a GitHub issue first" : RESOLUTION_HINTS[value as Resolution]}
+                                    selected={value === (ticket.suggested_resolution ?? NONE)}
+                                    disabled={locked || update.isPending}
+                                    onSelect={() => {
+                                        setSuggesting(false);
+                                        suggest(value);
+                                    }}
+                                />
+                            );
+                        })}
+                    </div>
+                </BottomSheet>
+            )}
+            {canWrite && (
+                <InsetDialog
+                    open={renaming}
+                    onOpenChange={setRenaming}
+                    title="Rename ticket"
+                    footer={
+                        <>
+                            <Button variant="outline" onClick={() => setRenaming(false)}>
+                                Cancel
+                            </Button>
+                            <Button onClick={saveName} disabled={!subject || subjectLength > MAX_SUBJECT || update.isPending}>
+                                {update.isPending && <Spinner />}
+                                Save
+                            </Button>
+                        </>
+                    }
+                >
+                    <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="ticket-subject">Title</Label>
+                        <Input
+                            id="ticket-subject"
+                            value={name}
+                            onChange={(event) => setName(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                                    event.preventDefault();
+                                    saveName();
+                                }
+                            }}
+                            aria-required
+                            aria-invalid={subjectLength > MAX_SUBJECT || undefined}
+                            aria-describedby="ticket-subject-hint"
+                        />
+                        <p
+                            id="ticket-subject-hint"
+                            className={cn("text-xs", subjectLength > MAX_SUBJECT ? "text-destructive" : "text-muted-foreground")}
+                        >
+                            {subjectLength > MAX_SUBJECT
+                                ? `${subjectLength} of ${MAX_SUBJECT} characters. Shorten it to save.`
+                                : `Players see this title. Up to ${MAX_SUBJECT} characters.`}
+                        </p>
+                    </div>
+                </InsetDialog>
+            )}
             {canWrite && (
                 <InsetDialog
                     open={askMod}
@@ -473,7 +571,7 @@ export function TicketHeader() {
                             placeholder="The mod's name, like Krypton"
                             onChange={(event) => setMod(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === "Enter") {
+                                if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                                     event.preventDefault();
                                     saveMod();
                                 }

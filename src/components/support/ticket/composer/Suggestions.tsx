@@ -21,13 +21,13 @@ export function Suggestions({
 }) {
     if (items.length === 0) return null;
     return (
-        <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
+        <div className="flex max-h-24 flex-col gap-2 overflow-y-auto sm:max-h-[min(14rem,25svh)]">
             {items.map((suggestion) => {
                 const resolves = suggestionResolvesAs(suggestion);
                 return (
                     <div
                         key={`${suggestion.rule_id}:${suggestion.macro_id}`}
-                        className="flex flex-col gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/5 p-2.5 text-sm"
+                        className="flex shrink-0 flex-col gap-1 rounded-lg border border-sky-500/30 bg-sky-500/5 px-2.5 py-1.5 text-sm sm:gap-1.5 sm:p-2.5"
                     >
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <Sparkles className="size-3.5 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />

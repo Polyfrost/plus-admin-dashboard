@@ -548,6 +548,7 @@ export interface TicketQuery {
 }
 
 export interface TicketUpdate {
+    subject?: string;
     status?: TicketStatus;
     resolution?: Resolution;
     resolution_detail?: string;
