@@ -139,7 +139,7 @@ export function useSaveAgent() {
     return useSupportMutation<{ patch: Patch; reason?: string }, AgentConfig>(
         (session, { patch, reason }) =>
             supportRequest<AgentConfig>(session, "PUT", `${AGENT_PATH}${query({ reason: reason?.trim() })}`, patch),
-        [["agent-settings"], ["history"]],
+        [["agent-settings"], ["history"], ["link-approvals"]],
     );
 }
 
