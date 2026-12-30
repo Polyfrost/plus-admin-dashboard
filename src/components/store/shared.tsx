@@ -327,7 +327,7 @@ export function Thumb({
     className?: string;
 }) {
     return (
-        <div className={cn("group/thumb relative size-12 shrink-0 overflow-hidden rounded-md bg-muted", className)}>
+        <div className={cn("group/thumb relative size-12 shrink-0 overflow-hidden rounded-md bg-artwork", className)}>
             {cover && (
                 <img
                     src={cover}

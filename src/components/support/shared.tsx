@@ -366,7 +366,7 @@ function focusFirstField(event: Event) {
     );
     (field ?? content).focus();
 }
-const POPUP_SHADOW = "shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-10px_rgb(0_0_0/22%)] dark:shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-8px_rgb(0_0_0/60%)]";
+const POPUP_SHADOW = "shadow-[0_0_0_1px_var(--border),0_10px_30px_-10px_rgb(0_0_0/22%)] dark:shadow-[0_0_0_1px_var(--border),0_10px_30px_-8px_rgb(0_0_0/60%)]";
 
 export function InsetDialog({
     open,

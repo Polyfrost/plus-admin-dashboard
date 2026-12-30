@@ -556,7 +556,7 @@ function BarChart({
             )}
             {shown && (
                 <div
-                    className="pointer-events-none absolute z-10 rounded-lg bg-popover px-2.5 py-1.5 text-xs leading-4 whitespace-nowrap shadow-md ring-1 ring-foreground/10"
+                    className="pointer-events-none absolute z-10 rounded-lg bg-popover px-2.5 py-1.5 text-xs leading-4 whitespace-nowrap shadow-md ring-1 ring-border"
                     style={{ left: tipLeft, top: tipTop }}
                 >
                     {shown.tip}
@@ -925,7 +925,7 @@ type SplitTab = "arm" | "model" | "prompt";
 
 function PhoneTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
     return (
-        <div className="flex min-w-0 flex-col rounded-xl bg-card px-3 py-2.5 ring-1 ring-foreground/10">
+        <div className="flex min-w-0 flex-col rounded-xl bg-card px-3 py-2.5 ring-1 ring-border">
             <span className="truncate text-xs text-muted-foreground">{label}</span>
             <span className="text-xl leading-7 font-semibold tabular-nums">{value}</span>
             {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}

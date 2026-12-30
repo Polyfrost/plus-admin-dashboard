@@ -552,7 +552,7 @@ export function CoverPicker({
                 }}
                 className={cn("flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-2", over && "border-primary bg-primary/5")}
             >
-                <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+                <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-artwork">
                     {thumb && <img src={thumb} alt="Chosen cover" className="size-full object-contain" />}
                 </span>
                 <span className={cn("min-w-0 flex-1 truncate text-sm", !file && "text-muted-foreground")}>

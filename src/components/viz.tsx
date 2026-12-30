@@ -37,6 +37,7 @@ import {
 } from "recharts";
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
+import { adaptColor } from "@/lib/theme";
 import { sortedOrder, type SortValue } from "@/lib/table-sort";
 import {
     noteSpan,
@@ -50,35 +51,35 @@ import { bucketsAhead, fitTrend, TREND_CURVES, type TrendCurve } from "@/lib/cha
 /** Categorical slots, assigned in order and never cycled. */
 export const SERIES_COLORS = [
     "var(--primary)", // 1 brand blue
-    "#d95926", // 2 orange
-    "#199e70", // 3 aqua
-    "#c98500", // 4 yellow
-    "#d55181", // 5 magenta
-    "#008300", // 6 green
-    "#9085e9", // 7 violet
-    "#e66767", // 8 red
+    "light-dark(#b04110, #d95926)", // 2 orange
+    "light-dark(#006b44, #199e70)", // 3 aqua
+    "light-dark(#814800, #c98500)", // 4 yellow
+    "light-dark(#af3c67, #d55181)", // 5 magenta
+    "light-dark(#278723, #008300)", // 6 green
+    "light-dark(#574b9f, #9085e9)", // 7 violet
+    "light-dark(#9f3337, #e66767)", // 8 red
 ] as const;
 
-/** Sequential blue ramp, near-surface → bright, for magnitude on the heatmap. */
+/** Sequential blue ramp for magnitude on the heatmap, starting near the surface color. */
 const SEQUENTIAL = [
-    "#0d366b",
-    "#104281",
-    "#184f95",
-    "#1c5cab",
-    "#256abf",
-    "#2a78d6",
-    "#3987e5",
-    "#5598e7",
-    "#6da7ec",
-    "#86b6ef",
-    "#9ec5f4",
-    "#b7d3f6",
-    "#cde2fb",
+    "light-dark(#c5dafa, #0d366b)",
+    "light-dark(#a7c8f7, #104281)",
+    "light-dark(#8cb5ef, #184f95)",
+    "light-dark(#72a4e9, #1c5cab)",
+    "light-dark(#5992e2, #256abf)",
+    "light-dark(#4282da, #2a78d6)",
+    "light-dark(#246bc7, #3987e5)",
+    "light-dark(#1c5db2, #5598e7)",
+    "light-dark(#1652a0, #6da7ec)",
+    "light-dark(#10478e, #86b6ef)",
+    "light-dark(#123e78, #9ec5f4)",
+    "light-dark(#153560, #b7d3f6)",
+    "light-dark(#162b48, #cde2fb)",
 ] as const;
 
 /** Chart chrome follows the theme tokens, so it reads in light and dark. */
 const INK = {
-    empty: "var(--muted)", // a heat cell holding zero
+    empty: "light-dark(#e6e9eb, var(--muted))", // a heat cell holding zero
     grid: "var(--border)",
     axis: "var(--border)",
     muted: "var(--muted-foreground)",
@@ -103,7 +104,9 @@ export function heatFill(ratio: number): string {
 
 /** Ink for a label sitting inside a heat cell, flipped to clear its fill. */
 export function heatInk(ratio: number): string {
-    return !Number.isFinite(ratio) || ratio < 0.55 ? "#e5e7eb" : "#0b1220";
+    const dark = !Number.isFinite(ratio) || ratio < 0.55 ? "#e5e7eb" : "#0b1220";
+    const light = !Number.isFinite(ratio) || ratio < 0.5 ? "#0b1220" : "#ffffff";
+    return `light-dark(${light}, ${dark})`;
 }
 
 /* ------------------------------------------------------------------ charts */
@@ -147,7 +150,7 @@ function chrome({
     formatValue,
     formatTick,
     seriesCount,
-    cursor,
+    cursor = { stroke: "var(--foreground)" },
 }: {
     formatValue: (value: number) => string;
     formatTick: (value: number) => string;
@@ -330,7 +333,7 @@ function useNoteMenu(labels: string[], x: string[] | undefined, range: { from: n
 }
 
 function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
-    const color = marker.color ?? marker.group.color;
+    const color = adaptColor(marker.color ?? marker.group.color);
     const hover = marker.detail ? `${marker.name}\n${marker.detail}` : marker.name;
     // Staggered so neighbouring markers' names do not print over each other.
     const label = ({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
@@ -413,7 +416,7 @@ function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
                         />
                         <span
                             className="size-2 shrink-0 rounded-full"
-                            style={{ background: group.color }}
+                            style={{ background: adaptColor(group.color) }}
                         />
                         <span className="truncate">{group.label}</span>
                         <span className="ml-auto text-muted-foreground">

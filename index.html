@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark" style="color-scheme: dark">
+<html lang="en">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,6 +11,26 @@
         />
         <link rel="apple-touch-icon" href="/logo192.png" />
         <link rel="manifest" href="/manifest.json" />
+        <script>
+            // runs before the first paint, so the page never flashes the wrong theme
+            (() => {
+                const root = document.documentElement;
+                const system = matchMedia("(prefers-color-scheme: dark)");
+                const apply = () => {
+                    let theme = null;
+                    try {
+                        theme = localStorage.getItem("theme");
+                    } catch {}
+                    const dark = theme === "dark" || (theme !== "light" && system.matches);
+                    root.classList.toggle("dark", dark);
+                    root.style.colorScheme = dark ? "dark" : "light";
+                    document.querySelector('meta[name="theme-color"]').content = dark ? "#000000" : "#ffffff";
+                };
+                apply();
+                system.addEventListener("change", apply);
+                addEventListener("storage", apply);
+            })();
+        </script>
         <title>Poly+ Admin Dashboard</title>
     </head>
     <body>

@@ -78,7 +78,7 @@ function CandidateCard({
     const title = candidate.title ?? null;
 
     return (
-        <article className="flex min-w-0 flex-col rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <article className="flex min-w-0 flex-col rounded-xl bg-card p-4 ring-1 ring-border">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 {fromIssue ? (
                     <CircleDot className="size-4 text-violet-600 dark:text-violet-300" aria-hidden />

@@ -145,7 +145,7 @@ function Details({
                             </p>
                         )}
                     </MessageCard>
-                    <dl className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 rounded-xl bg-card p-3 text-[13px] leading-5 ring-1 ring-foreground/10">
+                    <dl className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 rounded-xl bg-card p-3 text-[13px] leading-5 ring-1 ring-border">
                         <Fact label="Match">
                             <MatchSummary match={incident.match} />
                         </Fact>

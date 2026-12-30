@@ -96,7 +96,7 @@ export function UnrecordedNote({ outcome, issue }: { outcome: Unrecorded; issue?
 }
 
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn("min-w-0 rounded-xl bg-card p-4 ring-1 ring-foreground/10", className)}>{children}</div>;
+    return <div className={cn("min-w-0 rounded-xl bg-card p-4 ring-1 ring-border", className)}>{children}</div>;
 }
 
 export function PanelHead({ icon, title, right }: { icon: ReactNode; title: ReactNode; right?: ReactNode }) {
@@ -204,7 +204,7 @@ export function Notice({
             className={cn(
                 "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 rounded-lg border px-2.5 py-2 text-sm [&>svg]:mt-0.5 [&>svg]:size-4",
                 tone === "warn"
-                    ? "border-amber-500/35 bg-[color-mix(in_oklab,#f59e0b_8%,var(--card))] [&>svg]:text-amber-700 dark:[&>svg]:text-amber-400"
+                    ? "border-amber-500/35 bg-[color-mix(in_oklab,var(--color-amber-500)_8%,var(--card))] [&>svg]:text-amber-700 dark:[&>svg]:text-amber-400"
                     : tone === "info"
                       ? "bg-card [&>svg]:text-primary"
                       : "bg-card",

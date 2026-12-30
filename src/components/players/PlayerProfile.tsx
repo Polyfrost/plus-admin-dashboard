@@ -5,6 +5,7 @@ import { useRequiredMe, useSession } from "@/lib/session";
 import { formatDuration, formatNumber } from "@/lib/analytics";
 import { formatMinor } from "@/lib/store-api";
 import { Perm, has, toHex } from "@/lib/permissions";
+import { adaptColor } from "@/lib/theme";
 import {
     outranksPlayer,
     formatTime,
@@ -82,7 +83,7 @@ export function PlayerProfile({
                             <span
                                 key={role.id}
                                 className="rounded-md border px-1.5 py-0.5 text-xs font-medium"
-                                style={role.color == null ? undefined : { color: toHex(role.color), borderColor: toHex(role.color) }}
+                                style={role.color == null ? undefined : { color: adaptColor(toHex(role.color)), borderColor: adaptColor(toHex(role.color)) }}
                             >
                                 {role.name}
                             </span>

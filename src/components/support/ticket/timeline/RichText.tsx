@@ -28,7 +28,7 @@ function Mention({ children, onDark }: { children: ReactNode; onDark: boolean })
 }
 
 export const LINK_TEXT = "text-sky-700 dark:text-sky-400";
-const LINK_ON_DARK = "text-sky-300 dark:text-sky-950";
+const LINK_ON_DARK = "text-sky-100 dark:text-sky-950";
 
 export function useDiscordNodes(content: string): DiscordNode[] {
     return useMemo(() => parseDiscordMarkdown(content), [content]);
@@ -89,7 +89,7 @@ export function Nodes({ nodes, names, onDark = false, staffMentions = false }: N
                         );
                     case "quote":
                         return (
-                            <blockquote key={index} className="border-l-2 border-current/30 pl-2">
+                            <blockquote key={index} className="border-l-2 border-current/40 pl-2">
                                 {inner(node.children)}
                             </blockquote>
                         );

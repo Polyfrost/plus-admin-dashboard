@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { adminRequest, useAdminMutation, useAdminQuery, usePagedQuery } from "@/lib/store-api";
 import { useSession, type Role } from "@/lib/session";
 import { permissionLabels, toHex } from "@/lib/permissions";
+import { adaptColor } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +30,7 @@ function Dot({ color }: { color: number | null }) {
         <span
             aria-hidden
             className="size-3 shrink-0 rounded-full border"
-            style={{ background: color === null ? "transparent" : toHex(color) }}
+            style={{ background: color === null ? "transparent" : adaptColor(toHex(color)) }}
         />
     );
 }

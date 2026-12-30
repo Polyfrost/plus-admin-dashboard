@@ -5,6 +5,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Fading dark ink on white loses more contrast than light ink on dark, so the light theme fades less. */
+@utility opacity-* {
+  opacity: pow(--value(integer) / 100, var(--opacity-curve));
+}
+
+/* Backs cosmetic artwork, which is often white and drawn for a dark surface. */
+@theme {
+  --color-artwork: oklch(0.299 0.014 245);
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
@@ -49,41 +59,63 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0.002 245);
+  --foreground: oklch(0.13 0.01 245);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.13 0.01 245);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.13 0.01 245);
+  --primary: oklch(0.44 0.155 255);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.9 0.008 245);
+  --secondary-foreground: oklch(0.13 0.01 245);
+  --muted: oklch(0.9 0.008 245);
+  --muted-foreground: oklch(0.35 0.015 245);
+  --accent: oklch(0.9 0.008 245);
+  --accent-foreground: oklch(0.13 0.01 245);
+  --destructive: oklch(0.43 0.175 27);
+  --border: oklch(0 0 0 / 17%);
+  --input: oklch(0 0 0 / 27%);
+  --ring: oklch(0.44 0.155 255);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.965 0.004 245);
+  --sidebar-foreground: oklch(0.13 0.01 245);
+  --sidebar-primary: oklch(0.44 0.155 255);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.88 0.008 245);
+  --sidebar-accent-foreground: oklch(0.13 0.01 245);
+  --sidebar-border: oklch(0 0 0 / 16%);
+  --sidebar-ring: oklch(0.5 0 0);
+  --opacity-curve: 0.6;
+}
+
+/* Status colors, dark enough to match the contrast their dark theme shades have. */
+:root:not(.dark) {
+  --color-amber-400: oklch(0.33 0.075 60);
+  --color-amber-500: oklch(0.29 0.07 60);
+  --color-amber-600: oklch(0.36 0.08 60);
+  --color-amber-700: oklch(0.31 0.07 60);
+  --color-emerald-400: oklch(0.35 0.08 165);
+  --color-emerald-500: oklch(0.36 0.08 165);
+  --color-emerald-600: oklch(0.36 0.08 165);
+  --color-emerald-700: oklch(0.31 0.07 165);
+  --color-violet-500: oklch(0.48 0.22 290);
+  --color-violet-600: oklch(0.4 0.2 290);
+  --color-violet-700: oklch(0.33 0.17 290);
+  --color-red-500: oklch(0.5 0.19 27);
+  --color-red-700: oklch(0.36 0.14 27);
+  --color-sky-500: oklch(0.4 0.1 240);
+  --color-sky-600: oklch(0.34 0.09 240);
+  --color-sky-700: oklch(0.34 0.09 240);
 }
 
 .dark {
+  --opacity-curve: 1;
   --background: #141a20;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.235 0.014 245);
@@ -126,6 +158,9 @@
   }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+  ::placeholder {
+    @apply text-muted-foreground;
   }
   html {
     @apply font-sans;

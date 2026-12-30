@@ -85,7 +85,7 @@ export function SnoozePopover({
                 align="end"
                 alignOffset={-76}
                 sideOffset={offset}
-                className="w-[380px] max-w-[calc(100vw-2rem)] gap-4 rounded-xl p-4 shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-8px_rgb(0_0_0/60%)] ring-0"
+                className="w-[380px] max-w-[calc(100vw-2rem)] gap-4 rounded-xl p-4 shadow-[0_0_0_1px_var(--border),0_10px_30px_-8px_rgb(0_0_0/60%)] ring-0"
             >
                 {open && <SnoozeForm onDone={() => onOpenChange(false)} />}
             </PopoverContent>

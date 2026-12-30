@@ -50,12 +50,12 @@ export function HealthStrip({
           ? {
                 icon: <TriangleAlert size={16} />,
                 label: "Rollup behind",
-                color: "text-amber-500",
+                color: "text-amber-400",
             }
           : {
                 icon: <CircleCheck size={16} />,
                 label: "Rollup healthy",
-                color: "text-emerald-500",
+                color: "text-emerald-400",
             };
 
     return (

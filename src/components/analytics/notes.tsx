@@ -6,6 +6,7 @@ import { useAdminMutation } from "@/lib/store-api";
 import { analyticsGet, formatDateTime } from "@/lib/analytics";
 import { NOTE_MARKERS, chartMarkers, type AnalyticsNote, type MarkersResponse, type NoteSpan, type NoteTag } from "@/lib/chart-markers";
 import { useRequiredMe, useSession } from "@/lib/session";
+import { adaptColor } from "@/lib/theme";
 import { Perm, has } from "@/lib/permissions";
 import { ChartMarkersProvider } from "@/components/viz";
 import { Button } from "@/components/ui/button";
@@ -90,7 +91,7 @@ export function NotesSheet({ data, rangeText }: { data?: MarkersResponse; rangeT
                         <div key={note.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
                             <span
                                 className="mt-1.5 size-2.5 shrink-0 rounded-full"
-                                style={{ background: note.color ?? tagOf(note)?.color ?? NOTE_MARKERS.color }}
+                                style={{ background: adaptColor(note.color ?? tagOf(note)?.color ?? NOTE_MARKERS.color) }}
                             />
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
                                 <span className="font-medium">
@@ -123,7 +124,7 @@ export function NotesSheet({ data, rangeText }: { data?: MarkersResponse; rangeT
                     {tags.length === 0 && <p className="text-sm text-muted-foreground">No tags yet. A tag groups notes under one colour and one switch in each chart's marker filter.</p>}
                     {tags.map((tag) => (
                         <div key={tag.id} className="flex items-center gap-2 text-sm">
-                            <span className="size-2.5 shrink-0 rounded-full" style={{ background: tag.color }} />
+                            <span className="size-2.5 shrink-0 rounded-full" style={{ background: adaptColor(tag.color) }} />
                             <span className="flex-1 truncate">{tag.name}</span>
                             <IconAction label="Edit tag" onClick={() => setEditingTag(tag)}>
                                 <Pencil />

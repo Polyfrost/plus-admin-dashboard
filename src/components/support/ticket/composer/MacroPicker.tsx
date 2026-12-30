@@ -20,7 +20,7 @@ import { macroActionParts, useMacros } from "./api";
 import { ResolvesChip, macroResolvesAs } from "./Resolves";
 
 export const MENU =
-    "rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-10px_rgb(0_0_0/22%)] dark:shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent),0_10px_30px_-8px_rgb(0_0_0/60%)]";
+    "rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-[0_0_0_1px_var(--border),0_10px_30px_-10px_rgb(0_0_0/22%)] dark:shadow-[0_0_0_1px_var(--border),0_10px_30px_-8px_rgb(0_0_0/60%)]";
 
 function staleLine(macro: Macro): string {
     const days = Math.floor(since(macro.reviewed_at ?? macro.updated_at) / DAY);

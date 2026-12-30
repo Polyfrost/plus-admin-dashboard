@@ -159,7 +159,7 @@ export function LinkApprovalActions({
 
 export function LinkApprovalBanner({ approval, now }: { approval: LinkApproval; now: number }) {
     return (
-        <div className="grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-2 rounded-lg border border-amber-500/35 bg-[color-mix(in_oklab,#f59e0b_8%,var(--card))] px-2.5 py-2 text-sm lg:grid-cols-[auto_1fr_auto]">
+        <div className="grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-2 rounded-lg border border-amber-500/35 bg-[color-mix(in_oklab,var(--color-amber-500)_8%,var(--card))] px-2.5 py-2 text-sm lg:grid-cols-[auto_1fr_auto]">
             <Link2 className="mt-0.5 size-4 text-amber-700 dark:text-amber-400" />
             <div className="flex min-w-0 flex-col">
                 <p className="min-w-0 font-medium break-words">

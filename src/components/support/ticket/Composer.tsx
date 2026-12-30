@@ -73,7 +73,7 @@ const MODE_ACTIVE: Record<ComposerMode, string> = {
 
 const SEND_TONE: Record<ComposerMode, string> = {
     reply: "",
-    note: "bg-amber-500 text-amber-950 hover:bg-amber-500/85",
+    note: "bg-amber-700 text-white hover:bg-amber-700/85 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-500/85",
     whisper: "bg-violet-600 text-white hover:bg-violet-600/85",
 };
 

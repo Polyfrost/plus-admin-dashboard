@@ -713,7 +713,7 @@ function QueueTabs({
                             aria-current={on ? "page" : undefined}
                             className={cn(
                                 "inline-flex h-full shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                                on ? "bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30 dark:shadow-none" : "hover:text-foreground",
+                                on ? "border-input bg-background text-foreground shadow-sm dark:bg-input/30 dark:shadow-none" : "hover:text-foreground",
                             )}
                         >
                             {TAB_LABELS[id]}

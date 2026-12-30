@@ -38,7 +38,7 @@ function Quote({ text, tone }: { text: string; tone?: "green" | "amber" }) {
         <p
             className={cn(
                 "border-l-2 py-0.5 pl-3 text-[13px] leading-[18px] break-words whitespace-pre-wrap",
-                tone === "green" ? "border-emerald-500" : tone === "amber" ? "border-amber-500" : "border-border",
+                tone === "green" ? "border-emerald-400" : tone === "amber" ? "border-amber-400" : "border-border",
             )}
         >
             {text}

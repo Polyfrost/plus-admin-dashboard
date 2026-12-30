@@ -52,7 +52,7 @@ export function GithubPausedBanner() {
     return (
         <div
             role="status"
-            className="flex items-start gap-2 border-b bg-[color-mix(in_oklab,#f59e0b_12%,var(--background))] px-4 py-2 text-[13px] leading-5"
+            className="flex items-start gap-2 border-b bg-[color-mix(in_oklab,var(--color-amber-500)_12%,var(--background))] px-4 py-2 text-[13px] leading-5"
         >
             <Pause className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
             <span className="min-w-0">GitHub access is paused. Issues won't update until an admin turns the GitHub app back on.</span>

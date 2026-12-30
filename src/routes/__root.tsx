@@ -29,12 +29,15 @@ import {
     LoaderCircle,
     LogOut,
     MessagesSquare,
+    Monitor,
+    Moon,
     Plug,
     ScrollText,
     Shield,
     Shirt,
     SlidersHorizontal,
     Store,
+    Sun,
     UserCheck,
     Users,
     type LucideIcon,
@@ -43,6 +46,7 @@ import { Collapsible } from "radix-ui";
 import { ENV_OPTIONS, meKey, signOut, useMe, useSession } from "@/lib/session";
 import { finishMicrosoftSignIn, isMicrosoftCallback } from "@/lib/microsoft";
 import { NAV, hasAny, toHex } from "@/lib/permissions";
+import { adaptColor, readTheme, setTheme, type Theme } from "@/lib/theme";
 import { supportAccess } from "@/lib/support/access";
 import { useSupportQuery, ticketPath } from "@/lib/support/api";
 import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
@@ -78,6 +82,8 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -333,7 +339,7 @@ function AppSidebar() {
                                         {topRole && (
                                             <span
                                                 className="truncate text-xs"
-                                                style={{ color: topRole.color !== null ? toHex(topRole.color) : undefined }}
+                                                style={{ color: topRole.color !== null ? adaptColor(toHex(topRole.color)) : undefined }}
                                             >
                                                 {topRole.name}
                                             </span>
@@ -359,6 +365,9 @@ function AppSidebar() {
                                     <Plug />
                                     Connect a client
                                 </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <ThemePicker />
+                                <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                     onSelect={async () => {
                                         await signOut(session).catch(() => {});
@@ -377,6 +386,26 @@ function AppSidebar() {
             </SidebarFooter>
             <SidebarRail />
         </Sidebar>
+    );
+}
+
+function ThemePicker() {
+    return (
+        <DropdownMenuRadioGroup aria-label="Theme" value={readTheme()} onValueChange={(theme) => setTheme(theme as Theme)}>
+            <DropdownMenuLabel>Theme</DropdownMenuLabel>
+            <DropdownMenuRadioItem value="system">
+                <Monitor />
+                System
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="light">
+                <Sun />
+                Light
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dark">
+                <Moon />
+                Dark
+            </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
     );
 }
 

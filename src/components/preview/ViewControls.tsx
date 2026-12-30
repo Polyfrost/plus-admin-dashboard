@@ -142,7 +142,7 @@ export function attachOrbit(
 
 /** Canvas classes shared by every 3D preview: focusable, grabbable, themed. */
 export const canvasClass =
-    "cursor-grab touch-none rounded-xl border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing";
+    "cursor-grab touch-none rounded-xl border bg-artwork outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing";
 
 /** The small pickers under a preview. */
 export const inlineSelect = "h-6 w-auto min-w-24 px-1.5 text-xs text-foreground";

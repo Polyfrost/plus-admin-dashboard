@@ -68,7 +68,7 @@ export function AwayBanner({ status }: { status: StaffStatus | undefined }) {
     const backNow = useBackNow();
     if (!isAway(status)) return null;
     return (
-        <div className="flex items-center gap-2 border-b bg-[color-mix(in_oklab,#f59e0b_12%,var(--background))] px-4 py-2 text-[13px] text-amber-700 dark:text-amber-400">
+        <div className="flex items-center gap-2 border-b bg-[color-mix(in_oklab,var(--color-amber-500)_12%,var(--background))] px-4 py-2 text-[13px] text-amber-700 dark:text-amber-400">
             <Moon className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-foreground">
                 You're away until {shortDay(status?.away_until)}. New work isn't sent to you.
@@ -283,7 +283,7 @@ export function AwayWarning({ enabled }: { enabled: boolean }) {
                 ? "1 assigned ticket stays with you and shows under Stale so a lead can reassign it. "
                 : `${assigned} assigned tickets stay with you and show under Stale so a lead can reassign them. `;
     return (
-        <div className="grid grid-cols-[auto_1fr] gap-x-2 rounded-lg border border-amber-500/35 bg-[color-mix(in_oklab,#f59e0b_8%,var(--card))] px-2.5 py-2 text-sm">
+        <div className="grid grid-cols-[auto_1fr] gap-x-2 rounded-lg border border-amber-500/35 bg-[color-mix(in_oklab,var(--color-amber-500)_8%,var(--card))] px-2.5 py-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 text-amber-700 dark:text-amber-400" />
             <span className="font-medium">{title}</span>
             <span className="col-start-2 text-[13px] leading-5 text-muted-foreground">

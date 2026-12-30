@@ -88,7 +88,7 @@ export function NameplatePreview({
 
     return (
         <div className="flex flex-col gap-2">
-            <div className={`${className} flex items-center justify-center overflow-hidden rounded-xl border bg-muted`}>
+            <div className={`${className} flex items-center justify-center overflow-hidden rounded-xl border bg-artwork`}>
                 <canvas ref={canvas} className="max-h-full max-w-full [image-rendering:pixelated]" />
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">

@@ -717,7 +717,7 @@ function BuildDetail({
         <div
             className={cn(
                 "grid gap-6",
-                !bare && "rounded-xl bg-card p-4 ring-1 ring-foreground/10 xl:grid-cols-[400px_minmax(0,1fr)]",
+                !bare && "rounded-xl bg-card p-4 ring-1 ring-border xl:grid-cols-[400px_minmax(0,1fr)]",
             )}
         >
             <div className="flex min-w-0 flex-col gap-2.5">
@@ -810,7 +810,7 @@ export function ExpiredCards({ builds, actions, projectName }: { builds: TestBui
                 const who = [ticketLabel(build), player].filter(Boolean).join(" ");
                 const released = !!build.released_at;
                 return (
-                    <div key={build.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+                    <div key={build.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-[13px]">{build.label}</span>
                             <StateTag build={build} />
