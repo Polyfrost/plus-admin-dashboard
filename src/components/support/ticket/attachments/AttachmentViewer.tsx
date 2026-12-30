@@ -597,7 +597,7 @@ function highlight(line: string, needle: string): ReactNode {
     while (at !== -1) {
         if (at > from) parts.push(plain(line.slice(from, at)));
         parts.push(
-            <mark key={at} className="rounded-[2px] bg-amber-500/55 text-inherit">
+            <mark key={at} className="rounded-[2px] bg-amber-700 text-white dark:bg-amber-500/55 dark:text-inherit">
                 {line.slice(at, at + needle.length)}
             </mark>,
         );

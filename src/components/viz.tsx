@@ -51,14 +51,14 @@ import { bucketsAhead, fitTrend, TREND_CURVES, type TrendCurve } from "@/lib/cha
 /** Categorical slots, assigned in order and never cycled. */
 export const SERIES_COLORS = [
     "var(--primary)", // 1 brand blue
-    "#d95926", // 2 orange
-    "#199e70", // 3 aqua
-    "#c98500", // 4 yellow
-    "#d55181", // 5 magenta
-    "#008300", // 6 green
-    "#9085e9", // 7 violet
-    "#e66767", // 8 red
-].map(adaptColor);
+    "light-dark(#b04110, #d95926)", // 2 orange
+    "light-dark(#006b44, #199e70)", // 3 aqua
+    "light-dark(#814800, #c98500)", // 4 yellow
+    "light-dark(#af3c67, #d55181)", // 5 magenta
+    "light-dark(#278723, #008300)", // 6 green
+    "light-dark(#574b9f, #9085e9)", // 7 violet
+    "light-dark(#9f3337, #e66767)", // 8 red
+] as const;
 
 /** Sequential blue ramp for magnitude on the heatmap, starting near the surface color. */
 const SEQUENTIAL = [
@@ -650,7 +650,6 @@ export function ColumnChart({
                             dataKey={one.key}
                             name={one.name}
                             fill={one.color}
-                            stroke={stacked ? "var(--card)" : undefined}
                             stackId={stacked ? "stack" : undefined}
                             radius={stacked ? undefined : [4, 4, 0, 0]}
                             maxBarSize={24}
