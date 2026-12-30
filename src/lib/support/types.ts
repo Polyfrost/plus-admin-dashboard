@@ -226,6 +226,7 @@ export interface StaffMessage {
     draft_state: DraftState | null;
     draft_actions: DraftActions | null;
     awaiting_choice: boolean;
+    reply_to_id?: number | null;
     on_discord: boolean;
     attachment_ids: string[];
     created_at: string;
@@ -579,6 +580,22 @@ export interface PostMessage {
     as_helper?: boolean;
     triage?: boolean;
     image_ids?: string[];
+    reply_to_id?: number;
+}
+
+export interface MyLanguages {
+    languages: string[];
+}
+
+export interface MessageTranslation {
+    message_id: number;
+    source_language: string;
+    content: string;
+}
+
+export interface TicketTranslations {
+    translations: MessageTranslation[];
+    pending: boolean;
 }
 
 export interface PostedMessage {

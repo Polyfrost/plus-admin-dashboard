@@ -36,8 +36,9 @@ import {
     useMacros,
     useSuggestions,
 } from "./composer/api";
-import { setResolveSender } from "./composer/bridge";
+import { replyTarget, setReplyTarget, setResolveSender, useReplyTarget } from "./composer/bridge";
 import { dataNumber, dataString } from "./timeline/lib";
+import { canReplyTo, quoteAuthor, quoteSnippet } from "./timeline/Quote";
 import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer/Handover";
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
 import { MentionMenu, insertMention, mentionAt, useMentionStaff } from "./composer/MentionMenu";
@@ -107,6 +108,8 @@ export function Composer() {
     const [mentionClosed, setMentionClosed] = useState<string | null>(null);
     const [mentionActive, setMentionActive] = useState(0);
     const mentionId = useId();
+    const replyToId = useReplyTarget(ticket.id);
+    const replyTo = replyToId === null ? undefined : ticket.messages.find((message) => message.id === replyToId && canReplyTo(message, ticket));
     const images = usePendingImages(session, ticket.id);
     const fileRef = useRef<HTMLInputElement>(null);
     const dragDepth = useRef(0);
@@ -262,6 +265,7 @@ export function Composer() {
         if (out.triage) body.triage = true;
         if (out.macroId) body.macro_id = out.macroId;
         if (out.imageIds.length > 0) body.image_ids = out.imageIds;
+        if (out.fromBox && replyTo) body.reply_to_id = replyTo.id;
         let posted;
         try {
             posted = await postMessage(session, ticket.id, body);
@@ -271,6 +275,7 @@ export function Composer() {
         }
         if (out.fromBox) {
             if (textRef.current.trim() === out.content) composer.setText("");
+            if (replyTarget(ticket.id) === replyToId) setReplyTarget(ticket.id, null);
             if (out.imageIds.length > 0) images.clear(out.imageIds);
             setMacro(null);
         }
@@ -590,7 +595,7 @@ export function Composer() {
               : helperOnly
                 ? { icon: <Eye />, text: `${player} sees this as a helper reply`, warn: false }
                 : ticket.ownership === "agent"
-                  ? { icon: <Eye />, text: `${player} sees this. Sending takes the ticket from ${agent}.`, warn: true }
+                  ? { icon: <Eye />, text: `${player} sees this. ${agent} is handling the ticket.`, warn: true }
                   : { icon: <Eye />, text: discordOnly ? `${player} sees this in their Discord DMs` : `${player} sees this`, warn: false };
 
     const placeholder =
@@ -706,6 +711,26 @@ export function Composer() {
                     <Lock className="size-3.5 shrink-0" aria-hidden />
                     This ticket is closed, so replies can't be sent. Notes still work.
                 </p>
+            )}
+            {replyTo && (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <Reply className="size-3.5 shrink-0" aria-hidden />
+                    <span className="shrink-0">
+                        Replying to <b className="font-medium text-foreground">{quoteAuthor(replyTo, ticket)}</b>
+                    </span>
+                    <span className="min-w-0 truncate">{quoteSnippet(replyTo)}</span>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="Don't reply to that message"
+                        title="Don't reply to that message"
+                        disabled={locked}
+                        onClick={() => setReplyTarget(ticket.id, null)}
+                    >
+                        <X />
+                    </Button>
+                </div>
             )}
             <PendingImages
                 images={images.images}
