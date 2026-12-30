@@ -44,7 +44,7 @@ import { ENV_OPTIONS, meKey, signOut, useMe, useSession } from "@/lib/session";
 import { finishMicrosoftSignIn, isMicrosoftCallback } from "@/lib/microsoft";
 import { NAV, hasAny, toHex } from "@/lib/permissions";
 import { supportAccess } from "@/lib/support/access";
-import { useSupportQuery, ticketPath } from "@/lib/support/api";
+import { useSupportQuery } from "@/lib/support/api";
 import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
 import { lastQueueSearch } from "@/components/support/queue/search";
 import { Breadcrumbs, type Crumb } from "@/components/Breadcrumbs";
@@ -52,6 +52,7 @@ import type { IssueDetail, ViewList } from "@/lib/issues-api";
 import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges, type NavBadge } from "@/components/support/TopBarStatus";
 import { PublicNameItem } from "@/components/support/ticket/composer/PublicName";
+import { useTicketQuery } from "@/components/support/ticket/detail";
 import { cn } from "@/lib/utils";
 import { useTrackedAlert } from "@/components/players/TrackedPanel";
 import { SignIn } from "@/components/SignIn";
@@ -421,9 +422,7 @@ function useExtraCrumbs(pathname: string, permissions: bigint): Crumb[] {
     });
     const ticketId = pathname.match(/^\/support\/tickets\/([^/]+)\/?$/)?.[1] ?? null;
     const incidentId = pathname.match(/^\/support\/incidents\/([^/]+)\/?$/)?.[1] ?? null;
-    const ticket = useSupportQuery<{ number?: number }>(["ticket", ticketId], ticketId ? ticketPath(ticketId) : null, {
-        enabled: false,
-    });
+    const ticket = useTicketQuery(ticketId, { enabled: false });
     const incident = useSupportQuery<{ title?: string }>(
         ["incident", incidentId],
         incidentId ? `/admin/support/incidents/${incidentId}` : null,
