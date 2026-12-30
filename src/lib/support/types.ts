@@ -575,6 +575,21 @@ export interface PostMessage {
     reply_to_id?: number;
 }
 
+export interface MyLanguages {
+    languages: string[];
+}
+
+export interface MessageTranslation {
+    message_id: number;
+    source_language: string;
+    content: string;
+}
+
+export interface TicketTranslations {
+    translations: MessageTranslation[];
+    pending: boolean;
+}
+
 export interface PostedMessage {
     message: StaffMessage;
     attachments?: StaffAttachment[];

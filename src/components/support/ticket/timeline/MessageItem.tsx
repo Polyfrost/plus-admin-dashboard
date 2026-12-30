@@ -53,6 +53,7 @@ import { Quote, canReplyTo, messageAnchor, quoteAuthor } from "@/components/supp
 import { MediaPreviews, Nodes, RichText, mediaLinks, onlyMedia, previewedFileIds, useDiscordNodes } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
+import { Translation } from "@/components/support/ticket/timeline/Translation";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
 import {
     AlertDialog,
@@ -430,6 +431,7 @@ function ContactMessage({
                 !(onlyMedia(nodes) && !message.deleted_at) && <Bubble message={message} tone="contact" nodes={nodes} names={names} />
             )}
             {media && <MediaPreviews media={links} files={attached} onOpenFile={onOpenFile} />}
+            <Translation message={message} ticket={ticket} />
             {original}
             <Files
                 ticket={ticket}
@@ -524,6 +526,7 @@ function TeamMessage({
                     names={names}
                 />
             )}
+            {!editing && <Translation message={message} ticket={ticket} />}
             {original}
             <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
             {extras.resolved && <ResolvedMark resolved={extras.resolved} />}

@@ -295,7 +295,8 @@ export const LANGUAGES: Record<string, string> = {
 
 export function languageLabel(code: string | null | undefined): string {
     if (!code) return "Unknown";
-    return LANGUAGES[code] ?? code;
+    if (LANGUAGES[code]) return LANGUAGES[code];
+    return /^[a-z]{2,3}$/.test(code) ? (new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code) : code;
 }
 
 export function slotLabel(slot: number): string {
