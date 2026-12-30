@@ -81,11 +81,58 @@ export async function pointWorkerAt(api: string): Promise<void> {
     await navigator.serviceWorker.register(workerUrl(api), { scope: WORKER_SCOPE });
 }
 
+function answerWorker(event: MessageEvent) {
+    const port = event.ports[0];
+    if (!port) return;
+    if (event.data?.type === "support:where") {
+        port.postMessage({ path: location.hash.slice(1).split("?")[0], focused: document.hasFocus() });
+    }
+    if (event.data?.type === "support:open" && typeof event.data.hash === "string" && event.data.hash.startsWith("#/")) {
+        location.hash = event.data.hash;
+        port.postMessage(true);
+    }
+}
+
 export function useWorkerApi(api: string) {
     useEffect(() => {
         if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
         void pointWorkerAt(api).catch(() => undefined);
     }, [api]);
+    useEffect(() => {
+        if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+        const { serviceWorker } = navigator;
+        serviceWorker.addEventListener("message", answerWorker);
+        return () => serviceWorker.removeEventListener("message", answerWorker);
+    }, []);
+}
+
+const WANTED = "support.push.wanted";
+
+export function setPushWanted(wanted: boolean) {
+    try {
+        if (wanted) localStorage.setItem(WANTED, "1");
+        else localStorage.removeItem(WANTED);
+    } catch {
+        return;
+    }
+}
+
+function pushWanted(): boolean {
+    try {
+        return localStorage.getItem(WANTED) === "1";
+    } catch {
+        return false;
+    }
+}
+
+/** The subscription this browser should have: renewed when the server's key changed or the browser dropped it. */
+export async function keepSubscription(key: string | null, api: string): Promise<PushSubscription | null> {
+    if (Notification.permission !== "granted") return null;
+    const existing = await currentSubscription();
+    if (!existing && !pushWanted()) return null;
+    if (key && (!existing || !matchesKey(existing, key))) return subscribeBrowser(key, api);
+    if (existing) await pointWorkerAt(api).catch(() => undefined);
+    return existing;
 }
 
 export async function subscribeBrowser(key: string, api: string): Promise<PushSubscription> {

@@ -92,6 +92,51 @@ async function refreshBadge(origin) {
     }
 }
 
+// client.url can keep the address the tab was opened with, so hash routes have to be asked for.
+function ask(client, message) {
+    return new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => resolve(null), 300);
+        channel.port1.onmessage = (event) => {
+            clearTimeout(timer);
+            channel.port1.close();
+            resolve(event.data);
+        };
+        client.postMessage(message, [channel.port2]);
+    });
+}
+
+async function openTabs() {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const sameOrigin = windows.filter((client) => client.url.startsWith(self.location.origin));
+    return Promise.all(sameOrigin.map(async (client) => ({ client, at: await ask(client, { type: "support:where" }) })));
+}
+
+const shows = (tab, target) => !!tab.at && tab.at.path === new URL(target).hash.slice(1).split("?")[0];
+
+function tagOf(payload) {
+    if (typeof payload.tag === "string" && payload.tag) return payload.tag;
+    if (payload.link_approval_id) return "support-link-" + payload.link_approval_id;
+    if (payload.alert_id) return "support-alert-" + payload.alert_id;
+    if (payload.ticket_id) return "support-ticket-" + payload.ticket_id;
+    return null;
+}
+
+// Safari ends the subscription when a push shows nothing, also with the panel in focus.
+const mustShow = () => /safari/i.test(self.navigator.userAgent) && !/chrom|android|edg/i.test(self.navigator.userAgent);
+
+async function showPush(payload, title, options) {
+    const watching = payload.ticket_id && !payload.link_approval_id;
+    if (watching && (await openTabs()).some((tab) => tab.at && tab.at.focused && shows(tab, options.data.url))) {
+        if (!mustShow()) return;
+        const tag = "support-seen";
+        await self.registration.showNotification(title, { ...options, tag, renotify: false, silent: true });
+        for (const shown of await self.registration.getNotifications({ tag })) shown.close();
+        return;
+    }
+    await self.registration.showNotification(title, options);
+}
+
 self.addEventListener("push", (event) => {
     const payload = readPayload(event);
     const title = typeof payload.title === "string" && payload.title ? payload.title : "Poly+ Support";
@@ -104,25 +149,22 @@ self.addEventListener("push", (event) => {
         data,
     };
     if (actions.length > 0) options.actions = actions.map((action) => ({ action: action.action, title: action.title }));
-    if (typeof payload.tag === "string" && payload.tag) {
-        options.tag = payload.tag;
+    const tag = tagOf(payload);
+    if (tag) {
+        options.tag = tag;
         options.renotify = true;
     }
-    event.waitUntil(Promise.all([self.registration.showNotification(title, options), setBadge(payload.badge)]));
+    event.waitUntil(Promise.all([showPush(payload, title, options), setBadge(payload.badge)]));
 });
 
 async function openTarget(target) {
-    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const sameOrigin = windows.filter((client) => client.url.startsWith(self.location.origin));
-    const client =
-        sameOrigin.find((candidate) => candidate.url.includes("#/support")) ||
-        sameOrigin.find((candidate) => candidate.focused) ||
-        sameOrigin[0];
-    if (client) {
+    const tabs = await openTabs();
+    const tab = tabs.find((candidate) => shows(candidate, target)) || tabs.find((candidate) => candidate.at) || tabs[0];
+    if (tab) {
         try {
-            const focused = await client.focus();
-            const navigated = await (focused || client).navigate(target);
-            if (navigated) return;
+            const client = (await tab.client.focus()) || tab.client;
+            if (tab.at && (await ask(client, { type: "support:open", hash: new URL(target).hash }))) return;
+            if (await client.navigate(target)) return;
         } catch {
             await self.clients.openWindow(target);
             return;
@@ -130,6 +172,29 @@ async function openTarget(target) {
     }
     await self.clients.openWindow(target);
 }
+
+async function renewSubscription(event) {
+    const origin = apiOrigin();
+    const key = event.oldSubscription && event.oldSubscription.options.applicationServerKey;
+    let next = event.newSubscription || (await self.registration.pushManager.getSubscription());
+    if (!next && key) next = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    if (!next || !origin) return;
+    const send = (method, body) =>
+        fetch(origin + "/v1/admin/support/me/push", {
+            method,
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+    await send("POST", next.toJSON());
+    if (event.oldSubscription && event.oldSubscription.endpoint !== next.endpoint) {
+        await send("DELETE", { endpoint: event.oldSubscription.endpoint });
+    }
+}
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+    event.waitUntil(renewSubscription(event));
+});
 
 async function failureText(response) {
     if (response.status === 401) return "Your panel session ended. Open the panel to sign in.";
