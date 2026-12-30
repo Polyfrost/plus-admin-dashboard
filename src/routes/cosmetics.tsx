@@ -272,7 +272,7 @@ function Tile({ unit, selected, onClick }: { unit: CosmeticUnit; selected?: bool
                     aria-hidden
                     className={cn(
                         "absolute top-2 right-2 flex size-5 items-center justify-center rounded-md border",
-                        selected ? "border-primary bg-primary text-primary-foreground" : "bg-background dark:bg-background/80",
+                        selected ? "border-white bg-primary text-primary-foreground dark:border-primary" : "bg-background dark:bg-background/80",
                     )}
                 >
                     {selected && <Check className="size-3.5" />}
