@@ -109,3 +109,13 @@ export function parseShows(raw: string | undefined): AgentShow[] {
     if (!raw) return [];
     return raw.split(",").filter((value): value is AgentShow => AGENT_SHOWS.includes(value as AgentShow));
 }
+
+let last: QueueSearch = {};
+
+export function rememberQueueSearch(search: QueueSearch) {
+    last = search;
+}
+
+export function lastQueueSearch(): QueueSearch {
+    return last;
+}

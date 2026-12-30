@@ -14,6 +14,7 @@ import type { TicketDetail } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
 import { Page } from "@/components/page";
 import { ErrorNote, QueryState, Spinner } from "@/components/support/shared";
+import { lastQueueSearch } from "@/components/support/queue/search";
 import { Composer } from "@/components/support/ticket/Composer";
 import { ResolveDialog } from "@/components/support/ticket/ResolveDialog";
 import { TicketSidebar } from "@/components/support/ticket/Sidebar";
@@ -199,7 +200,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
                 </QueryState>
                 {query.error && (
                     <Button variant="outline" size="sm" className="w-fit" asChild>
-                        <Link to="/support">
+                        <Link to="/support/tickets" search={lastQueueSearch()}>
                             <ArrowLeft />
                             Back to the queue
                         </Link>
@@ -456,7 +457,7 @@ function Removed({ text }: { text: string }) {
                     </Button>
                 )}
                 <Button variant="outline" size="sm" asChild>
-                    <Link to="/support">
+                    <Link to="/support/tickets" search={lastQueueSearch()}>
                         <ArrowLeft />
                         Back to the queue
                     </Link>

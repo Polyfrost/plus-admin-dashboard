@@ -46,6 +46,8 @@ import { NAV, hasAny, toHex } from "@/lib/permissions";
 import { supportAccess } from "@/lib/support/access";
 import { useSupportQuery, ticketPath } from "@/lib/support/api";
 import { useCurrentPageBack, useCurrentPageCrumb } from "@/lib/support/crumbs";
+import { lastQueueSearch } from "@/components/support/queue/search";
+import { Breadcrumbs, type Crumb } from "@/components/Breadcrumbs";
 import type { IssueDetail, ViewList } from "@/lib/issues-api";
 import { issueRef } from "@/components/issues/parts";
 import { useAwayDot, useSupportNavBadges, type NavBadge } from "@/components/support/TopBarStatus";
@@ -398,7 +400,7 @@ const VIEW_NAMES: Record<string, string> = {
     drafts: "Drafts",
 };
 
-function useExtraCrumbs(pathname: string, permissions: bigint): string[] {
+function useExtraCrumbs(pathname: string, permissions: bigint): Crumb[] {
     const tab = useLocation({
         select: (location) => {
             const value = (location.search as Record<string, unknown>).tab;
@@ -428,21 +430,21 @@ function useExtraCrumbs(pathname: string, permissions: bigint): string[] {
         { enabled: false },
     );
     if (/^\/issues\/?$/.test(pathname)) {
-        const ref = issue.data ? [issueRef(issue.data)] : [];
+        const ref = issue.data ? [{ label: issueRef(issue.data) }] : [];
         const name = issueView ? (views.data?.items.find((item) => item.slug === issueView)?.name ?? VIEW_NAMES[issueView]) : null;
-        return name ? [name, ...ref] : ref;
+        return name ? [{ label: name, to: "/issues", search: { view: issueView } }, ...ref] : ref;
     }
-    if (ticketId) return ticket.data?.number !== undefined ? [`#${ticket.data.number}`] : [];
-    if (incidentId) return incident.data?.title ? [incident.data.title] : [];
-    if (pathname.startsWith("/support/settings")) return [SETTINGS_TABS[tab ?? "agent"] ?? "Agent"];
-    if (/^\/support\/tickets\/?$/.test(pathname) && tab === "review" && supportAccess(permissions).view) return ["Review"];
+    if (ticketId) return ticket.data?.number !== undefined ? [{ label: `#${ticket.data.number}` }] : [];
+    if (incidentId) return incident.data?.title ? [{ label: incident.data.title }] : [];
+    if (pathname.startsWith("/support/settings")) return [{ label: SETTINGS_TABS[tab ?? "agent"] ?? "Agent" }];
+    if (/^\/support\/tickets\/?$/.test(pathname) && tab === "review" && supportAccess(permissions).view) return [{ label: "Review" }];
     return [];
 }
 
-function phoneTitle(pathname: string, crumbs: string[]): string | undefined {
+function phoneTitle(pathname: string, crumbs: Crumb[]): string | undefined {
     if (/^\/support\/incidents\/[^/]+\/?$/.test(pathname)) return "Incident";
     if (pathname.startsWith("/support/settings")) return "Support settings";
-    return crumbs[crumbs.length - 1];
+    return crumbs[crumbs.length - 1]?.label;
 }
 
 function TopBar() {
@@ -459,18 +461,18 @@ function TopBar() {
     const isMyStatus = /^\/support\/me\/?$/.test(pathname);
     const back =
         page && allowed && pathname.replace(/\/+$/, "") !== page.to && pathname.startsWith(`${page.to}/`) ? page.to : null;
-    const crumbs: string[] = [];
-    if (isMyStatus) crumbs.push("Support", "My status");
+    const crumbs: Crumb[] = [];
+    if (isMyStatus) crumbs.push({ label: "Support", to: "/support" }, { label: "My status" });
     else if (section) {
-        crumbs.push(section.label);
+        crumbs.push({ label: section.label, to: section.pages.find((p) => hasAny(me.permissions, p.perm))?.to });
         if (page && allowed) {
-            if (page.to === "/support/tickets" && devOnly && extra.length) crumbs.push("Escalated to you");
-            else crumbs.push(page.label);
-            crumbs.push(...(pageCrumb && !onTicket ? [pageCrumb] : extra));
+            const label = page.to === "/support/tickets" && devOnly && extra.length ? "Escalated to you" : page.label;
+            crumbs.push({ label, to: page.to, search: onTicket ? lastQueueSearch() : undefined });
+            crumbs.push(...(pageCrumb && !onTicket ? [{ label: pageCrumb }] : extra));
         }
     }
     const phoneLabel = phoneTitle(pathname, crumbs);
-    if (onTicket && allowed && pageCrumb) crumbs.push(pageCrumb);
+    if (onTicket && allowed && pageCrumb) crumbs.push({ label: pageCrumb });
 
     return (
         <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1.5 border-b bg-background/80 pr-2.5 pl-2 backdrop-blur md:gap-2 md:px-4">
@@ -481,7 +483,7 @@ function TopBar() {
             ) : (
                 back && (
                     <Button variant="ghost" size="icon-sm" className="md:hidden" asChild>
-                        <Link to={back} aria-label="Back">
+                        <Link to={back} search={onTicket ? lastQueueSearch() : undefined} aria-label="Back">
                             <ArrowLeft />
                         </Link>
                     </Button>
@@ -490,25 +492,7 @@ function TopBar() {
             <SidebarTrigger className={cn("md:-ml-1", (back || pageBack) && "max-md:hidden")} />
             <Separator orientation="vertical" className="mr-1 max-md:hidden data-vertical:self-center data-[orientation=vertical]:h-4" />
             <span className="min-w-0 truncate text-[15px] font-semibold md:hidden">{phoneLabel}</span>
-            <nav
-                aria-label="Breadcrumb"
-                className="flex min-w-0 items-center text-sm whitespace-nowrap text-muted-foreground max-md:hidden"
-            >
-                {crumbs.map((crumb, index) =>
-                    index === crumbs.length - 1 ? (
-                        <span key={index} className="truncate text-foreground" title={crumb} aria-current="page">
-                            {crumb}
-                        </span>
-                    ) : (
-                        <span key={index} className="contents">
-                            <span>{crumb}</span>
-                            <span className="mx-2" aria-hidden>
-                                /
-                            </span>
-                        </span>
-                    ),
-                )}
-            </nav>
+            <Breadcrumbs crumbs={crumbs} />
             <div id="topbar-actions" className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-2" />
         </header>
     );
