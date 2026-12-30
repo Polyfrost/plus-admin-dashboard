@@ -3,8 +3,8 @@ import { TicketView } from "@/components/support/ticket/TicketView";
 
 export const Route = createFileRoute("/support/tickets/$ticketId")({
     component: TicketRoute,
-    validateSearch: (search: Record<string, unknown>): { file?: "issue" } => ({
-        file: search.file === "issue" ? "issue" : undefined,
+    validateSearch: (search: Record<string, unknown>): { file?: string } => ({
+        file: typeof search.file === "string" && search.file ? search.file : undefined,
     }),
 });
 
