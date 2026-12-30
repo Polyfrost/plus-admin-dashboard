@@ -3,8 +3,13 @@ const THEME_KEY = "theme";
 export type Theme = "system" | "light" | "dark";
 
 export function readTheme(): Theme {
-    const theme = localStorage.getItem(THEME_KEY);
-    return theme === "light" || theme === "dark" ? theme : "system";
+    try {
+        const theme = localStorage.getItem(THEME_KEY);
+        if (theme === "light" || theme === "dark") return theme;
+    } catch {
+        /* storage is blocked */
+    }
+    return "system";
 }
 
 export function setTheme(theme: Theme) {
@@ -16,5 +21,5 @@ export function setTheme(theme: Theme) {
 
 /** A fixed color made for dark surfaces, with its lightness mirrored in the light theme. */
 export function adaptColor(color: string): string {
-    return color.startsWith("#") ? `light-dark(oklch(from ${color} min(1.12 - l, 0.8) c h), ${color})` : color;
+    return color.startsWith("#") ? `light-dark(oklch(from ${color} min(1.06 - l, 0.8) c h), ${color})` : color;
 }

@@ -62,19 +62,19 @@ export const SERIES_COLORS = [
 
 /** Sequential blue ramp for magnitude on the heatmap, starting near the surface color. */
 const SEQUENTIAL = [
-    "light-dark(#cde2fb, #0d366b)",
-    "light-dark(#b7d3f6, #104281)",
-    "light-dark(#9ec5f4, #184f95)",
-    "light-dark(#86b6ef, #1c5cab)",
-    "light-dark(#6da7ec, #256abf)",
-    "light-dark(#5598e7, #2a78d6)",
-    "light-dark(#3987e5, #3987e5)",
-    "light-dark(#1c5cab, #5598e7)",
-    "light-dark(#184f95, #6da7ec)",
-    "light-dark(#104281, #86b6ef)",
-    "light-dark(#0d366b, #9ec5f4)",
-    "light-dark(#0a2a55, #b7d3f6)",
-    "light-dark(#071d3d, #cde2fb)",
+    "light-dark(#b8d0f3, #0d366b)",
+    "light-dark(#a7c8f7, #104281)",
+    "light-dark(#8cb5ef, #184f95)",
+    "light-dark(#72a4e9, #1c5cab)",
+    "light-dark(#5992e2, #256abf)",
+    "light-dark(#4282da, #2a78d6)",
+    "light-dark(#246bc7, #3987e5)",
+    "light-dark(#1c5db2, #5598e7)",
+    "light-dark(#1652a0, #6da7ec)",
+    "light-dark(#10478e, #86b6ef)",
+    "light-dark(#123e78, #9ec5f4)",
+    "light-dark(#153560, #b7d3f6)",
+    "light-dark(#162b48, #cde2fb)",
 ] as const;
 
 /** Chart chrome follows the theme tokens, so it reads in light and dark. */
@@ -104,7 +104,9 @@ export function heatFill(ratio: number): string {
 
 /** Ink for a label sitting inside a heat cell, flipped to clear its fill. */
 export function heatInk(ratio: number): string {
-    return !Number.isFinite(ratio) || ratio < 0.55 ? "light-dark(#0b1220, #e5e7eb)" : "light-dark(#ffffff, #0b1220)";
+    const dark = !Number.isFinite(ratio) || ratio < 0.55 ? "#e5e7eb" : "#0b1220";
+    const light = !Number.isFinite(ratio) || ratio < 0.5 ? "#0b1220" : "#ffffff";
+    return `light-dark(${light}, ${dark})`;
 }
 
 /* ------------------------------------------------------------------ charts */
@@ -124,6 +126,8 @@ function toRows(labels: string[], series: ChartSeries[]) {
  * series clipped to a few pixels of its own width.
  */
 const STATIC = { isAnimationActive: false } as const;
+
+const ACTIVE_DOT = { stroke: "var(--foreground)" };
 
 const tooltipStyle = {
     background: "var(--popover)",
@@ -148,7 +152,7 @@ function chrome({
     formatValue,
     formatTick,
     seriesCount,
-    cursor,
+    cursor = { stroke: "var(--foreground)" },
 }: {
     formatValue: (value: number) => string;
     formatTick: (value: number) => string;
@@ -562,6 +566,7 @@ export function LineChart({
                             fillOpacity={0.15}
                             strokeWidth={2}
                             dot={dot}
+                            activeDot={ACTIVE_DOT}
                             connectNulls={false}
                             {...STATIC}
                         />
@@ -579,6 +584,7 @@ export function LineChart({
                                 stroke={one.color}
                                 strokeWidth={2}
                                 dot={dot}
+                                activeDot={ACTIVE_DOT}
                                 connectNulls={false}
                                 {...STATIC}
                             />
