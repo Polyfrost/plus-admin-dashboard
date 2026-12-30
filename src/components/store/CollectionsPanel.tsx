@@ -59,7 +59,7 @@ export function CollectionsPanel() {
                         return (
                             <tr key={collection.id}>
                                 <td className="w-16">
-                                    <div className="size-12 overflow-hidden rounded-md bg-muted">
+                                    <div className="size-12 overflow-hidden rounded-md bg-artwork">
                                         {image && <img src={image} alt="" loading="lazy" className="size-full object-cover" />}
                                     </div>
                                 </td>
@@ -173,7 +173,7 @@ function CollectionForm({ initial, onClose }: { initial?: Collection; onClose: (
                         }}
                     />
                 </Field>
-                {shown && <img src={shown} alt="Collection image" className="size-20 shrink-0 rounded-md bg-muted object-cover" />}
+                {shown && <img src={shown} alt="Collection image" className="size-20 shrink-0 rounded-md bg-artwork object-cover" />}
             </div>
             <Field label="Description" help={initial ? "The backend keeps the old one when this is empty" : undefined}>
                 <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />

@@ -10,6 +10,11 @@
   opacity: pow(--value(integer) / 100, var(--opacity-curve));
 }
 
+/* Backs cosmetic artwork, which is often white and drawn for a dark surface. */
+@theme {
+  --color-artwork: oklch(0.299 0.014 245);
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
@@ -91,11 +96,11 @@
 
 /* Status colors, dark enough to match the contrast their dark theme shades have. */
 :root:not(.dark) {
-  --color-amber-400: oklch(0.36 0.08 60);
+  --color-amber-400: oklch(0.33 0.075 60);
   --color-amber-500: oklch(0.29 0.07 60);
   --color-amber-600: oklch(0.36 0.08 60);
   --color-amber-700: oklch(0.31 0.07 60);
-  --color-emerald-400: oklch(0.36 0.08 165);
+  --color-emerald-400: oklch(0.35 0.08 165);
   --color-emerald-500: oklch(0.36 0.08 165);
   --color-emerald-600: oklch(0.36 0.08 165);
   --color-emerald-700: oklch(0.31 0.07 165);

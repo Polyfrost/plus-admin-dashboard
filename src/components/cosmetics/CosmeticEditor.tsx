@@ -286,7 +286,7 @@ function VariantSwitcher({ unit, value, onChange }: { unit: CosmeticUnit; value:
                         v.id === value ? "border-primary bg-primary/10" : "hover:border-foreground/40",
                     )}
                 >
-                    <span className="size-8 overflow-hidden rounded bg-muted">
+                    <span className="size-8 overflow-hidden rounded bg-artwork">
                         {v.cover_url && <img src={v.cover_url} alt="" className="size-full object-contain" />}
                     </span>
                     {variantTitle(v)}
@@ -381,7 +381,7 @@ function Figure({ caption, src, empty }: { caption: string; src: string | null; 
     return (
         <figure className="flex flex-col gap-1">
             {/* Opaque, so a transparent animated preview is never drawn over anything. */}
-            <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border bg-muted text-xs text-muted-foreground">
+            <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border dark bg-muted text-xs text-muted-foreground">
                 {src ? <img src={src} alt={caption} className="size-full object-contain" /> : empty}
             </div>
             <figcaption className="text-xs text-muted-foreground">{caption}</figcaption>
@@ -589,7 +589,7 @@ function VariantList({ unit, value, onChange }: { unit: CosmeticUnit; value: num
                                     onClick={() => onChange(v.id)}
                                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                 >
-                                    <span className="size-10 shrink-0 overflow-hidden rounded bg-muted">
+                                    <span className="size-10 shrink-0 overflow-hidden rounded bg-artwork">
                                         {v.cover_url && <img src={v.cover_url} alt="" className="size-full object-contain" />}
                                     </span>
                                     <span className="flex min-w-0 flex-col">
