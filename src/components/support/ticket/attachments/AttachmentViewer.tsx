@@ -16,8 +16,11 @@ import {
     fetchBlob,
     fileErrorText,
     goneText,
+    isDownloadOnly,
     isImage,
     isText,
+    isVideo,
+    UNCHECKED_FILE,
 } from "@/components/support/ticket/attachments/files";
 import { contactName } from "@/components/support/ticket/timeline/lib";
 import { Button } from "@/components/ui/button";
@@ -51,7 +54,7 @@ function requestKindFor(file: StaffAttachment): RequestKind | null {
     if (name === "latest.log") return "latest_log";
     if (file.kind === "crash_report" || name.startsWith("crash-")) return "crash_report";
     if (name.includes("launcher")) return "launcher_log";
-    if (isImage(file)) return "screenshot";
+    if (isImage(file) || isVideo(file)) return "screenshot";
     return null;
 }
 
@@ -166,7 +169,7 @@ function ViewerBody({
             </SheetHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
                 {ticket.attachments.length > 1 && <FileTabs ticket={ticket} file={file} onSwitch={onSwitch} />}
-                {discord && !gone && (
+                {discord && !gone && !isDownloadOnly(file) && (
                     <div className="flex items-start gap-2.5 rounded-xl bg-card p-3 shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)]">
                         <DiscordMark className="mt-px size-4 shrink-0" />
                         <div className="flex flex-col gap-0.5">
@@ -179,11 +182,11 @@ function ViewerBody({
                     <Gone ticket={ticket} file={file} sender={sender} />
                 ) : isText(file) ? (
                     <TextFile file={file} onLines={setLineCount} onQuote={setQuote} />
-                ) : isImage(file) ? (
-                    <ImageFile file={file} />
+                ) : isImage(file) || isVideo(file) ? (
+                    <MediaFile file={file} />
                 ) : (
                     <Notice icon={<FileText />} title="This file can't be shown here">
-                        Download it to open it.
+                        {UNCHECKED_FILE}
                     </Notice>
                 )}
             </div>
@@ -197,7 +200,7 @@ function ViewerBody({
                     )}
                     <Button variant="outline" size="sm" onClick={() => void download()} disabled={downloading}>
                         {downloading ? <Spinner /> : <Download />}
-                        {discord ? "Download scrubbed copy" : "Download"}
+                        {discord && isText(file) ? "Download scrubbed copy" : "Download"}
                     </Button>
                     {canQuote && isText(file) && (
                         <Button
@@ -304,10 +307,11 @@ function useFileQuery<T>(file: StaffAttachment, part: string, load: () => Promis
     });
 }
 
-function ImageFile({ file }: { file: StaffAttachment }) {
+function MediaFile({ file }: { file: StaffAttachment }) {
     const session = useSession();
     const query = useFileQuery(file, "blob", () => fetchBlob(session, contentPath(file.id)));
     const [url, setUrl] = useState<string | null>(null);
+    const [broken, setBroken] = useState(false);
     useEffect(() => {
         if (!query.data) return;
         const next = URL.createObjectURL(query.data);
@@ -317,9 +321,27 @@ function ImageFile({ file }: { file: StaffAttachment }) {
     if (query.isPending) return <Loading />;
     if (query.error) return <FileError error={query.error} onRetry={() => void query.refetch()} />;
     if (!url) return <Loading />;
+    if (broken) {
+        return (
+            <Notice icon={<FileText />} title={`The ${isVideo(file) ? "video" : "image"} can't be shown here`}>
+                Download it to open it.
+            </Notice>
+        );
+    }
     return (
         <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto">
-            <img src={url} alt={file.file_name} className="h-auto max-w-full rounded-lg bg-muted" />
+            {isVideo(file) ? (
+                <video
+                    src={url}
+                    controls
+                    playsInline
+                    onError={() => setBroken(true)}
+                    aria-label={`Video: ${file.file_name}`}
+                    className="max-h-full max-w-full rounded-lg bg-muted"
+                />
+            ) : (
+                <img src={url} alt={file.file_name} onError={() => setBroken(true)} className="h-auto max-w-full rounded-lg bg-muted" />
+            )}
         </div>
     );
 }

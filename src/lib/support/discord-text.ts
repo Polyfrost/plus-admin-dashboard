@@ -18,7 +18,7 @@ const TOKEN =
 
 const MEDIA_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
-const VIDEO_FILE = /\.(mp4|webm)$/i;
+const VIDEO_FILE = /\.(mp4|mov|webm)$/i;
 
 function trimUrl(raw: string): { url: string; rest: string } {
     let url = raw;
@@ -210,6 +210,12 @@ export function discordMedia(url: string): DiscordMedia | null {
     if (IMAGE_FILE.test(parsed.pathname)) return { kind: "image", url: parsed.href, name: name || "image" };
     if (VIDEO_FILE.test(parsed.pathname)) return { kind: "video", url: parsed.href, name: name || "video" };
     return null;
+}
+
+/** Discord signs file links with their end time, in hex seconds. */
+export function discordLinkExpired(url: string, now = Date.now()): boolean {
+    const end = parseInt(new URL(url).searchParams.get("ex") ?? "", 16);
+    return end * 1000 <= now;
 }
 
 export function formatDiscordTime(at: number, style: string | null): string {

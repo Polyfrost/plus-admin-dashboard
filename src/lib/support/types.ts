@@ -280,6 +280,7 @@ export interface StaffAttachment {
     content_type: string;
     size_bytes: number;
     redacted: boolean;
+    download_only?: boolean;
     ready: boolean;
     gone_at: string | null;
     created_at: string;

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+    discordLinkExpired,
     discordLinks,
     discordMedia,
     formatDiscordTime,
@@ -218,7 +219,9 @@ function MediaItem({ media, file, onOpenFile }: { media: DiscordMedia; file: Sta
             <div className="flex flex-col gap-1 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                     <ImageOff className="size-3.5 shrink-0" aria-hidden />
-                    No preview. The link may have expired.
+                    {discordLinkExpired(media.url)
+                        ? "This Discord link has expired. Ask for the file itself."
+                        : "No preview. The link may have expired."}
                 </span>
                 {caption}
             </div>

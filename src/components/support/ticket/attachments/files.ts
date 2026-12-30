@@ -31,12 +31,24 @@ export function fileErrorText(error: unknown): string {
 const TEXT_EXTENSIONS = /\.(log|txt|json|json5|toml|yml|yaml|cfg|conf|properties|ini|csv|md|xml)$/i;
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp)$/i;
 
+const VIDEO_EXTENSIONS = /\.(mp4|mov|webm)$/i;
+
+export const UNCHECKED_FILE = "Sent by a player and not checked. Only open it if you know what it is.";
+
+export function isVideo(file: StaffAttachment): boolean {
+    return !file.download_only && (file.content_type.startsWith("video/") || VIDEO_EXTENSIONS.test(file.file_name));
+}
+
 export function isImage(file: StaffAttachment): boolean {
-    return file.kind === "screenshot" || file.content_type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.file_name);
+    return !file.download_only && !isVideo(file) && (file.content_type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.file_name));
+}
+
+export function isDownloadOnly(file: StaffAttachment): boolean {
+    return !isImage(file) && !isVideo(file) && !isText(file);
 }
 
 export function isText(file: StaffAttachment): boolean {
-    if (isImage(file)) return false;
+    if (file.download_only || isImage(file) || isVideo(file)) return false;
     return (
         file.kind === "log" ||
         file.kind === "crash_report" ||
