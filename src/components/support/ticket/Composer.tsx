@@ -265,7 +265,7 @@ export function Composer() {
         if (out.triage) body.triage = true;
         if (out.macroId) body.macro_id = out.macroId;
         if (out.imageIds.length > 0) body.image_ids = out.imageIds;
-        if (out.fromBox && replyTo) body.reply_to_id = replyTo.id;
+        if (replyTo) body.reply_to_id = replyTo.id;
         let posted;
         try {
             posted = await postMessage(session, ticket.id, body);
@@ -273,9 +273,9 @@ export function Composer() {
             if (out.imageIds.length > 0 && isSupportError(caught, "image_missing")) images.reuploadAll();
             throw caught;
         }
+        if (replyTarget(ticket.id) === replyToId) setReplyTarget(ticket.id, null);
         if (out.fromBox) {
             if (textRef.current.trim() === out.content) composer.setText("");
-            if (replyTarget(ticket.id) === replyToId) setReplyTarget(ticket.id, null);
             if (out.imageIds.length > 0) images.clear(out.imageIds);
             setMacro(null);
         }

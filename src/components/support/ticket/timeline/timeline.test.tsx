@@ -133,7 +133,7 @@ describe("messages", () => {
     });
 
     it("explains a message with nothing to show", () => {
-        expect(missingText(message({ content: " " }), 0)).toMatch(/^Empty message/);
+        expect(missingText(message({ content: " " }), 0)).toMatch(/^No text and no file/);
         expect(missingText(message({ attachment_ids: ["a"] }), 1)).toBeNull();
         expect(missingText(message({ content: "hi" }), 0)).toBeNull();
     });
