@@ -92,13 +92,14 @@ function visibleTabs(access: SupportAccess): QueueTab[] {
     return tabs;
 }
 
-function paramsFor(tab: QueueTab, search: QueueSearch): ListParams | null {
+export function paramsFor(tab: QueueTab, search: QueueSearch): ListParams | null {
     const filters: ListParams = {
         category: search.category,
         project: search.project,
         incident: search.incident,
         assignee: search.assignee,
         tag: search.tag,
+        exclude_tags: search.exclude_tags,
         source: search.source,
         language: search.language,
         q: search.q?.trim() || undefined,

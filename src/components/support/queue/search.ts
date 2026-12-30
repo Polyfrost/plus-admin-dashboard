@@ -71,6 +71,7 @@ export interface QueueSearch {
     incident?: string;
     assignee?: number;
     tag?: string;
+    exclude_tags?: string;
     source?: Channel;
     language?: string;
     q?: string;
@@ -97,12 +98,23 @@ export function validateQueueSearch(search: Record<string, unknown>): QueueSearc
         incident: text(search.incident),
         assignee: Number.isInteger(assignee) && assignee > 0 ? assignee : undefined,
         tag: text(search.tag),
+        exclude_tags: text(search.exclude_tags),
         source: SOURCES.find((value) => value === source),
         language: text(search.language),
         q: typeof search.q === "string" && search.q.trim() ? search.q : undefined,
         shows: text(search.shows),
         ownership,
     };
+}
+
+export function toggleListed(raw: string | undefined, value: string): string | undefined {
+    const list = parseList(raw);
+    const next = list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+    return next.join(",") || undefined;
+}
+
+export function parseList(raw: string | undefined): string[] {
+    return (raw ?? "").split(",").map((item) => item.trim()).filter(Boolean);
 }
 
 export function parseShows(raw: string | undefined): AgentShow[] {

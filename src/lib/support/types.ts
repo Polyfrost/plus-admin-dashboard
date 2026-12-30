@@ -539,6 +539,7 @@ export interface TicketQuery {
     project?: string;
     incident?: string;
     tag?: string;
+    exclude_tags?: string;
     watching?: "true";
     source?: Channel;
     language?: string;
