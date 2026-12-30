@@ -271,6 +271,12 @@ export interface DraftSent {
     approval_ids?: string[];
 }
 
+export interface LogNotes {
+    notes: { line: number; reason: string }[];
+    partial: boolean;
+    created_at: string;
+}
+
 export interface StaffAttachment {
     id: string;
     message_id: number;
