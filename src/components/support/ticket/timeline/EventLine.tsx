@@ -41,6 +41,7 @@ import {
     User,
     Undo2,
     Wand2,
+    X,
 } from "lucide-react";
 import {
     REQUEST_LABELS,
@@ -486,6 +487,7 @@ export function describe(
             const resolvedAs = data.resolved === true ? dataString(data, "resolved_as") : null;
             const resolved = resolvedAs ? ` and resolved the ticket as ${resolvedText(resolvedAs, dataString(data, "resolved_detail"))}` : "";
             if (outcome === "suggested") return { icon: <Wand2 />, text: `${rule} suggested a reply. It wasn't sent.` };
+            if (outcome === "dismissed") return { icon: <X />, text: `${actor ?? "Staff"} dismissed a suggested reply` };
             if (outcome === "sent") return { icon: <Wand2 />, text: `${rule} sent an automatic reply${resolved}` };
             if (outcome === "accepted") return { icon: <Wand2 />, text: `${actor ?? "Staff"} sent a reply ${name ? `the rule ${name}` : "a rule"} suggested${resolved}` };
             if (resolvedAs) return { icon: <Wand2 />, text: `${rule} resolved the ticket as ${resolvedText(resolvedAs, dataString(data, "resolved_detail"))}` };
