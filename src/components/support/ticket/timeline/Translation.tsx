@@ -42,6 +42,7 @@ export function Translation({ message, ticket }: { message: StaffMessage; ticket
     const { data } = useQuery({
         queryKey: supportKey(session.env, "translations", ticket.id, translationVersion(ticket.messages)),
         queryFn: () => supportRequest<TicketTranslations>(session, "POST", ticketPath(ticket.id, "/translations")),
+        enabled: true,
         staleTime: Infinity,
         retry: false,
         placeholderData: keepPreviousData,

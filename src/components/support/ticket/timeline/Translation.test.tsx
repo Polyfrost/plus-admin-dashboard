@@ -1,7 +1,15 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import type { StaffMessage } from "@/lib/support/types";
-import { TranslatedText, translationFor, translationVersion } from "./Translation";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StaffMessage, TicketDetail } from "@/lib/support/types";
+import { TranslatedText, Translation, translationFor, translationVersion } from "./Translation";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ useSession: () => ({ env: "test" }), apiFetch: request }));
+
+afterEach(cleanup);
 
 const message = (over: Partial<StaffMessage>) =>
     ({
@@ -34,5 +42,16 @@ describe("translations", () => {
         expect(translationVersion([message({}), message({ id: 2, internal: true })])).toBe(before);
         expect(translationVersion([message({}), message({ id: 2 })])).not.toBe(before);
         expect(translationVersion([message({ edited_at: "2026-01-01T00:00:00Z" })])).not.toBe(before);
+    });
+
+    it("load although the app turns queries off by default", async () => {
+        request.mockImplementation(async () => new Response(JSON.stringify(data)));
+        const ticket = { id: "t1", messages: [message({})] } as TicketDetail;
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}>
+                <Translation message={ticket.messages[0]} ticket={ticket} />
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText("<i>hello</i>")).toBeTruthy();
     });
 });
