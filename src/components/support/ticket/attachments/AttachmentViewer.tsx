@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog as SheetPrimitive } from "radix-ui";
-import { ChevronDown, ChevronUp, Copy, Download, FileText, FileX, Image, Lock, Plus, Search, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Download, FileText, FileX, Image, Lock, Plus, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
 import { errorText, supportKey, supportRequest, supportText, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { bytes, atClock } from "@/lib/support/format";
-import type { Channel, RequestKind, StaffAttachment, TicketDetail } from "@/lib/support/types";
+import type { Channel, LogNotes, RequestKind, StaffAttachment, TicketDetail } from "@/lib/support/types";
 import { DiscordMark, Spinner, useInsetLeft } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import {
@@ -16,17 +16,21 @@ import {
     fetchBlob,
     fileErrorText,
     goneText,
+    isDownloadOnly,
     isImage,
     isText,
+    isVideo,
+    UNCHECKED_FILE,
 } from "@/components/support/ticket/attachments/files";
+import { LEVEL_CLASS, logLevels, type LogLevel } from "@/components/support/ticket/attachments/log-levels";
 import { contactName } from "@/components/support/ticket/timeline/lib";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
-const MAX_LINES = 50_000;
+const LINE_HEIGHT = 20;
+const OVERSCAN = 20;
+const UNMEASURED_HEIGHT = 800;
 const REDACTED = /(<(?:removed|user|ip|email|token|uuid|path)>)/g;
-const ERROR_LINE = /\b(ERROR|FATAL|Caused by)\b|Exception\b|EXCEPTION_/;
-const STACK_LINE = /^\s+(at |\.\.\. \d+ more)/;
 
 const REDACTION_NAMES: Record<string, [string, string]> = {
     removed: ["access token", "access tokens"],
@@ -51,7 +55,7 @@ function requestKindFor(file: StaffAttachment): RequestKind | null {
     if (name === "latest.log") return "latest_log";
     if (file.kind === "crash_report" || name.startsWith("crash-")) return "crash_report";
     if (name.includes("launcher")) return "launcher_log";
-    if (isImage(file)) return "screenshot";
+    if (isImage(file) || isVideo(file)) return "screenshot";
     return null;
 }
 
@@ -166,7 +170,7 @@ function ViewerBody({
             </SheetHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
                 {ticket.attachments.length > 1 && <FileTabs ticket={ticket} file={file} onSwitch={onSwitch} />}
-                {discord && !gone && (
+                {discord && !gone && !isDownloadOnly(file) && (
                     <div className="flex items-start gap-2.5 rounded-xl bg-card p-3 shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)]">
                         <DiscordMark className="mt-px size-4 shrink-0" />
                         <div className="flex flex-col gap-0.5">
@@ -179,11 +183,11 @@ function ViewerBody({
                     <Gone ticket={ticket} file={file} sender={sender} />
                 ) : isText(file) ? (
                     <TextFile file={file} onLines={setLineCount} onQuote={setQuote} />
-                ) : isImage(file) ? (
-                    <ImageFile file={file} />
+                ) : isImage(file) || isVideo(file) ? (
+                    <MediaFile file={file} />
                 ) : (
                     <Notice icon={<FileText />} title="This file can't be shown here">
-                        Download it to open it.
+                        {UNCHECKED_FILE}
                     </Notice>
                 )}
             </div>
@@ -197,7 +201,7 @@ function ViewerBody({
                     )}
                     <Button variant="outline" size="sm" onClick={() => void download()} disabled={downloading}>
                         {downloading ? <Spinner /> : <Download />}
-                        {discord ? "Download scrubbed copy" : "Download"}
+                        {discord && isText(file) ? "Download scrubbed copy" : "Download"}
                     </Button>
                     {canQuote && isText(file) && (
                         <Button
@@ -304,10 +308,11 @@ function useFileQuery<T>(file: StaffAttachment, part: string, load: () => Promis
     });
 }
 
-function ImageFile({ file }: { file: StaffAttachment }) {
+function MediaFile({ file }: { file: StaffAttachment }) {
     const session = useSession();
     const query = useFileQuery(file, "blob", () => fetchBlob(session, contentPath(file.id)));
     const [url, setUrl] = useState<string | null>(null);
+    const [broken, setBroken] = useState(false);
     useEffect(() => {
         if (!query.data) return;
         const next = URL.createObjectURL(query.data);
@@ -317,9 +322,27 @@ function ImageFile({ file }: { file: StaffAttachment }) {
     if (query.isPending) return <Loading />;
     if (query.error) return <FileError error={query.error} onRetry={() => void query.refetch()} />;
     if (!url) return <Loading />;
+    if (broken) {
+        return (
+            <Notice icon={<FileText />} title={`The ${isVideo(file) ? "video" : "image"} can't be shown here`}>
+                Download it to open it.
+            </Notice>
+        );
+    }
     return (
         <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto">
-            <img src={url} alt={file.file_name} className="h-auto max-w-full rounded-lg bg-muted" />
+            {isVideo(file) ? (
+                <video
+                    src={url}
+                    controls
+                    playsInline
+                    onError={() => setBroken(true)}
+                    aria-label={`Video: ${file.file_name}`}
+                    className="max-h-full max-w-full rounded-lg bg-muted"
+                />
+            ) : (
+                <img src={url} alt={file.file_name} onError={() => setBroken(true)} className="h-auto max-w-full rounded-lg bg-muted" />
+            )}
         </div>
     );
 }
@@ -337,7 +360,7 @@ function TextFile({
     const query = useFileQuery(file, "text", () => supportText(session, contentPath(file.id)));
     if (query.isPending) return <Loading />;
     if (query.error) return <FileError error={query.error} onRetry={() => void query.refetch()} />;
-    return <TextView text={query.data ?? ""} discord={file.storage === "discord_ref"} onLines={onLines} onQuote={onQuote} />;
+    return <TextView file={file} text={query.data ?? ""} discord={file.storage === "discord_ref"} onLines={onLines} onQuote={onQuote} />;
 }
 
 function Loading() {
@@ -383,46 +406,36 @@ function redactionSummary(text: string): string | null {
         .join(", ");
 }
 
-function errorRows(lines: string[]): number[] {
-    const keep: number[] = [];
-    let inTrace = false;
-    lines.forEach((line, index) => {
-        if (ERROR_LINE.test(line)) {
-            keep.push(index);
-            inTrace = true;
-        } else if (inTrace && STACK_LINE.test(line)) {
-            keep.push(index);
-        } else {
-            inTrace = false;
-        }
-    });
-    return keep;
-}
-
 function TextView({
+    file,
     text,
     discord,
     onLines,
     onQuote,
 }: {
+    file: StaffAttachment;
     text: string;
     discord: boolean;
     onLines: (count: number) => void;
     onQuote: (quote: Quote | null) => void;
 }) {
-    const allLines = useMemo(() => text.split(/\r?\n/), [text]);
-    const lines = useMemo(() => allLines.slice(0, MAX_LINES), [allLines]);
+    const lines = useMemo(() => text.split(/\r?\n/), [text]);
+    const levels = useMemo(() => logLevels(lines), [lines]);
+    const width = useMemo(() => lines.reduce((most, line) => Math.max(most, line.length + 7 * (line.split("\t").length - 1)), 0), [lines]);
     const removed = useMemo(() => redactionSummary(text), [text]);
     const [term, setTerm] = useState("");
     const [cursor, setCursor] = useState(0);
     const [errorsOnly, setErrorsOnly] = useState(false);
     const [picked, setPicked] = useState<{ from: number; to: number } | null>(null);
+    const [target, setTarget] = useState<number | null>(null);
+    const [notes, setNotes] = useState<LogNotes | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
+    const [view, setView] = useState({ top: 0, height: UNMEASURED_HEIGHT });
     const needle = term.toLowerCase();
 
     useEffect(() => {
-        onLines(allLines.length);
-    }, [allLines.length, onLines]);
+        onLines(lines.length);
+    }, [lines.length, onLines]);
 
     const matches = useMemo(() => {
         if (!needle) return [] as Match[];
@@ -439,13 +452,37 @@ function TextView({
     }, [lines, needle]);
 
     const hitLines = useMemo(() => new Set(matches.map((match) => match.line)), [matches]);
-    const visible = useMemo(() => (errorsOnly ? errorRows(lines) : lines.map((_, index) => index)), [errorsOnly, lines]);
+    const reasons = useMemo(() => new Map(notes?.notes.map((note) => [note.line - 1, note.reason])), [notes]);
+    const rows = useMemo(() => logRows(levels, errorsOnly), [levels, errorsOnly]);
     const current = matches.length ? matches[Math.min(cursor, matches.length - 1)] : null;
 
     useEffect(() => {
-        if (!current) return;
-        listRef.current?.querySelector(`[data-line="${current.line}"]`)?.scrollIntoView({ block: "center" });
+        const list = listRef.current;
+        if (!list) return;
+        const measure = () => setView({ top: list.scrollTop, height: list.clientHeight || UNMEASURED_HEIGHT });
+        const observer = new ResizeObserver(measure);
+        observer.observe(list);
+        list.addEventListener("scroll", measure, { passive: true });
+        return () => {
+            observer.disconnect();
+            list.removeEventListener("scroll", measure);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (current) setTarget(current.line);
     }, [current]);
+
+    useEffect(() => {
+        const list = listRef.current;
+        const row = target === null ? -1 : rows.indexOf(target);
+        if (!list || row === -1) return;
+        list.scrollTop = row * LINE_HEIGHT - (list.clientHeight - LINE_HEIGHT) / 2;
+        setTarget(null);
+    }, [target, rows]);
+
+    const first = Math.max(0, Math.floor(view.top / LINE_HEIGHT) - OVERSCAN);
+    const shown = rows.slice(first, Math.ceil((view.top + view.height) / LINE_HEIGHT) + OVERSCAN);
 
     useEffect(() => {
         if (picked) onQuote({ from: picked.from + 1, to: picked.to + 1, lines: lines.slice(picked.from, picked.to + 1) });
@@ -516,31 +553,44 @@ function TextView({
                     {discord ? "Removed this time" : "Removed before storage"}: {removed}
                 </p>
             )}
-            {allLines.length > MAX_LINES && (
-                <p className="text-xs text-muted-foreground">
-                    Showing the first {MAX_LINES.toLocaleString()} of {allLines.length.toLocaleString()} lines. Download the
-                    file for the rest.
-                </p>
-            )}
+            <LogNotesPanel
+                file={file}
+                notes={notes}
+                onNotes={setNotes}
+                onJump={(line) => {
+                    if (!rows.includes(line - 1)) setErrorsOnly(false);
+                    setTarget(line - 1);
+                }}
+            />
             <div ref={listRef} className="min-h-0 overflow-auto rounded-lg bg-muted py-2 font-mono text-xs leading-5">
-                <div className="w-max min-w-full">
-                    {errorsOnly && !visible.length && <Gap>No errors in this file</Gap>}
-                    {visible.map((index, position) => {
-                        const line = lines[index];
-                        const previous = position === 0 ? -1 : visible[position - 1];
-                        const skipped = index - previous - 1;
-                        const onCurrent = current?.line === index;
-                        const chosen = picked !== null && index >= picked.from && index <= picked.to;
-                        return (
-                            <Fragment key={index}>
-                                {skipped > 0 && <Gap>⋯ {skipped.toLocaleString()} {skipped === 1 ? "line" : "lines"}</Gap>}
+                {errorsOnly && !levels.includes("error") && <Gap>No errors in this file</Gap>}
+                <div
+                    className="relative min-w-full"
+                    style={{ height: rows.length * LINE_HEIGHT, width: `calc(${width}ch + 64px)` }}
+                >
+                    <div className="absolute inset-x-0" style={{ top: first * LINE_HEIGHT }}>
+                        {shown.map((index, position) => {
+                            if (index < 0) {
+                                return (
+                                    <Gap key={`gap-${first + position}`}>
+                                        ⋯ {(-index).toLocaleString()} {index === -1 ? "line" : "lines"}
+                                    </Gap>
+                                );
+                            }
+                            const line = lines[index];
+                            const level = levels[index];
+                            const chosen = picked !== null && index >= picked.from && index <= picked.to;
+                            const reason = reasons.get(index);
+                            return (
                                 <div
+                                    key={index}
                                     data-line={index}
+                                    title={reason}
                                     className={cn(
-                                        "flex pr-3 [contain-intrinsic-size:auto_1.25rem] [content-visibility:auto]",
+                                        "flex h-5 pr-3",
+                                        reason && "bg-violet-500/15 shadow-[inset_2px_0_0_var(--color-violet-500)]",
                                         hitLines.has(index) && "bg-amber-500/16",
-                                        onCurrent && "bg-amber-500/30",
-                                        chosen && "bg-amber-500/30",
+                                        (current?.line === index || chosen) && "bg-amber-500/30",
                                     )}
                                 >
                                     <button
@@ -551,28 +601,91 @@ function TextView({
                                     >
                                         {index + 1}
                                     </button>
-                                    <span className={cn("whitespace-pre", ERROR_LINE.test(line) && "text-destructive")}>
+                                    <span className={cn("whitespace-pre", level && LEVEL_CLASS[level])}>
                                         {needle && line.toLowerCase().includes(needle) ? highlight(line, needle) : plain(line)}
                                     </span>
                                 </div>
-                            </Fragment>
-                        );
-                    })}
-                    {visible.length > 0 && visible[visible.length - 1] < lines.length - 1 && errorsOnly && (
-                        <Gap>
-                            ⋯ {(lines.length - 1 - visible[visible.length - 1]).toLocaleString()}{" "}
-                            {lines.length - 1 - visible[visible.length - 1] === 1 ? "line" : "lines"}
-                        </Gap>
-                    )}
-                    <Gap>⋯ end of file</Gap>
+                            );
+                        })}
+                    </div>
                 </div>
+                <Gap>⋯ end of file</Gap>
             </div>
         </div>
     );
 }
 
+/** The rows to draw: a line's index, or minus the number of lines left out. */
+function logRows(levels: (LogLevel | null)[], errorsOnly: boolean): number[] {
+    if (!errorsOnly) return levels.map((_, index) => index);
+    const rows: number[] = [];
+    let next = 0;
+    levels.forEach((level, index) => {
+        if (level !== "error") return;
+        if (index > next) rows.push(next - index);
+        rows.push(index);
+        next = index + 1;
+    });
+    if (next && next < levels.length) rows.push(next - levels.length);
+    return rows;
+}
+
+function LogNotesPanel({
+    file,
+    notes,
+    onNotes,
+    onJump,
+}: {
+    file: StaffAttachment;
+    notes: LogNotes | null;
+    onNotes: (notes: LogNotes) => void;
+    onJump: (line: number) => void;
+}) {
+    const ask = useSupportMutation<void, LogNotes>(
+        (session) => supportRequest(session, "POST", `/admin/support/attachments/${encodeURIComponent(file.id)}/notes`),
+        [],
+    );
+    if (!notes) {
+        return (
+            <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={ask.isPending}
+                onClick={() => ask.mutate(undefined, { onSuccess: onNotes, onError: (error) => toast.error(errorText(error)) })}
+            >
+                {ask.isPending ? <Spinner /> : <Sparkles />}
+                {ask.isPending ? "Reading the log" : "AI notes"}
+            </Button>
+        );
+    }
+    return (
+        <section aria-label="AI notes" className="flex max-h-52 shrink-0 flex-col gap-1 overflow-y-auto rounded-lg bg-violet-500/10 p-2.5 text-sm">
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Sparkles className="size-3.5 shrink-0" />
+                AI notes. They can be wrong.
+                {notes.partial && " The log is long, so only its start, end and errors were read."}
+            </p>
+            {!notes.notes.length && <p>Nothing in this log stands out.</p>}
+            {notes.notes.map((note) => (
+                <button
+                    key={note.line}
+                    type="button"
+                    onClick={() => onJump(note.line)}
+                    className="flex gap-2 rounded-md px-1 py-0.5 text-left hover:bg-violet-500/15"
+                >
+                    <span className="shrink-0 font-mono text-xs leading-5 text-violet-700 tabular-nums dark:text-violet-300">
+                        {note.line}
+                    </span>
+                    <span>{note.reason}</span>
+                </button>
+            ))}
+        </section>
+    );
+}
+
 function Gap({ children }: { children: ReactNode }) {
-    return <div className="pl-[66px] text-muted-foreground select-none">{children}</div>;
+    return <div className="h-5 pl-[66px] whitespace-nowrap text-muted-foreground select-none">{children}</div>;
 }
 
 function redactedSpan(part: string, key: number): ReactNode {

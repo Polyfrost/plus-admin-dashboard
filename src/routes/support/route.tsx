@@ -13,6 +13,7 @@ import { StreamIndicator, StatusMenu } from "@/components/support/TopBarStatus";
 import { EmptyState, InsetDialog } from "@/components/support/shared";
 import { AwayBanner } from "@/components/support/me/AwayCard";
 import { MyStatusSheet } from "@/components/support/me/MyStatusSheet";
+import { usePush } from "@/components/support/me/PushCard";
 import { useWorkerApi } from "@/components/support/me/push";
 import { DowngradeToasts } from "@/components/support/settings/agent/DowngradeToasts";
 import { HandoverNotices } from "@/components/support/queue/HandoverNotice";
@@ -83,6 +84,7 @@ function NoAccess() {
 
 function StatusBanner() {
     const status = useMyStatus();
+    usePush(status.data);
     return <AwayBanner status={status.data} />;
 }
 

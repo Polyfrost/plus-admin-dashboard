@@ -226,6 +226,7 @@ export interface StaffMessage {
     draft_state: DraftState | null;
     draft_actions: DraftActions | null;
     awaiting_choice: boolean;
+    reply_to_id?: number | null;
     on_discord: boolean;
     attachment_ids: string[];
     created_at: string;
@@ -271,6 +272,12 @@ export interface DraftSent {
     approval_ids?: string[];
 }
 
+export interface LogNotes {
+    notes: { line: number; reason: string }[];
+    partial: boolean;
+    created_at: string;
+}
+
 export interface StaffAttachment {
     id: string;
     message_id: number;
@@ -280,6 +287,7 @@ export interface StaffAttachment {
     content_type: string;
     size_bytes: number;
     redacted: boolean;
+    download_only?: boolean;
     ready: boolean;
     gone_at: string | null;
     created_at: string;
@@ -539,6 +547,7 @@ export interface TicketQuery {
     project?: string;
     incident?: string;
     tag?: string;
+    exclude_tags?: string;
     watching?: "true";
     source?: Channel;
     language?: string;
@@ -571,6 +580,22 @@ export interface PostMessage {
     as_helper?: boolean;
     triage?: boolean;
     image_ids?: string[];
+    reply_to_id?: number;
+}
+
+export interface MyLanguages {
+    languages: string[];
+}
+
+export interface MessageTranslation {
+    message_id: number;
+    source_language: string;
+    content: string;
+}
+
+export interface TicketTranslations {
+    translations: MessageTranslation[];
+    pending: boolean;
 }
 
 export interface PostedMessage {

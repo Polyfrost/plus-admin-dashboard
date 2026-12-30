@@ -5,15 +5,16 @@ import { toast } from "sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSession } from "@/lib/session";
 import { isMe, useSupportAccess } from "@/lib/support/access";
-import { SupportError, errorText, supportRequest, ticketPath, useSupportMutation, useSupportQuery } from "@/lib/support/api";
+import { SupportError, errorText, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { useSupportStream } from "@/lib/support/events";
 import { useTopBarItems } from "@/lib/support/crumbs";
 import { clock, atClock } from "@/lib/support/format";
 import { useShortcut } from "@/lib/support/shortcuts";
-import type { TicketDetail } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
 import { Page } from "@/components/page";
 import { ErrorNote, QueryState, Spinner } from "@/components/support/shared";
+import { lastQueueSearch } from "@/components/support/queue/search";
+import { useTicketDetail } from "@/components/support/ticket/detail";
 import { Composer } from "@/components/support/ticket/Composer";
 import { ResolveDialog } from "@/components/support/ticket/ResolveDialog";
 import { TicketSidebar } from "@/components/support/ticket/Sidebar";
@@ -84,7 +85,7 @@ function useLostAt() {
 export function TicketView({ ticketId }: { ticketId: string }) {
     const access = useSupportAccess();
     const stream = useLostAt();
-    const query = useSupportQuery<TicketDetail>(["ticket", ticketId], ticketPath(ticketId));
+    const query = useTicketDetail(ticketId);
     const ticket = query.data;
     const removed = !!ticket && isGone(query.error);
     useTopBarItems({ live: false, status: false });
@@ -199,7 +200,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
                 </QueryState>
                 {query.error && (
                     <Button variant="outline" size="sm" className="w-fit" asChild>
-                        <Link to="/support">
+                        <Link to="/support/tickets" search={lastQueueSearch()}>
                             <ArrowLeft />
                             Back to the queue
                         </Link>
@@ -456,7 +457,7 @@ function Removed({ text }: { text: string }) {
                     </Button>
                 )}
                 <Button variant="outline" size="sm" asChild>
-                    <Link to="/support">
+                    <Link to="/support/tickets" search={lastQueueSearch()}>
                         <ArrowLeft />
                         Back to the queue
                     </Link>

@@ -20,7 +20,9 @@ import {
     AGENT_SHOW_LABELS,
     OWNERSHIP_FILTERS,
     OWNERSHIP_LABELS,
+    parseList,
     parseShows,
+    toggleListed,
     type AgentShow,
     type OwnershipFilter,
     type QueueSearch,
@@ -45,6 +47,7 @@ function FilterChip({
     loading,
     error,
     custom,
+    multiple,
     className,
 }: {
     className?: string;
@@ -55,15 +58,17 @@ function FilterChip({
     loading?: boolean;
     error?: unknown;
     custom?: boolean;
+    multiple?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [text, setText] = useState("");
-    const current = options.find((option) => option.value === value)?.label ?? value;
+    const picked = multiple ? parseList(value) : value ? [value] : [];
+    const current = picked.map((item) => options.find((option) => option.value === item)?.label ?? item).join(", ");
     const typed = text.trim();
     const showCustom = custom && typed && !options.some((option) => option.value === typed);
     const pick = (next: string | undefined) => {
-        onChange(next);
-        setOpen(false);
+        onChange(multiple && next ? toggleListed(value, next) : next);
+        if (!multiple) setOpen(false);
         setText("");
     };
     return (
@@ -124,7 +129,7 @@ function FilterChip({
                                     <CommandItem
                                         key={option.value}
                                         value={`${option.label} ${option.value}`}
-                                        data-checked={option.value === value}
+                                        data-checked={picked.includes(option.value)}
                                         onSelect={() => pick(option.value)}
                                     >
                                         {option.label}
@@ -243,8 +248,9 @@ export function QueueFilters({
         const tags = new Set<string>();
         for (const ticket of rows) for (const tag of ticket.tags) tags.add(tag);
         if (search.tag) tags.add(search.tag);
+        for (const tag of parseList(search.exclude_tags)) tags.add(tag);
         return [...tags].sort().map((tag) => ({ value: tag, label: tag }));
-    }, [rows, search.tag]);
+    }, [rows, search.tag, search.exclude_tags]);
     const sourceOptions = SOURCES.map((source) => ({ value: source, label: CHANNEL_LABELS[source] }));
     const languageOptions = Object.entries(LANGUAGES).map(([value, label]) => ({ value, label }));
 
@@ -288,6 +294,18 @@ export function QueueFilters({
     const tag = (
         <FilterChip key="tag" className="hidden md:inline-flex" label="Tag" value={search.tag} options={tagOptions} custom onChange={(value) => onChange({ tag: value })} />
     );
+    const excludeTags = (
+        <FilterChip
+            key="exclude_tags"
+            className="hidden md:inline-flex"
+            label="Without tag"
+            value={search.exclude_tags}
+            options={tagOptions.filter((option) => !option.value.includes(","))}
+            custom
+            multiple
+            onChange={(value) => onChange({ exclude_tags: value })}
+        />
+    );
     const source = (
         <FilterChip
             key="source"
@@ -329,6 +347,7 @@ export function QueueFilters({
             project,
             incident,
             tag,
+            excludeTags,
             source,
             language,
             <ShowsChip
@@ -340,7 +359,7 @@ export function QueueFilters({
     } else if (ownershipTab && search.ownership === "stale") {
         chips = [ownership, assignee, project, category];
     } else {
-        chips = [category, project, incident, assignee, tag, source, language];
+        chips = [category, project, incident, assignee, tag, excludeTags, source, language];
         if (ownershipTab && (access.assign || search.ownership)) chips.unshift(ownership);
     }
 

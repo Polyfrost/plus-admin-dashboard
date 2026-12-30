@@ -33,7 +33,8 @@ const ERRORS: Record<string, string> = {
     issue_gone: "This issue was deleted or moved out of Polyfrost, so tickets can't link to it.",
     shared_host: "Anyone can post on this site, or it's a link shortener, so it can't be always allowed.",
     not_owner: "Someone else owns this ticket.",
-    agent_owner: "Frost owns this ticket. Take it over or whisper instead.",
+    agent_owner: "Frost owns this ticket. Take it over, reply as helper, or whisper instead.",
+    reply_target: "That message can't be replied to anymore. Remove the quote and send again.",
     wrong_kind: "This item is answered from the issue, not with Done.",
     done: "Someone already marked this done.",
     agent_paused: "The agent is paused right now.",
@@ -294,7 +295,8 @@ export const LANGUAGES: Record<string, string> = {
 
 export function languageLabel(code: string | null | undefined): string {
     if (!code) return "Unknown";
-    return LANGUAGES[code] ?? code;
+    if (LANGUAGES[code]) return LANGUAGES[code];
+    return /^[a-z]{2,3}$/.test(code) ? (new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code) : code;
 }
 
 export function slotLabel(slot: number): string {

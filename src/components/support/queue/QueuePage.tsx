@@ -78,7 +78,7 @@ import {
 } from "@/components/support/queue/data";
 import { QueueFilters } from "@/components/support/queue/Filters";
 import { QueueList, QueueTable, type RowContext } from "@/components/support/queue/TicketRows";
-import { TAB_LABELS, parseShows, type AgentShow, type QueueSearch, type QueueTab } from "@/components/support/queue/search";
+import { TAB_LABELS, parseShows, rememberQueueSearch, type AgentShow, type QueueSearch, type QueueTab } from "@/components/support/queue/search";
 
 const OPEN_WORK = "open,pending,on_hold";
 const COUNTED: QueueTab[] = ["live", "up_for_grabs", "review", "mine", "escalated", "open", "pending", "on_hold"];
@@ -92,13 +92,14 @@ function visibleTabs(access: SupportAccess): QueueTab[] {
     return tabs;
 }
 
-function paramsFor(tab: QueueTab, search: QueueSearch): ListParams | null {
+export function paramsFor(tab: QueueTab, search: QueueSearch): ListParams | null {
     const filters: ListParams = {
         category: search.category,
         project: search.project,
         incident: search.incident,
         assignee: search.assignee,
         tag: search.tag,
+        exclude_tags: search.exclude_tags,
         source: search.source,
         language: search.language,
         q: search.q?.trim() || undefined,
@@ -209,6 +210,7 @@ function useTabCounts(staff: boolean, manage: boolean, activeIds: Set<string> | 
 export function QueuePage() {
     const access = useSupportAccess();
     const search = useSearch({ from: "/support/tickets/" });
+    useEffect(() => rememberQueueSearch(search), [search]);
     const navigate = useNavigate();
     const now = useNow();
     const stream = useSupportStream();

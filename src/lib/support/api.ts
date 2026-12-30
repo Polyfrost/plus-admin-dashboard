@@ -103,7 +103,7 @@ const supportRetry = (count: number, error: Error) => !(error instanceof Support
 export function useSupportQuery<T>(
     parts: unknown[],
     path: string | null,
-    options: Omit<UseQueryOptions<T, Error, T, QueryKey>, "queryKey" | "queryFn"> = {},
+    options: Omit<UseQueryOptions<T, Error, T, QueryKey>, "queryKey"> = {},
 ) {
     const session = useSession();
     return useQuery<T, Error, T, QueryKey>({

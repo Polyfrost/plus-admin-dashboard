@@ -1,5 +1,5 @@
 import type { Session } from "@/lib/session";
-import { SupportError, query, supportRequest, ticketPath, useSupportQuery } from "@/lib/support/api";
+import { SupportError, query, supportRequest, ticketPath, useSupportMutation, useSupportQuery } from "@/lib/support/api";
 import { REQUEST_LABELS, STATUS_LABELS, resolutionLabel } from "@/lib/support/copy";
 import type {
     Macro,
@@ -71,6 +71,13 @@ export function useSuggestions(ticketId: string, enabled: boolean) {
         ["ticket", ticketId, "suggestions"],
         ticketPath(ticketId, "/suggestions"),
         { enabled },
+    );
+}
+
+export function useDismissSuggestion(ticketId: string) {
+    return useSupportMutation<string>(
+        (session, ruleId) => supportRequest(session, "DELETE", ticketPath(ticketId, `/suggestions/${ruleId}`)),
+        [["ticket", ticketId]],
     );
 }
 

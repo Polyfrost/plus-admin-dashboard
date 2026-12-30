@@ -1,7 +1,11 @@
-import { Send, Sparkles } from "lucide-react";
+import { Send, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
+import { errorText } from "@/lib/support/api";
 import type { Suggestion } from "@/lib/support/types";
 import { Spinner } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
+import { useTicket } from "@/components/support/ticket/context";
+import { useDismissSuggestion } from "./api";
 import { ResolvesChip, suggestionResolvesAs } from "./Resolves";
 
 export function Suggestions({
@@ -19,6 +23,8 @@ export function Suggestions({
     disabled: boolean;
     hint: string | null;
 }) {
+    const { ticket, access } = useTicket();
+    const dismiss = useDismissSuggestion(ticket.id);
     if (items.length === 0) return null;
     return (
         <div className="flex max-h-24 flex-col gap-2 overflow-y-auto sm:max-h-[min(14rem,25svh)]">
@@ -49,6 +55,18 @@ export function Suggestions({
                                     {sending === suggestion.rule_id ? <Spinner className="size-3" /> : <Send />}
                                     Send
                                 </Button>
+                                {access.manage && (
+                                    <Button
+                                        size="icon-xs"
+                                        variant="ghost"
+                                        aria-label={`Dismiss ${suggestion.macro_name} for everyone`}
+                                        title="Dismiss for everyone"
+                                        disabled={dismiss.isPending || sending !== null}
+                                        onClick={() => dismiss.mutate(suggestion.rule_id, { onError: (error) => toast.error(errorText(error)) })}
+                                    >
+                                        <X />
+                                    </Button>
+                                )}
                             </span>
                         </div>
                         <p className="line-clamp-1 whitespace-pre-wrap sm:line-clamp-3 break-words text-muted-foreground">{suggestion.content}</p>

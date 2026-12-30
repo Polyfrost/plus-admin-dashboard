@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discordMedia, parseDiscordMarkdown, type DiscordNode } from "./discord-text";
+import { discordLinkExpired, discordMedia, parseDiscordMarkdown, type DiscordNode } from "./discord-text";
 
 const show = (nodes: DiscordNode[]): string =>
     nodes
@@ -76,5 +76,13 @@ describe("parseDiscordMarkdown", () => {
         }
         expect(performance.now() - started).toBeLessThan(2000);
         expect(discordMedia("https://cdn.discordapp.com/%E0%.png")?.name).toBe("%E0%.png");
+    });
+
+    it("plays mov links and knows when a signed link ended", () => {
+        expect(discordMedia("https://cdn.discordapp.com/attachments/1/2/clip.mov")?.kind).toBe("video");
+        const link = "https://cdn.discordapp.com/attachments/1/2/togif.gif";
+        expect(discordLinkExpired(`${link}?ex=6760a1b0&is=1&hm=2`, 0x6760a1b0 * 1000)).toBe(true);
+        expect(discordLinkExpired(`${link}?ex=6760a1b0&is=1&hm=2`, 0x6760a1af * 1000)).toBe(false);
+        expect(discordLinkExpired(link)).toBe(false);
     });
 });

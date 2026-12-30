@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { StaffAttachment, TicketDetail } from "@/lib/support/types";
+import { AttachmentViewer } from "./AttachmentViewer";
+
+const lines = Array.from({ length: 100_000 }, (_, index) => `[12:00:00] [main/INFO]: tick ${index + 1}`);
+lines[1] = "[12:00:00] [main/WARN]: careful";
+lines[89_999] = "[12:00:00] [main/ERROR]: broken";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ useSession: () => ({ env: "test" }), apiFetch: request }));
+vi.mock("@/components/support/ticket/context", () => ({ useTicket: () => ({ composer: {} }) }));
+
+beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+    });
+    request.mockImplementation(async (_session: unknown, path: string) =>
+        path.includes("/notes")
+            ? Response.json({ notes: [{ line: 90_000, reason: "The first real error." }], partial: true, created_at: "2026-12-31T00:00:00Z" })
+            : new Response(lines.join("\n")),
+    );
+});
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    request.mockReset();
+});
+
+const file = { id: "f1", message_id: 1, kind: "log", storage: "stored", file_name: "latest.log", content_type: "text/plain", size_bytes: 10, ready: true, gone_at: null, created_at: "2026-12-31T00:00:00Z" } as unknown as StaffAttachment;
+const ticket = { id: "t1", attachments: [file], messages: [], can_note: false, view: "full" } as unknown as TicketDetail;
+const line = (number: number) => document.querySelector(`[data-line="${number - 1}"]`);
+
+test("a long log draws only the lines in view, coloured by level, and AI notes jump to a line", async () => {
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <AttachmentViewer ticket={ticket} openId="f1" onOpenChange={vi.fn()} />
+        </QueryClientProvider>,
+    );
+    await waitFor(() => expect(line(1)).toBeTruthy());
+    expect(document.querySelectorAll("[data-line]").length).toBeLessThan(200);
+    expect(line(1)!.querySelector("span")!.className).toContain("sky");
+    expect(line(2)!.querySelector("span")!.className).toContain("amber");
+    expect(request.mock.calls.some(([, path]) => String(path).includes("/notes"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "AI notes" }));
+    fireEvent.click(await screen.findByRole("button", { name: /The first real error/ }));
+    fireEvent.scroll(line(1)!.closest(".overflow-auto")!);
+    await waitFor(() => expect(line(90_000)).toBeTruthy());
+    expect(line(90_000)!.getAttribute("title")).toBe("The first real error.");
+    expect(line(90_000)!.querySelector("span")!.className).toContain("destructive");
+    expect(line(1)).toBeNull();
+});

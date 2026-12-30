@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useSupportQuery, ticketPath } from "@/lib/support/api";
+import { query, useSupportQuery, ticketPath } from "@/lib/support/api";
 import type { TicketDetail } from "@/lib/support/types";
 
 export function TicketLink({ id, number }: { id: string | null; number?: number | null }) {
@@ -16,6 +16,9 @@ export function TicketLink({ id, number }: { id: string | null; number?: number 
 }
 
 function LookupNumber({ id }: { id: string }) {
-    const query = useSupportQuery<TicketDetail>(["ticket", id], ticketPath(id), { staleTime: 10 * 60_000, retry: false });
-    return <>#{query.data?.number ?? "…"}</>;
+    const ticket = useSupportQuery<TicketDetail>(["ticket", id, "preview"], ticketPath(id, query({ mark_read: false })), {
+        staleTime: 10 * 60_000,
+        retry: false,
+    });
+    return <>#{ticket.data?.number ?? "…"}</>;
 }

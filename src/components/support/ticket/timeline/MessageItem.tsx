@@ -10,6 +10,7 @@ import {
     Lock,
     Merge,
     Pencil,
+    Reply,
     Rocket,
     ShieldAlert,
     Sparkles,
@@ -29,6 +30,7 @@ import type { Channel, LinkApproval, StaffMessage, TicketDetail, TicketEvent } f
 import { Markdown } from "@/components/issues/drawer/Markdown";
 import { ErrorNote, PlayerAvatar, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
+import { setReplyTarget } from "@/components/support/ticket/composer/bridge";
 import { resolvedText } from "@/components/support/ticket/composer/Resolves";
 import { AttachmentCard, AttachmentShell } from "@/components/support/ticket/attachments/AttachmentCard";
 import { ImagePreview, canPreview } from "@/components/support/ticket/attachments/ImagePreview";
@@ -47,9 +49,11 @@ import {
     useMentionNames,
     waited,
 } from "@/components/support/ticket/timeline/lib";
+import { Quote, canReplyTo, messageAnchor, quoteAuthor } from "@/components/support/ticket/timeline/Quote";
 import { MediaPreviews, Nodes, RichText, mediaLinks, onlyMedia, previewedFileIds, useDiscordNodes } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
+import { Translation } from "@/components/support/ticket/timeline/Translation";
 import { AgentAvatar, StaffAvatar, SysLine, TkBadge, TkNote } from "@/components/support/ticket/ui";
 import {
     AlertDialog,
@@ -246,16 +250,18 @@ function Files({
 }
 
 function Row({
+    id,
     ours,
     avatar,
     children,
 }: {
+    id: number;
     ours?: boolean;
     avatar: ReactNode;
     children: ReactNode;
 }) {
     return (
-        <div className={cn("group/msg relative flex max-w-[78%] gap-2 self-start", ours && "flex-row-reverse self-end")}>
+        <div id={messageAnchor(id)} className={cn("group/msg relative flex max-w-[78%] gap-2 self-start", ours && "flex-row-reverse self-end")}>
             {avatar}
             <div className={cn("flex min-w-0 flex-col items-start gap-1", ours && "items-end")}>{children}</div>
         </div>
@@ -381,6 +387,7 @@ function ContactMessage({
     const media = !spark && !message.deleted_at;
     return (
         <Row
+            id={message.id}
             avatar={
                 ticket.view === "maintainer" ? (
                     <StaffAvatar name={name} />
@@ -410,7 +417,9 @@ function ContactMessage({
                 )}
                 {message.deleted_at && <TkBadge tone="red">Deleted by player</TkBadge>}
                 {marker}
+                <ReplyAction message={message} />
             </Meta>
+            <Quote message={message} ticket={ticket} />
             {spark ? (
                 <AttachmentShell
                     icon={<Zap />}
@@ -422,6 +431,7 @@ function ContactMessage({
                 !(onlyMedia(nodes) && !message.deleted_at) && <Bubble message={message} tone="contact" nodes={nodes} names={names} />
             )}
             {media && <MediaPreviews media={links} files={attached} onOpenFile={onOpenFile} />}
+            <Translation message={message} ticket={ticket} />
             {original}
             <Files
                 ticket={ticket}
@@ -468,8 +478,9 @@ function TeamMessage({
         <StaffAvatar name={message.author_name} />
     );
     return (
-        <Row ours avatar={avatar}>
+        <Row id={message.id} ours avatar={avatar}>
             <Meta end>
+                {!held && <ReplyAction message={message} />}
                 {!held && (
                     <MessageActions message={message} onEdit={() => setEditing(true)} flagging={flagging} onFlaggingChange={setFlagging} />
                 )}
@@ -502,6 +513,7 @@ function TeamMessage({
                 {!agent && !auto && <AccountName message={message} />}
                 {!agent && !auto && <span>· Polyfrost team</span>}
             </Meta>
+            <Quote message={message} ticket={ticket} />
             {editing ? (
                 <EditBox message={message} onDone={() => setEditing(false)} />
             ) : (
@@ -514,6 +526,7 @@ function TeamMessage({
                     names={names}
                 />
             )}
+            {!editing && <Translation message={message} ticket={ticket} />}
             {original}
             <Files ticket={ticket} message={message} onOpenFile={onOpenFile} viewing={viewing} />
             {extras.resolved && <ResolvedMark resolved={extras.resolved} />}
@@ -613,6 +626,7 @@ function NoteMessage({
                 </>
             }
         >
+            <Quote message={message} ticket={ticket} />
             {editing ? (
                 <EditBox message={message} onDone={() => setEditing(false)} />
             ) : handoff ? (
@@ -657,6 +671,27 @@ function isReleaseMessage(ticket: TicketDetail, message: StaffMessage): boolean 
             event.data.action === "fired" &&
             event.data.delivered !== false &&
             Math.abs(new Date(event.created_at).getTime() - at) < 60_000,
+    );
+}
+
+function ReplyAction({ message }: { message: StaffMessage }) {
+    const { ticket, composer, removed } = useTicket();
+    if (removed || !canReplyTo(message, ticket)) return null;
+    return (
+        <Button
+            variant="ghost"
+            size="icon-xs"
+            className="-my-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+            aria-label={`Reply to this message from ${quoteAuthor(message, ticket)}`}
+            title="Reply"
+            onClick={() => {
+                setReplyTarget(ticket.id, message.id);
+                composer.setMode("reply");
+                requestAnimationFrame(composer.focus);
+            }}
+        >
+            <Reply />
+        </Button>
     );
 }
 

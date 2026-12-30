@@ -20,6 +20,7 @@ import {
     type Mode,
 } from "@/components/support/me/AwayCard";
 import { ConnectClientCard } from "@/components/support/me/ConnectClientCard";
+import { LanguagesCard } from "@/components/support/me/LanguagesCard";
 import { PhonePush, PushCard } from "@/components/support/me/PushCard";
 import { MyActivity } from "@/components/audit/History";
 
@@ -151,6 +152,7 @@ function StatusBody({
             {form.mode === "away" && !form.away && access.manage && <AwayWarning enabled />}
             <ErrorNote error={form.error} />
             <PushCard status={status} access={access} />
+            <LanguagesCard />
             <ConnectClientCard collapsible={collapsibleClient} />
             <MyActivity />
         </>
@@ -177,6 +179,7 @@ function PhoneStatusBody({ status, form }: { status: StaffStatus | undefined; fo
             {warn && <p className="text-xs text-muted-foreground">{claimedGoBack(claimed)}.</p>}
             <ErrorNote error={form.error} />
             <PhonePush status={status} />
+            <LanguagesCard />
             <ConnectClientCard collapsible />
             <MyActivity />
         </>

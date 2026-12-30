@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { ErrorNote, NotBuilt, Spinner } from "@/components/support/shared";
-import { currentSubscription, isInstalled, matchesKey, pointWorkerAt, pushSupport, subscribeBrowser, vapidKey } from "@/components/support/me/push";
+import { currentSubscription, isInstalled, keepSubscription, pushSupport, setPushWanted, subscribeBrowser, vapidKey } from "@/components/support/me/push";
 
 const NOT_SET_UP = "Push isn't set up on this server yet. An admin needs to add the VAPID key.";
 
@@ -86,7 +86,7 @@ function browserError(error: unknown): Error {
 
 let confirmed: { env: string; userId: number; endpoint: string } | null = null;
 
-function usePush(status: StaffStatus | undefined) {
+export function usePush(status: StaffStatus | undefined) {
     const session = useSession();
     const invalidate = useInvalidateSupport();
     const support = pushSupport();
@@ -106,11 +106,9 @@ function usePush(status: StaffStatus | undefined) {
         let live = true;
         setChecking(true);
         const reconcile = async (): Promise<string | null> => {
-            const subscription = await currentSubscription();
-            if (!subscription || configured === false || Notification.permission !== "granted") return null;
-            const key = vapidKey(publicKey);
-            if (key && !matchesKey(subscription, key)) return null;
-            await pointWorkerAt(session.env).catch(() => undefined);
+            const subscription = configured === false ? null : await keepSubscription(vapidKey(publicKey), session.env);
+            if (!subscription) return null;
+            setPushWanted(true);
             if (confirmed?.env === session.env && confirmed.userId === userId && confirmed.endpoint === subscription.endpoint) {
                 return subscription.endpoint;
             }
@@ -162,6 +160,7 @@ function usePush(status: StaffStatus | undefined) {
                 await subscription.unsubscribe().catch(() => undefined);
                 throw cause;
             }
+            setPushWanted(true);
             if (userId !== null) confirmed = { env: session.env, userId, endpoint: subscription.endpoint };
             setEndpoint(subscription.endpoint);
             toast("Push is on in this browser.");
@@ -182,6 +181,7 @@ function usePush(status: StaffStatus | undefined) {
                 await supportRequest(session, "DELETE", "/admin/support/me/push", { endpoint: subscription.endpoint });
                 await subscription.unsubscribe().catch(() => undefined);
             }
+            setPushWanted(false);
             confirmed = null;
             setEndpoint(null);
             toast("Push is off in this browser.");

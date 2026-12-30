@@ -1,9 +1,21 @@
-import type { ReactNode } from "react";
-import { FileText, FileX, Image } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Download, FileArchive, FileText, FileX, Film, Image } from "lucide-react";
+import { toast } from "sonner";
+import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { bytes } from "@/lib/support/format";
 import type { StaffAttachment } from "@/lib/support/types";
-import { goneText, isImage } from "@/components/support/ticket/attachments/files";
+import {
+    UNCHECKED_FILE,
+    downloadFile,
+    fileErrorText,
+    goneText,
+    isDownloadOnly,
+    isImage,
+    isVideo,
+} from "@/components/support/ticket/attachments/files";
+import { Spinner } from "@/components/support/shared";
+import { Button } from "@/components/ui/button";
 import { LINK_TEXT } from "@/components/support/ticket/timeline/RichText";
 
 const SHELL =
@@ -31,6 +43,40 @@ export function AttachmentShell({ icon, name, detail, href }: { icon: ReactNode;
     );
 }
 
+function DownloadCard({ file, title }: { file: StaffAttachment; title?: string }) {
+    const session = useSession();
+    const [busy, setBusy] = useState(false);
+    const download = async () => {
+        setBusy(true);
+        try {
+            await downloadFile(session, file);
+        } catch (error) {
+            toast.error(fileErrorText(error));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div title={title} className="flex w-fit max-w-full flex-col gap-1.5 rounded-[10px] border bg-card p-2 text-[13px]">
+            <div className="flex min-w-0 items-center gap-2">
+                <Inner icon={<FileArchive />} name={file.file_name} detail={bytes(file.size_bytes)} />
+                <Button
+                    variant="outline"
+                    size="xs"
+                    className="ml-auto shrink-0"
+                    disabled={busy || !file.ready}
+                    onClick={() => void download()}
+                    aria-label={`Download ${file.file_name}`}
+                >
+                    {busy ? <Spinner className="size-3" /> : <Download />}
+                    Download
+                </Button>
+            </div>
+            <p className="text-xs text-amber-700 dark:text-amber-400">{UNCHECKED_FILE}</p>
+        </div>
+    );
+}
+
 export function AttachmentCard({
     file,
     onOpen,
@@ -45,7 +91,8 @@ export function AttachmentCard({
     problem?: string;
 }) {
     const gone = file.gone_at !== null;
-    const Icon = gone || problem ? FileX : isImage(file) ? Image : FileText;
+    if (!gone && isDownloadOnly(file)) return <DownloadCard file={file} title={title} />;
+    const Icon = gone || problem ? FileX : isImage(file) ? Image : isVideo(file) ? Film : FileText;
     const details: string[] = [];
     if (gone) {
         details.push(goneText(file));

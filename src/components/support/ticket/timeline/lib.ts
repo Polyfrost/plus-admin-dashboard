@@ -181,7 +181,7 @@ export function isPlayerStatusLine(message: StaffMessage): boolean {
 
 export function missingText(message: StaffMessage, loaded: number): string | null {
     if (message.content.trim() || loaded > 0) return null;
-    return "Empty message, no file on the ticket";
+    return "No text and no file. If we refused a file, a note on the ticket says why";
 }
 
 export function isTeam(message: StaffMessage): boolean {

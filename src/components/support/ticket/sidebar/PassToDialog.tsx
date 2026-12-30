@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRightLeft, ChevronRight, CircleAlert, Clock, Info, Users } from "lucide-react";
 import { SupportError, supportRequest, ticketPath } from "@/lib/support/api";
-import { isMe } from "@/lib/support/access";
+import { isMe, type SupportAccess } from "@/lib/support/access";
 import { ago } from "@/lib/support/format";
 import type { Project, StaffMember, TicketDetail } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,18 @@ function clearedBy(ticket: TicketDetail): string | null {
     return null;
 }
 
+export function nobodyElse(projects: Project[], access: SupportAccess): { title: string; body: string } {
+    if (projects.length === 0) {
+        return { title: "This ticket has no project.", body: "Pick the project whose maintainers should answer." };
+    }
+    const names = projects.map((project) => project.name).join(" and ");
+    const mine = projects.some((project) => project.maintainer_ids.some((id) => isMe(access, id)));
+    return {
+        title: mine ? `You're the only maintainer of ${names}.` : `${names} ${projects.length === 1 ? "has" : "have"} no maintainers.`,
+        body: `The ticket is already with ${names}, so passing it there again would ask nobody new. To get someone else there, add them as a maintainer in Support settings, Projects. Or pick another project below.`,
+    };
+}
+
 export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const { ticket, access, refresh } = useTicket();
     const action = useAction();
@@ -119,6 +131,10 @@ export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         return result;
     }, [ticket.project_ids, list, names, access, asked, members, awayUntil, now]);
 
+    const nobody = nobodyElse(
+        list.filter((project) => ticket.project_ids.includes(project.id)),
+        access,
+    );
     const count = groups.reduce((total, group) => total + group.people.length, 0);
     const otherProjects = list.filter((project) => project.id !== primary?.id);
     const pickedProject = target?.kind === "project" ? list.find((project) => project.id === target.id) : undefined;
@@ -228,13 +244,17 @@ export function PassToDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             ) : (
                 <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Maintainers of this ticket's projects">
                     <span className="text-sm leading-5 font-medium">Maintainers of this ticket's projects</span>
-                    {count === 0 ? (
+                    {projects.isPending ? (
+                        <Spinner />
+                    ) : projects.error ? (
+                        <ErrorNote error={projects.error} />
+                    ) : count === 0 ? (
                         <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center">
                             <span className="mb-1 grid size-8 place-items-center rounded-md bg-muted">
                                 <Users className="size-4" />
                             </span>
-                            <span className="text-sm font-medium">Nobody else maintains this ticket's projects.</span>
-                            <span className="text-sm text-muted-foreground">Pick another project instead.</span>
+                            <span className="text-sm font-medium">{nobody.title}</span>
+                            <span className="text-sm text-muted-foreground">{nobody.body}</span>
                         </div>
                     ) : (
                         groups.map((group) => (
