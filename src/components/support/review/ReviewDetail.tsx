@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorNote, PlayerAvatar, Spinner, Tag } from "@/components/support/shared";
-import { FIX_KINDS, VERDICT_LABELS, resolvedText, sourceText, sourceTone, type ReviewItem } from "@/components/support/review/types";
+import { FIX_KINDS, VERDICT_LABELS, ratingText, resolvedText, sourceText, sourceTone, type ReviewItem } from "@/components/support/review/types";
 import { PhoneSheet } from "@/components/support/tools/mobile";
 import { CASES_PATH, RegressionDialog, canAddCase, type CaseList, type CaseView } from "@/components/support/review/RegressionDialog";
 import { shortDate } from "@/components/support/settings/agent/ui";
@@ -399,7 +399,7 @@ export function ReviewDetail({
         item.model,
         item.prompt_version ? `prompt ${item.prompt_version}` : null,
         resolved ? `resolved: ${resolved}` : null,
-        item.rating == null ? null : item.rating > 0 ? "player said thumbs up" : "player said thumbs down",
+        ratingText(item),
     ].filter(Boolean);
 
     return (

@@ -107,3 +107,23 @@ export function resolvedText(item: ReviewItem): string | null {
     const label = resolutionLabel(item.resolution);
     return item.resolution_detail ? `${label} · ${item.resolution_detail}` : label;
 }
+
+export function ratingText(item: ReviewItem): string | null {
+    if (item.rating == null) return null;
+    if (item.rating <= 0) return "player said thumbs down";
+    return item.source === "thumbs_down" ? "player later changed it to thumbs up" : "player said thumbs up";
+}
+
+export function subline(item: ReviewItem): string {
+    if (item.source === "flag") {
+        if (!item.note) return "No note";
+        return item.created_by_name ? `${item.created_by_name}: ${item.note}` : item.note;
+    }
+    if (item.source === "reopen" || item.source === "thumbs_down") {
+        if (item.note) return `Player: ${item.note}`;
+        if (item.source === "reopen") return "The player reopened it";
+        return (item.rating ?? 0) > 0 ? "The player later changed it to thumbs up" : "No comment from the player";
+    }
+    const resolved = resolvedText(item);
+    return resolved ? `Resolved: ${resolved}` : (item.note ?? "");
+}

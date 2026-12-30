@@ -17,13 +17,12 @@ import {
     SOURCE_LABELS,
     STATUS_LABELS,
     VERDICT_LABELS,
-    resolvedText,
     facetsOf,
     reviewsOf,
     samplingOf,
     sourceText,
     sourceTone,
-    type ReviewItem,
+    subline,
     type ReviewsResponse,
     type StatusFilter,
 } from "@/components/support/review/types";
@@ -38,19 +37,6 @@ const FACETS: { key: Facet; label: string }[] = [
     { key: "model", label: "Model" },
     { key: "prompt_version", label: "Prompt version" },
 ];
-
-function subline(item: ReviewItem): string {
-    if (item.source === "flag") {
-        if (!item.note) return "No note";
-        return item.created_by_name ? `${item.created_by_name}: ${item.note}` : item.note;
-    }
-    if (item.source === "reopen" || item.source === "thumbs_down") {
-        if (item.note) return `Player: ${item.note}`;
-        return item.source === "thumbs_down" ? "No comment from the player" : "The player reopened it";
-    }
-    const resolved = resolvedText(item);
-    return resolved ? `Resolved: ${resolved}` : (item.note ?? "");
-}
 
 function facetLabel(key: Facet, value: string): string {
     return key === "category" ? categoryLabel(value) : value;
