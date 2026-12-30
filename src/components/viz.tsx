@@ -62,7 +62,7 @@ export const SERIES_COLORS = [
 
 /** Sequential blue ramp for magnitude on the heatmap, starting near the surface color. */
 const SEQUENTIAL = [
-    "light-dark(#b8d0f3, #0d366b)",
+    "light-dark(#c5dafa, #0d366b)",
     "light-dark(#a7c8f7, #104281)",
     "light-dark(#8cb5ef, #184f95)",
     "light-dark(#72a4e9, #1c5cab)",
@@ -650,6 +650,7 @@ export function ColumnChart({
                             dataKey={one.key}
                             name={one.name}
                             fill={one.color}
+                            stroke={stacked ? "var(--card)" : undefined}
                             stackId={stacked ? "stack" : undefined}
                             radius={stacked ? undefined : [4, 4, 0, 0]}
                             maxBarSize={24}
