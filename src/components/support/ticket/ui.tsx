@@ -157,9 +157,9 @@ export function TkBanner({
             className={cn(
                 "flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 text-[13px] leading-5 [&>svg]:size-4 [&>svg]:shrink-0",
                 tone === "blue" && "bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))]",
-                tone === "warn" && "bg-[color-mix(in_oklab,#f59e0b_12%,var(--background))] text-amber-700 dark:text-amber-400",
+                tone === "warn" && "bg-[color-mix(in_oklab,var(--color-amber-500)_12%,var(--background))] text-amber-700 dark:text-amber-400",
                 tone === "red" && "bg-[color-mix(in_oklab,var(--destructive)_12%,var(--background))] text-destructive",
-                tone === "violet" && "bg-[color-mix(in_oklab,#8b5cf6_12%,var(--background))]",
+                tone === "violet" && "bg-[color-mix(in_oklab,var(--color-violet-500)_12%,var(--background))]",
             )}
         >
             {icon}
@@ -194,9 +194,9 @@ export function TkNote({
         <div
             className={cn(
                 "group/msg self-stretch rounded-xl border px-3 py-2 text-sm leading-5",
-                kind === "note" && "border-amber-500/30 bg-[color-mix(in_oklab,#f59e0b_9%,var(--background))]",
-                kind === "whisper" && "border-violet-500/32 bg-[color-mix(in_oklab,#8b5cf6_10%,var(--background))]",
-                kind === "maintainer" && "border-sky-500/32 bg-[color-mix(in_oklab,#0ea5e9_9%,var(--background))]",
+                kind === "note" && "border-amber-500/30 bg-[color-mix(in_oklab,var(--color-amber-500)_9%,var(--background))]",
+                kind === "whisper" && "border-violet-500/32 bg-[color-mix(in_oklab,var(--color-violet-500)_10%,var(--background))]",
+                kind === "maintainer" && "border-sky-500/32 bg-[color-mix(in_oklab,var(--color-sky-500)_9%,var(--background))]",
                 kind === "draft" && "border-dashed border-violet-500/50",
                 kind === "held" && "border-dashed border-destructive/55",
                 className,

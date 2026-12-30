@@ -278,7 +278,7 @@ export function Sparkline({ values, className }: { values: number[] | undefined;
             aria-label={`Tickets per hour, last ${values.length} hours: ${values.join(", ")}`}
             className={cn("h-6 w-[110px] text-primary", className)}
         >
-            <polygon points={area} className="fill-current opacity-[0.14]" />
+            <polygon points={area} className="fill-current opacity-14" />
             <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         </svg>
     );

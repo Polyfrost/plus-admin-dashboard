@@ -271,7 +271,7 @@ function PickerDialog<K extends string | number>({
                                                 onClick={(event) => pick(item.id, event.shiftKey)}
                                                 className={cn(
                                                     "group/tile relative flex flex-col overflow-hidden rounded-lg border bg-card text-left transition select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                                                    on ? "border-primary ring-1 ring-primary" : "hover:border-foreground/30",
+                                                    on ? "border-primary ring-1 ring-primary" : "hover:border-foreground/40",
                                                     item.muted && !on && "opacity-60",
                                                 )}
                                             >
@@ -288,7 +288,7 @@ function PickerDialog<K extends string | number>({
                                                     aria-hidden
                                                     className={cn(
                                                         "absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full border",
-                                                        on ? "border-primary bg-primary text-primary-foreground" : "border-foreground/30 bg-background/70",
+                                                        on ? "border-primary bg-primary text-primary-foreground" : "border-foreground/40 bg-background/70",
                                                     )}
                                                 >
                                                     {on && <Check className="size-3.5" />}

@@ -466,7 +466,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
                                     }}
                                     className={cn(
                                         "rounded-xl border p-4 text-left transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                                        t === type ? "border-primary bg-primary/10" : "hover:border-foreground/30",
+                                        t === type ? "border-primary bg-primary/10" : "hover:border-foreground/40",
                                     )}
                                 >
                                     <div className="font-medium">{kindLabel(t)}</div>
@@ -894,7 +894,7 @@ function Choice({ active, onClick, title, hint }: { active: boolean; onClick: ()
             onClick={onClick}
             className={cn(
                 "rounded-xl border p-3 text-left transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                active ? "border-primary bg-primary/10" : "hover:border-foreground/30",
+                active ? "border-primary bg-primary/10" : "hover:border-foreground/40",
             )}
         >
             <div className="font-medium">{title}</div>

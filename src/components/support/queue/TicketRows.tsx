@@ -321,7 +321,7 @@ export function StaffAvatar({ name, status, className }: { name: string; status?
                 <span
                     className={cn(
                         "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-popover",
-                        status === "away" ? "bg-amber-500 dark:bg-amber-400" : "bg-emerald-600 dark:bg-emerald-400",
+                        status === "away" ? "bg-amber-400" : "bg-emerald-400",
                     )}
                 />
             )}

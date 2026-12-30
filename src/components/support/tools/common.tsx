@@ -154,7 +154,7 @@ export function AcceptBar({ accepted, hits, className }: { accepted: number; hit
             </span>
             <span className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
                 <span
-                    className={cn("block h-full rounded-full", low ? "bg-amber-500" : "bg-primary")}
+                    className={cn("block h-full rounded-full", low ? "bg-amber-400" : "bg-primary")}
                     style={{ width: `${ratio * 100}%` }}
                 />
             </span>

@@ -98,7 +98,7 @@ export function EscalateDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                                     aria-hidden
                                     className={cn(
                                         "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-popover",
-                                        item.away ? "bg-amber-500" : "bg-emerald-500",
+                                        item.away ? "bg-amber-400" : "bg-emerald-400",
                                     )}
                                 />
                             </span>

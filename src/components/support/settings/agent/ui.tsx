@@ -12,7 +12,7 @@ export function stricter(a: AgentMode, b: AgentMode): AgentMode {
 
 export function Card({ children, className, setting }: { children: ReactNode; className?: string; setting?: string }) {
     return (
-        <section data-setting={setting} className={cn("min-w-0 rounded-[12px] bg-card p-4 text-card-foreground ring-1 ring-foreground/10", className)}>
+        <section data-setting={setting} className={cn("min-w-0 rounded-[12px] bg-card p-4 text-card-foreground ring-1 ring-border", className)}>
             {children}
         </section>
     );
@@ -150,7 +150,7 @@ export function Alert({
             role={tone === "dest" || tone === "warn" ? "alert" : undefined}
             className={cn(
                 "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 rounded-lg border bg-card px-2.5 py-2 text-sm",
-                tone === "warn" && "border-amber-500/35 bg-[color-mix(in_oklab,#f59e0b_8%,var(--card))]",
+                tone === "warn" && "border-amber-500/35 bg-[color-mix(in_oklab,var(--color-amber-500)_8%,var(--card))]",
                 tone === "dest" && "text-destructive",
                 className,
             )}

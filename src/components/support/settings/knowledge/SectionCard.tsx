@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const CARD_CLASS =
-    "min-w-0 rounded-xl bg-card text-card-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)]";
+    "min-w-0 rounded-xl bg-card text-card-foreground shadow-[0_0_0_1px_var(--border)]";
 
 export function SectionCard({ children, className }: { children: ReactNode; className?: string }) {
     return <section className={cn(CARD_CLASS, "p-4", className)}>{children}</section>;

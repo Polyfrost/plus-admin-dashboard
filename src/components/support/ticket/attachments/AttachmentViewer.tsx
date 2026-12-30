@@ -167,7 +167,7 @@ function ViewerBody({
             <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
                 {ticket.attachments.length > 1 && <FileTabs ticket={ticket} file={file} onSwitch={onSwitch} />}
                 {discord && !gone && (
-                    <div className="flex items-start gap-2.5 rounded-xl bg-card p-3 shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)]">
+                    <div className="flex items-start gap-2.5 rounded-xl bg-card p-3 shadow-[0_0_0_1px_var(--border)]">
                         <DiscordMark className="mt-px size-4 shrink-0" />
                         <div className="flex flex-col gap-0.5">
                             <span className="text-sm font-medium">Stored on Discord · fetched and scrubbed when opened</span>

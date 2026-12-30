@@ -283,7 +283,7 @@ function VariantSwitcher({ unit, value, onChange }: { unit: CosmeticUnit; value:
                     onClick={() => onChange(v.id)}
                     className={cn(
                         "flex shrink-0 items-center gap-2 rounded-lg border p-1 pr-3 text-sm transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                        v.id === value ? "border-primary bg-primary/10" : "hover:border-foreground/30",
+                        v.id === value ? "border-primary bg-primary/10" : "hover:border-foreground/40",
                     )}
                 >
                     <span className="size-8 overflow-hidden rounded bg-muted">

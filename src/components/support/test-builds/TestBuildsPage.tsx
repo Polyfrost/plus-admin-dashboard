@@ -37,7 +37,7 @@ function listOf(data: TestBuild[] | ListPage<TestBuild> | undefined): TestBuild[
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
     return (
-        <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-card p-4 ring-1 ring-border">
             <span className="text-[13px] text-muted-foreground">{label}</span>
             <span className="text-2xl leading-8 font-semibold tracking-[-0.02em] tabular-nums">{value}</span>
             <span className="truncate text-xs leading-4 text-muted-foreground">{hint}</span>

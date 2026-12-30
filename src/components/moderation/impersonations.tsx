@@ -190,7 +190,7 @@ export function MyImpersonationBanner() {
     if (!mine.length) return null;
 
     return (
-        <div className="flex flex-col border-b bg-[color-mix(in_oklab,#8b5cf6_12%,var(--background))]" role="status">
+        <div className="flex flex-col border-b bg-[color-mix(in_oklab,var(--color-violet-500)_12%,var(--background))]" role="status">
             {mine.map((row) => (
                 <div key={row.id} className="flex items-center gap-2 px-4 py-2 text-sm">
                     <VenetianMask className="size-4 shrink-0" aria-hidden />

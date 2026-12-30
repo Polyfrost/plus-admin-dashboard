@@ -37,6 +37,7 @@ import {
 } from "recharts";
 import { formatCompact, linearFit } from "@/lib/analytics";
 import { csvFilename, downloadCsv } from "@/lib/csv";
+import { adaptColor } from "@/lib/theme";
 import { sortedOrder, type SortValue } from "@/lib/table-sort";
 import {
     noteSpan,
@@ -57,23 +58,23 @@ export const SERIES_COLORS = [
     "#008300", // 6 green
     "#9085e9", // 7 violet
     "#e66767", // 8 red
-] as const;
+].map(adaptColor);
 
-/** Sequential blue ramp, near-surface → bright, for magnitude on the heatmap. */
+/** Sequential blue ramp for magnitude on the heatmap, starting near the surface color. */
 const SEQUENTIAL = [
-    "#0d366b",
-    "#104281",
-    "#184f95",
-    "#1c5cab",
-    "#256abf",
-    "#2a78d6",
-    "#3987e5",
-    "#5598e7",
-    "#6da7ec",
-    "#86b6ef",
-    "#9ec5f4",
-    "#b7d3f6",
-    "#cde2fb",
+    "light-dark(#cde2fb, #0d366b)",
+    "light-dark(#b7d3f6, #104281)",
+    "light-dark(#9ec5f4, #184f95)",
+    "light-dark(#86b6ef, #1c5cab)",
+    "light-dark(#6da7ec, #256abf)",
+    "light-dark(#5598e7, #2a78d6)",
+    "light-dark(#3987e5, #3987e5)",
+    "light-dark(#1c5cab, #5598e7)",
+    "light-dark(#184f95, #6da7ec)",
+    "light-dark(#104281, #86b6ef)",
+    "light-dark(#0d366b, #9ec5f4)",
+    "light-dark(#0a2a55, #b7d3f6)",
+    "light-dark(#071d3d, #cde2fb)",
 ] as const;
 
 /** Chart chrome follows the theme tokens, so it reads in light and dark. */
@@ -103,7 +104,7 @@ export function heatFill(ratio: number): string {
 
 /** Ink for a label sitting inside a heat cell, flipped to clear its fill. */
 export function heatInk(ratio: number): string {
-    return !Number.isFinite(ratio) || ratio < 0.55 ? "#e5e7eb" : "#0b1220";
+    return !Number.isFinite(ratio) || ratio < 0.55 ? "light-dark(#0b1220, #e5e7eb)" : "light-dark(#ffffff, #0b1220)";
 }
 
 /* ------------------------------------------------------------------ charts */
@@ -330,7 +331,7 @@ function useNoteMenu(labels: string[], x: string[] | undefined, range: { from: n
 }
 
 function markerLayer({ marker, from, to }: PlacedMarker, labels: string[], index: number) {
-    const color = marker.color ?? marker.group.color;
+    const color = adaptColor(marker.color ?? marker.group.color);
     const hover = marker.detail ? `${marker.name}\n${marker.detail}` : marker.name;
     // Staggered so neighbouring markers' names do not print over each other.
     const label = ({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
@@ -413,7 +414,7 @@ function useMarkers(labels: string[], x?: string[], own: ChartMarker[] = []) {
                         />
                         <span
                             className="size-2 shrink-0 rounded-full"
-                            style={{ background: group.color }}
+                            style={{ background: adaptColor(group.color) }}
                         />
                         <span className="truncate">{group.label}</span>
                         <span className="ml-auto text-muted-foreground">

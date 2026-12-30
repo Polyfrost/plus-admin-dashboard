@@ -77,8 +77,8 @@ function Bubble({ message, ticket }: { message: StaffMessage; ticket: TicketDeta
                 className={cn(
                     "self-stretch rounded-xl border px-3 py-2 text-sm",
                     whisper
-                        ? "border-violet-500/30 bg-[color-mix(in_oklab,#8b5cf6_10%,var(--background))]"
-                        : "border-amber-500/30 bg-[color-mix(in_oklab,#f59e0b_9%,var(--background))]",
+                        ? "border-violet-500/30 bg-[color-mix(in_oklab,var(--color-violet-500)_10%,var(--background))]"
+                        : "border-amber-500/30 bg-[color-mix(in_oklab,var(--color-amber-500)_9%,var(--background))]",
                 )}
             >
                 <div className={cn("mb-0.5 flex items-center gap-1.5 text-xs", whisper ? "text-violet-600 dark:text-violet-400" : "text-amber-700 dark:text-amber-400")}>
@@ -268,7 +268,7 @@ function Thread({ item }: { item: ReviewItem }) {
                 </p>
             )}
             {item.note && (
-                <div className="rounded-xl border border-amber-500/30 bg-[color-mix(in_oklab,#f59e0b_9%,var(--background))] px-3 py-2 text-sm">
+                <div className="rounded-xl border border-amber-500/30 bg-[color-mix(in_oklab,var(--color-amber-500)_9%,var(--background))] px-3 py-2 text-sm">
                     <p className="mb-0.5 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                         <Lock className="size-3.5" />
                         {item.source === "flag" ? "Flag note" : "Note"}
@@ -403,7 +403,7 @@ export function ReviewDetail({
     ].filter(Boolean);
 
     return (
-        <article className="flex min-w-0 flex-col rounded-xl bg-card p-4 text-card-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)] max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:shadow-none">
+        <article className="flex min-w-0 flex-col rounded-xl bg-card p-4 text-card-foreground shadow-[0_0_0_1px_var(--border)] max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:shadow-none">
             {onBack && (
                 <Button variant="ghost" size="sm" className="mb-2 hidden self-start md:inline-flex lg:hidden" onClick={onBack}>
                     Back to the list

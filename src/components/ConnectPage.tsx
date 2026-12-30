@@ -5,6 +5,7 @@ import { ENV_OPTIONS, meKey, signOut, useRequiredMe, useSession } from "@/lib/se
 import { SupportError } from "@/lib/support/api";
 import { atClock } from "@/lib/support/format";
 import { toHex } from "@/lib/permissions";
+import { adaptColor } from "@/lib/theme";
 import {
     GONE_TEXT,
     limitsValid,
@@ -151,7 +152,7 @@ function Consent({
                     <PlayerAvatar name={myName} size="md" className="rounded-md" />
                     <div className="flex min-w-0 grow flex-col">
                         <span className="truncate text-sm font-medium">{myName}</span>
-                        <span className="truncate text-xs" style={role?.color != null ? { color: toHex(role.color) } : undefined}>
+                        <span className="truncate text-xs" style={role?.color != null ? { color: adaptColor(toHex(role.color)) } : undefined}>
                             {role ? `${role.name} · ${envLabel}` : envLabel}
                         </span>
                     </div>
