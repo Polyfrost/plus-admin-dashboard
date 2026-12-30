@@ -288,7 +288,7 @@ function PickerDialog<K extends string | number>({
                                                     aria-hidden
                                                     className={cn(
                                                         "absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full border",
-                                                        on ? "border-primary bg-primary text-primary-foreground" : "border-foreground/40 bg-background/70",
+                                                        on ? "border-primary bg-primary text-primary-foreground" : "border-foreground/40 bg-background dark:bg-background/70",
                                                     )}
                                                 >
                                                     {on && <Check className="size-3.5" />}

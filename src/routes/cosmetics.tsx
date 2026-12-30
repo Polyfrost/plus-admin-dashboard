@@ -263,7 +263,7 @@ function Tile({ unit, selected, onClick }: { unit: CosmeticUnit; selected?: bool
             {/* Thumb is opaque and hides the cover while the animated preview plays. */}
             <Thumb cover={unit.cover_url} preview={unit.preview_url} className="aspect-square size-auto w-full rounded-none" />
             {isAnimated(unit) && (
-                <span className="absolute top-2 left-2 rounded-md bg-background/80 backdrop-blur">
+                <span className="absolute top-2 left-2 rounded-md bg-background dark:bg-background/80 backdrop-blur">
                     <Badge tone="blue">Animated</Badge>
                 </span>
             )}
@@ -271,7 +271,7 @@ function Tile({ unit, selected, onClick }: { unit: CosmeticUnit; selected?: bool
                 <span
                     aria-hidden
                     className={cn(
-                        "absolute top-2 right-2 flex size-5 items-center justify-center rounded-md border bg-background/80",
+                        "absolute top-2 right-2 flex size-5 items-center justify-center rounded-md border bg-background dark:bg-background/80",
                         selected && "border-primary bg-primary text-primary-foreground",
                     )}
                 >
