@@ -21,5 +21,5 @@ export function setTheme(theme: Theme) {
 
 /** A fixed color made for dark surfaces, with its lightness mirrored in the light theme. */
 export function adaptColor(color: string): string {
-    return color.startsWith("#") ? `light-dark(oklch(from ${color} min(1.06 - l, 0.8) c h), ${color})` : color;
+    return color.startsWith("#") ? `light-dark(oklch(from ${color} min(1.06 - l, 0.7) c h), ${color})` : color;
 }

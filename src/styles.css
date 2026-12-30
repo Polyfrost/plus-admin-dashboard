@@ -159,6 +159,9 @@
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  ::placeholder {
+    @apply text-muted-foreground;
+  }
   html {
     @apply font-sans;
   }

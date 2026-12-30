@@ -79,7 +79,7 @@ const SEQUENTIAL = [
 
 /** Chart chrome follows the theme tokens, so it reads in light and dark. */
 const INK = {
-    empty: "var(--muted)", // a heat cell holding zero
+    empty: "light-dark(#e6e9eb, var(--muted))", // a heat cell holding zero
     grid: "var(--border)",
     axis: "var(--border)",
     muted: "var(--muted-foreground)",
@@ -126,8 +126,6 @@ function toRows(labels: string[], series: ChartSeries[]) {
  * series clipped to a few pixels of its own width.
  */
 const STATIC = { isAnimationActive: false } as const;
-
-const ACTIVE_DOT = { stroke: "var(--foreground)" };
 
 const tooltipStyle = {
     background: "var(--popover)",
@@ -566,7 +564,6 @@ export function LineChart({
                             fillOpacity={0.15}
                             strokeWidth={2}
                             dot={dot}
-                            activeDot={ACTIVE_DOT}
                             connectNulls={false}
                             {...STATIC}
                         />
@@ -584,7 +581,6 @@ export function LineChart({
                                 stroke={one.color}
                                 strokeWidth={2}
                                 dot={dot}
-                                activeDot={ACTIVE_DOT}
                                 connectNulls={false}
                                 {...STATIC}
                             />
