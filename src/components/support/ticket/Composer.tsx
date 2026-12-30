@@ -590,7 +590,7 @@ export function Composer() {
               : helperOnly
                 ? { icon: <Eye />, text: `${player} sees this as a helper reply`, warn: false }
                 : ticket.ownership === "agent"
-                  ? { icon: <Eye />, text: `${player} sees this. Sending takes the ticket from ${agent}.`, warn: true }
+                  ? { icon: <Eye />, text: `${player} sees this. ${agent} is handling the ticket.`, warn: true }
                   : { icon: <Eye />, text: discordOnly ? `${player} sees this in their Discord DMs` : `${player} sees this`, warn: false };
 
     const placeholder =

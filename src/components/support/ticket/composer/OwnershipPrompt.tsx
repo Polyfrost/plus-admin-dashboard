@@ -70,6 +70,19 @@ export function OwnershipPrompt({
                           : `The ticket becomes yours and ${agent} stops answering ${player}. It doesn't count toward your claims until ${player} writes again.`,
                       action: thenResolve || phone ? "Take over" : "Take over and send",
                   },
+                  ...(!thenResolve
+                      ? [
+                            {
+                                value: "helper" as const,
+                                icon: <Reply />,
+                                title: `Reply as helper, ${agent} keeps the ticket`,
+                                description: phone
+                                    ? `Sends now. ${agent} reads it before it writes again.`
+                                    : `Your reply sends now. ${agent} reads it before its next turn and won't answer the same messages again.`,
+                                action: phone ? "Send" : "Send as helper",
+                            },
+                        ]
+                      : []),
               ]
             : [
                   ...(!thenResolve
@@ -115,15 +128,15 @@ export function OwnershipPrompt({
 
     const title =
         kind === "agent"
-            ? `Take this ticket from ${agent}?`
+            ? `${agent} is handling this ticket`
             : owner
               ? `${owner} owns this ticket`
               : "Someone else owns this ticket";
     const description =
         kind === "agent"
             ? phone
-                ? `${agent} is handling this ticket. A reply to ${player} makes it yours.`
-                : `${agent} is handling this ticket. If you reply to ${player}, it becomes yours and ${agent} stops answering.`
+                ? `${agent} is handling this ticket. Pick how your reply to ${player} goes out.`
+                : `${agent} is handling this ticket. Pick how your reply to ${player} goes out.`
             : "Pick how your reply goes out.";
 
     const footer = (
