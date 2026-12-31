@@ -55,3 +55,21 @@ test("a long log draws only the lines in view, coloured by level, and AI notes j
     expect(line(90_000)!.querySelector("span")!.className).toContain("destructive");
     expect(line(1)).toBeNull();
 });
+
+test("staff can say what the AI notes should look for", async () => {
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <AttachmentViewer ticket={ticket} openId="f1" onOpenChange={vi.fn()} />
+        </QueryClientProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText("What should the AI look for?"), { target: { value: " slow start " } });
+    fireEvent.click(screen.getByRole("button", { name: "AI notes" }));
+    await screen.findByText(/AI notes on “slow start”/);
+    const bodies = () => request.mock.calls.filter(([, path]) => String(path).includes("/notes")).map(([, , init]) => init.body);
+    expect(bodies()).toEqual([JSON.stringify({ focus: "slow start" })]);
+
+    fireEvent.change(screen.getByLabelText("What should the AI look for?"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "AI notes" }));
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    expect(bodies()[1]).toBeUndefined();
+});

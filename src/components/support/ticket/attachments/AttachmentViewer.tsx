@@ -30,6 +30,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 const LINE_HEIGHT = 20;
 const OVERSCAN = 20;
 const UNMEASURED_HEIGHT = 800;
+const MAX_FOCUS_CHARS = 300;
 const REDACTED = /(<(?:removed|user|ip|email|token|uuid|path)>)/g;
 
 const REDACTION_NAMES: Record<string, [string, string]> = {
@@ -641,46 +642,76 @@ function LogNotesPanel({
     onNotes: (notes: LogNotes) => void;
     onJump: (line: number) => void;
 }) {
-    const ask = useSupportMutation<void, LogNotes>(
-        (session) => supportRequest(session, "POST", `/admin/support/attachments/${encodeURIComponent(file.id)}/notes`),
+    const [focus, setFocus] = useState("");
+    const [asked, setAsked] = useState("");
+    const ask = useSupportMutation<string, LogNotes>(
+        (session, value) =>
+            supportRequest(
+                session,
+                "POST",
+                `/admin/support/attachments/${encodeURIComponent(file.id)}/notes`,
+                value ? { focus: value } : undefined,
+            ),
         [],
     );
-    if (!notes) {
-        return (
-            <Button
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={ask.isPending}
-                onClick={() => ask.mutate(undefined, { onSuccess: onNotes, onError: (error) => toast.error(errorText(error)) })}
-            >
+    const form = (
+        <form
+            className="flex shrink-0 items-center gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+                const value = focus.trim();
+                if (ask.isPending) return;
+                ask.mutate(value, {
+                    onSuccess: (result) => {
+                        setAsked(value);
+                        onNotes(result);
+                    },
+                    onError: (error) => toast.error(errorText(error)),
+                });
+            }}
+        >
+            <input
+                value={focus}
+                onChange={(event) => setFocus(event.target.value)}
+                maxLength={MAX_FOCUS_CHARS}
+                placeholder="What should the AI look for? For example: slow start"
+                aria-label="What should the AI look for?"
+                className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-input/30 px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={ask.isPending}>
                 {ask.isPending ? <Spinner /> : <Sparkles />}
                 {ask.isPending ? "Reading the log" : "AI notes"}
             </Button>
-        );
-    }
+        </form>
+    );
+    if (!notes) return form;
     return (
-        <section aria-label="AI notes" className="flex max-h-52 shrink-0 flex-col gap-1 overflow-y-auto rounded-lg bg-violet-500/10 p-2.5 text-sm">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Sparkles className="size-3.5 shrink-0" />
-                AI notes. They can be wrong.
-                {notes.partial && " The log is long, so only its start, end and errors were read."}
-            </p>
-            {!notes.notes.length && <p>Nothing in this log stands out.</p>}
-            {notes.notes.map((note) => (
-                <button
-                    key={note.line}
-                    type="button"
-                    onClick={() => onJump(note.line)}
-                    className="flex gap-2 rounded-md px-1 py-0.5 text-left hover:bg-violet-500/15"
-                >
-                    <span className="shrink-0 font-mono text-xs leading-5 text-violet-700 tabular-nums dark:text-violet-300">
-                        {note.line}
+        <>
+            {form}
+            <section aria-label="AI notes" className="flex max-h-52 shrink-0 flex-col gap-1 overflow-y-auto rounded-lg bg-violet-500/10 p-2.5 text-sm">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Sparkles className="size-3.5 shrink-0" />
+                    <span>
+                        {asked ? `AI notes on “${asked}”.` : "AI notes."} They can be wrong.
+                        {notes.partial && " The log is long, so only the parts most likely to matter were read."}
                     </span>
-                    <span>{note.reason}</span>
-                </button>
-            ))}
-        </section>
+                </p>
+                {!notes.notes.length && <p>{asked ? "The AI found nothing about that in this log." : "Nothing in this log stands out."}</p>}
+                {notes.notes.map((note) => (
+                    <button
+                        key={note.line}
+                        type="button"
+                        onClick={() => onJump(note.line)}
+                        className="flex gap-2 rounded-md px-1 py-0.5 text-left hover:bg-violet-500/15"
+                    >
+                        <span className="shrink-0 font-mono text-xs leading-5 text-violet-700 tabular-nums dark:text-violet-300">
+                            {note.line}
+                        </span>
+                        <span>{note.reason}</span>
+                    </button>
+                ))}
+            </section>
+        </>
     );
 }
 
