@@ -41,7 +41,8 @@ const ERRORS: Record<string, string> = {
     turn_stale: "Frost's turn ended before this went through.",
     too_big: "That image is over 8 MB.",
     wrong_type: "That file isn't a PNG, JPEG, GIF or WebP image.",
-    too_many_images: "A message can have up to 4 images.",
+    too_many_images: "A message can have up to 10 images.",
+    images_too_big: "The images in one reply can be at most 24 MB together. Send some of them in another reply.",
     image_missing: "An image expired before it was sent, so it's uploading again. Send once it's done.",
 };
 

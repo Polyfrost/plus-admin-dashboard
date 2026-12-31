@@ -3,7 +3,7 @@ import type { Session } from "@/lib/session";
 import { SupportError, ticketPath } from "@/lib/support/api";
 import type { UploadedImage } from "@/lib/support/types";
 
-export const MAX_IMAGES = 4;
+export const MAX_IMAGES = 10;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export const IMAGE_ACCEPT = [...IMAGE_TYPES, ".png", ".jpg", ".jpeg", ".gif", ".webp"].join(",");
