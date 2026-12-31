@@ -19,6 +19,7 @@ export function canReactTo(message: StaffMessage, ticket: TicketDetail): boolean
         message.channel === "discord" &&
         message.on_discord &&
         !message.deleted_at &&
+        !message.awaiting_choice &&
         message.reaction !== undefined
     );
 }

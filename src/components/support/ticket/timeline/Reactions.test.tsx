@@ -14,6 +14,7 @@ describe("reacting to a message", () => {
         expect(canReactTo(message({ channel: "ingame", on_discord: false }), ticket())).toBe(false);
         expect(canReactTo(message({ author_kind: "agent" }), ticket())).toBe(false);
         expect(canReactTo(message({ deleted_at: "2026-01-01T00:00:00Z" }), ticket())).toBe(false);
+        expect(canReactTo(message({ awaiting_choice: true }), ticket())).toBe(false);
         expect(canReactTo(message({ reaction: undefined }), ticket())).toBe(false);
         expect(canReactTo(message(), ticket({ can_note: false }))).toBe(false);
     });
