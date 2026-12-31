@@ -50,6 +50,7 @@ import {
     waited,
 } from "@/components/support/ticket/timeline/lib";
 import { Quote, canReplyTo, messageAnchor, quoteAuthor } from "@/components/support/ticket/timeline/Quote";
+import { ReactionButtons, ReactionChip } from "@/components/support/ticket/timeline/Reactions";
 import { MediaPreviews, Nodes, RichText, mediaLinks, onlyMedia, previewedFileIds, useDiscordNodes } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
@@ -101,6 +102,7 @@ export function parseHandoff(content: string): HandoffNote | null {
 export interface MessageExtras {
     edit: TicketEvent | null;
     updateFailed: boolean;
+    reactedBy?: string | null;
     screen: TicketEvent | null;
     held?: TicketEvent | null;
     approvals: LinkApproval[];
@@ -418,6 +420,7 @@ function ContactMessage({
                 {message.deleted_at && <TkBadge tone="red">Deleted by player</TkBadge>}
                 {marker}
                 <ReplyAction message={message} />
+                <ReactionButtons message={message} />
             </Meta>
             <Quote message={message} ticket={ticket} />
             {spark ? (
@@ -440,6 +443,7 @@ function ContactMessage({
                 viewing={viewing}
                 shown={media ? previewedFileIds(links, attached) : undefined}
             />
+            <ReactionChip message={message} by={extras.reactedBy} />
             {message.awaiting_choice && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">Waiting for the player to pick Same problem or Something new</p>
             )}
