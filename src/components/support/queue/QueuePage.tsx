@@ -52,6 +52,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
     MAX_CLAIMS,
     canClaim,
+    canWhisper,
     claimError,
     claimLost,
     countsTowardCap,
@@ -387,9 +388,9 @@ export function QueuePage() {
     useShortcut(
         "w",
         () => {
-            if (selected && selected.ownership === "agent") setWhispering(selected);
+            if (selected && canWhisper(selected)) setWhispering(selected);
         },
-        { enabled: tab === "live" && access.manage && !!selected },
+        { enabled: listing && access.manage && !!selected },
     );
     useEffect(() => {
         if (!listing || !selected) return;
@@ -1053,7 +1054,11 @@ function WhisperDialog({ ticket, onClose }: { ticket: TicketSummary | null; onCl
             { id: ticket.id, content: content.trim() },
             {
                 onSuccess: () => {
-                    toast.success(`Whisper sent. Frost starts a turn on #${ticket.number}.`);
+                    toast.success(
+                        ticket.ownership === "agent"
+                            ? `Whisper sent. Frost starts a turn on #${ticket.number}.`
+                            : `Whisper sent. Frost answers in an internal note on #${ticket.number}.`,
+                    );
                     onClose();
                 },
                 onError: (error) => toast.error(errorText(error)),
@@ -1065,7 +1070,11 @@ function WhisperDialog({ ticket, onClose }: { ticket: TicketSummary | null; onCl
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Whisper to Frost on #{ticket?.number}</DialogTitle>
-                    <DialogDescription>Only Frost sees it. It starts a turn right away.</DialogDescription>
+                    <DialogDescription>
+                        {ticket && ticket.ownership !== "agent"
+                            ? "Frost answers in an internal note. The player sees nothing."
+                            : "Only staff and Frost see it. It starts a turn right away."}
+                    </DialogDescription>
                 </DialogHeader>
                 <Textarea
                     value={content}
@@ -1076,7 +1085,7 @@ function WhisperDialog({ ticket, onClose }: { ticket: TicketSummary | null; onCl
                         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                         send();
                     }}
-                    placeholder="Tell Frost what to do next."
+                    placeholder={ticket && ticket.ownership !== "agent" ? "Ask Frost about this ticket." : "Tell Frost what to do next."}
                     className="min-h-24"
                     autoFocus
                 />

@@ -185,7 +185,7 @@ export function OwnerSection() {
                             Claim
                         </Button>
                     )}
-                    {agent && access.manage && (
+                    {(agent || ticket.status !== "closed") && access.manage && (
                         <Button
                             size="sm"
                             variant="outline"

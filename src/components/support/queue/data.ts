@@ -262,6 +262,11 @@ export function canClaim(ticket: TicketSummary): boolean {
     return ticket.ownership === "up_for_grabs" && ticket.status !== "closed" && ticket.status !== "resolved";
 }
 
+/** Frost answers a whisper on a ticket it doesn't own in an internal note, until the ticket closes. */
+export function canWhisper(ticket: TicketSummary): boolean {
+    return ticket.ownership === "agent" || ticket.status !== "closed";
+}
+
 export function canResolveSolved(ticket: TicketSummary): boolean {
     return !!ticket.player_says_solved && ticket.status !== "resolved" && ticket.status !== "closed";
 }
