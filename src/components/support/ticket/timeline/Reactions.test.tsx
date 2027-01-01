@@ -17,5 +17,6 @@ describe("reacting to a message", () => {
         expect(canReactTo(message({ awaiting_choice: true }), ticket())).toBe(false);
         expect(canReactTo(message({ reaction: undefined }), ticket())).toBe(false);
         expect(canReactTo(message(), ticket({ can_note: false }))).toBe(false);
+        expect(canReactTo(message(), ticket({ contact_discord: false }))).toBe(false);
     });
 });

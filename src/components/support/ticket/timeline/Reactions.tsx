@@ -20,26 +20,30 @@ export function canReactTo(message: StaffMessage, ticket: TicketDetail): boolean
         message.on_discord &&
         !message.deleted_at &&
         !message.awaiting_choice &&
-        message.reaction !== undefined
+        message.reaction !== undefined &&
+        ticket.contact_discord !== false
     );
 }
 
-function useReact(message: StaffMessage, ticket: TicketDetail) {
+type MessageReact = ReturnType<typeof useReact>;
+
+export function useReact(message: StaffMessage) {
+    const { ticket, removed } = useTicket();
     const react = useSupportMutation<Reaction | null>(
         (session, reaction) => supportRequest(session, "PUT", ticketPath(ticket.id, `/messages/${message.id}/reaction`), { reaction }),
         [["ticket", ticket.id]],
     );
     return {
+        allowed: !removed && canReactTo(message, ticket),
         pending: react.isPending,
         toggle: (value: Reaction) =>
             react.mutate(message.reaction === value ? null : value, { onError: (error) => toast.error(errorText(error)) }),
     };
 }
 
-export function ReactionButtons({ message }: { message: StaffMessage }) {
-    const { ticket, removed } = useTicket();
-    const { pending, toggle } = useReact(message, ticket);
-    if (removed || !canReactTo(message, ticket)) return null;
+export function ReactionButtons({ message, react }: { message: StaffMessage; react: MessageReact }) {
+    const { allowed, pending, toggle } = react;
+    if (!allowed) return null;
     return REACTIONS.map(({ value, label, icon: Icon }) => {
         const on = message.reaction === value;
         const action = on ? `Take the ${label} off` : `React with a ${label}. The player sees it on Discord`;
@@ -64,9 +68,7 @@ export function ReactionButtons({ message }: { message: StaffMessage }) {
     });
 }
 
-export function ReactionChip({ message, by }: { message: StaffMessage; by?: string | null }) {
-    const { ticket, removed } = useTicket();
-    const { pending, toggle } = useReact(message, ticket);
+export function ReactionChip({ message, react, by }: { message: StaffMessage; react: MessageReact; by?: string | null }) {
     const shown = REACTIONS.find((item) => item.value === message.reaction);
     if (!shown) return null;
     const text = by ? `${by} reacted with a ${shown.label}` : `The team reacted with a ${shown.label}`;
@@ -76,8 +78,8 @@ export function ReactionChip({ message, by }: { message: StaffMessage; by?: stri
             className="rounded-full border bg-card px-2 py-0.5 text-xs leading-4 outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
             aria-label={`${text}. Take it off`}
             title={text}
-            disabled={pending || removed || !canReactTo(message, ticket)}
-            onClick={() => toggle(shown.value)}
+            disabled={react.pending || !react.allowed}
+            onClick={() => react.toggle(shown.value)}
         >
             {shown.emoji}
         </button>

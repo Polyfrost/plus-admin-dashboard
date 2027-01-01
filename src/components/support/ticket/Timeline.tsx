@@ -107,8 +107,9 @@ export function Timeline() {
                     continue;
                 }
                 if (event.kind === "edit") extra(messageId).edit = event;
-                if (event.kind === "reaction") {
-                    if (event.data.reaction) extra(messageId).reactedBy = event.actor_name;
+                if (event.kind === "reaction" || event.kind === "reaction_failed") {
+                    extra(messageId).reactedBy = event.actor_name;
+                    extra(messageId).reactionFailed = event.kind === "reaction_failed";
                     continue;
                 }
                 if (event.kind === "discord_update_failed") {

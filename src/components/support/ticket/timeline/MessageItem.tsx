@@ -50,7 +50,7 @@ import {
     waited,
 } from "@/components/support/ticket/timeline/lib";
 import { Quote, canReplyTo, messageAnchor, quoteAuthor } from "@/components/support/ticket/timeline/Quote";
-import { ReactionButtons, ReactionChip } from "@/components/support/ticket/timeline/Reactions";
+import { ReactionButtons, ReactionChip, useReact } from "@/components/support/ticket/timeline/Reactions";
 import { MediaPreviews, Nodes, RichText, mediaLinks, onlyMedia, previewedFileIds, useDiscordNodes } from "@/components/support/ticket/timeline/RichText";
 import { ScreenCard } from "@/components/support/ticket/timeline/screening";
 import { TicketLink } from "@/components/support/ticket/timeline/TicketLink";
@@ -103,6 +103,7 @@ export interface MessageExtras {
     edit: TicketEvent | null;
     updateFailed: boolean;
     reactedBy?: string | null;
+    reactionFailed?: boolean;
     screen: TicketEvent | null;
     held?: TicketEvent | null;
     approvals: LinkApproval[];
@@ -387,6 +388,7 @@ function ContactMessage({
     const nodes = useDiscordNodes(message.content);
     const links = useMemo(() => mediaLinks(nodes), [nodes]);
     const media = !spark && !message.deleted_at;
+    const react = useReact(message);
     return (
         <Row
             id={message.id}
@@ -420,7 +422,7 @@ function ContactMessage({
                 {message.deleted_at && <TkBadge tone="red">Deleted by player</TkBadge>}
                 {marker}
                 <ReplyAction message={message} />
-                <ReactionButtons message={message} />
+                <ReactionButtons message={message} react={react} />
             </Meta>
             <Quote message={message} ticket={ticket} />
             {spark ? (
@@ -443,7 +445,13 @@ function ContactMessage({
                 viewing={viewing}
                 shown={media ? previewedFileIds(links, attached) : undefined}
             />
-            <ReactionChip message={message} by={extras.reactedBy} />
+            <ReactionChip message={message} react={react} by={extras.reactedBy} />
+            {extras.reactionFailed && (
+                <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="size-3.5" />
+                    Discord refused the last reaction change
+                </p>
+            )}
             {message.awaiting_choice && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">Waiting for the player to pick Same problem or Something new</p>
             )}
