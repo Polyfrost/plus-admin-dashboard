@@ -207,7 +207,7 @@ export const HANDOFF_REASONS: Record<string, string> = {
     data_loss: "Data loss or account security",
     reopened_twice: "Reopened twice",
     repeat_tickets: "Third ticket on the same thing this week",
-    cap: "Per-ticket cap",
+    cap: "Ownership or daily turn cap",
     budget: "Hit the token budget",
     agent_error: "Agent error",
     agent_timeout: "Agent didn't answer in time",

@@ -916,7 +916,7 @@ function SupportTab({ data, projectNames, onClear, filtered }: { data: Stats; pr
 }
 
 const HANDOFF_SHORT: Record<string, string> = {
-    cap: "Per-ticket cap",
+    cap: "Ownership or daily turn cap",
     guardrail: "Guardrail hold",
     not_this_incident: "Not this incident",
 };
