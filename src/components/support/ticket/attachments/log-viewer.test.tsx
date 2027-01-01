@@ -73,3 +73,25 @@ test("staff can say what the AI notes should look for", async () => {
     await waitFor(() => expect(bodies()).toHaveLength(2));
     expect(bodies()[1]).toBeUndefined();
 });
+
+test("the viewer keeps the width it was dragged to", async () => {
+    const show = () =>
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <AttachmentViewer ticket={ticket} openId="f1" onOpenChange={vi.fn()} />
+            </QueryClientProvider>,
+        );
+    const width = () => screen.getByRole("dialog").style.getPropertyValue("--viewer-width");
+    show();
+    const handle = screen.getByRole("separator");
+    fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    fireEvent(handle, new MouseEvent("pointermove", { bubbles: true, clientX: window.innerWidth - 900 }));
+    fireEvent(handle, new MouseEvent("pointerup", { bubbles: true }));
+    expect(width()).toBe("900px");
+    cleanup();
+    show();
+    expect(width()).toBe("900px");
+    fireEvent.doubleClick(screen.getByRole("separator"));
+    expect(width()).toBe("");
+    expect(localStorage.getItem("support.viewerWidth")).toBeNull();
+});

@@ -23,6 +23,7 @@ import {
     UNCHECKED_FILE,
 } from "@/components/support/ticket/attachments/files";
 import { LEVEL_CLASS, logLevels, type LogLevel } from "@/components/support/ticket/attachments/log-levels";
+import { ResizeHandle, useViewerWidth } from "@/components/support/ticket/attachments/viewer-width";
 import { contactName } from "@/components/support/ticket/timeline/lib";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -77,6 +78,7 @@ export function AttachmentViewer({
     const file = ticket.attachments.find((item) => item.id === openId) ?? null;
     const discord = file?.storage === "discord_ref";
     const left = useInsetLeft(file !== null && !discord);
+    const { className, style, width, setWidth } = useViewerWidth();
     return (
         <Sheet open={file !== null} onOpenChange={(open) => !open && onOpenChange(null)} modal={!discord}>
             {!discord && (
@@ -89,9 +91,11 @@ export function AttachmentViewer({
             )}
             <SheetContent
                 overlay={false}
-                className="w-full gap-0 data-[side=right]:sm:max-w-[460px] data-[side=right]:lg:max-w-[760px]"
+                className={cn("w-full gap-0", className)}
+                style={style}
             >
                 {file && <ViewerBody key={file.id} ticket={ticket} file={file} onSwitch={onOpenChange} />}
+                <ResizeHandle width={width} setWidth={setWidth} />
             </SheetContent>
         </Sheet>
     );
