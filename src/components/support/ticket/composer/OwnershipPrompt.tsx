@@ -115,6 +115,17 @@ export function OwnershipPrompt({
                       disabled: !canAssign,
                       action: thenResolve ? "Take over" : "Take over and send",
                   },
+                  ...(canWhisper && !thenResolve
+                      ? [
+                            {
+                                value: "whisper" as const,
+                                icon: <BotMessageSquare />,
+                                title: `Whisper it to ${agent} instead`,
+                                description: `${agent} answers in an internal note. ${player} sees nothing, and ${owner ?? "the owner"} keeps the ticket.`,
+                                action: phone ? "Whisper" : "Send as whisper",
+                            },
+                        ]
+                      : []),
               ];
 
     const first = options.find((option) => !option.disabled)?.value ?? null;

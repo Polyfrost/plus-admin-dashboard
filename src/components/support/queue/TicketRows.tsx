@@ -62,6 +62,7 @@ import { Kbd } from "@/components/ui/kbd";
 import {
     MAX_CLAIMS,
     canClaim,
+    canWhisper,
     canResolveSolved,
     isAgentWorking,
     isDiscordOnly,
@@ -611,28 +612,28 @@ function RowMenu({ ticket, context }: { ticket: QueueTicket; context: RowContext
                     <ExternalLink className="text-muted-foreground" />
                     Open
                 </DropdownMenuItem>
-                {agent && access.manage && (
-                    <>
-                        <DropdownMenuItem onSelect={() => context.onWhisper(ticket)}>
-                            <BotMessageSquare className="text-muted-foreground" />
-                            Whisper to Frost
-                            <Kbd className="ml-auto">w</Kbd>
-                        </DropdownMenuItem>
-                        {isPaused(ticket, now) ? (
-                            <DropdownMenuItem onSelect={() => run(resume, `Frost is back on #${ticket.number}.`)}>
-                                <Play className="text-muted-foreground" />
-                                Resume Frost now
-                            </DropdownMenuItem>
-                        ) : (
-                            ticket.status === "open" && (
-                                <DropdownMenuItem onSelect={() => run(pause, `Frost is paused on #${ticket.number}.`)}>
-                                    <Pause className="text-muted-foreground" />
-                                    Pause Frost
-                                </DropdownMenuItem>
-                            )
-                        )}
-                    </>
+                {access.manage && canWhisper(ticket) && (
+                    <DropdownMenuItem onSelect={() => context.onWhisper(ticket)}>
+                        <BotMessageSquare className="text-muted-foreground" />
+                        Whisper to Frost
+                        <Kbd className="ml-auto">w</Kbd>
+                    </DropdownMenuItem>
                 )}
+                {agent &&
+                    access.manage &&
+                    (isPaused(ticket, now) ? (
+                        <DropdownMenuItem onSelect={() => run(resume, `Frost is back on #${ticket.number}.`)}>
+                            <Play className="text-muted-foreground" />
+                            Resume Frost now
+                        </DropdownMenuItem>
+                    ) : (
+                        ticket.status === "open" && (
+                            <DropdownMenuItem onSelect={() => run(pause, `Frost is paused on #${ticket.number}.`)}>
+                                <Pause className="text-muted-foreground" />
+                                Pause Frost
+                            </DropdownMenuItem>
+                        )
+                    ))}
                 {canTakeOver && (
                     <DropdownMenuItem onSelect={() => run(takeover, `#${ticket.number} is yours now.`)}>
                         <UserCheck className="text-muted-foreground" />

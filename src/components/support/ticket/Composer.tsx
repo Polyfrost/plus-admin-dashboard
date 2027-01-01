@@ -37,7 +37,7 @@ import {
     useSuggestions,
 } from "./composer/api";
 import { replyTarget, setReplyTarget, setResolveSender, useReplyTarget } from "./composer/bridge";
-import { dataNumber, dataString } from "./timeline/lib";
+import { canWhisperOn, dataNumber, dataString } from "./timeline/lib";
 import { canReplyTo, quoteAuthor, quoteSnippet } from "./timeline/Quote";
 import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer/Handover";
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
@@ -125,19 +125,12 @@ export function Composer() {
     const mergedTarget = mergedInto ? dataString(mergedInto.data, "ticket_id") : null;
     const mergedNumber = mergedInto ? dataNumber(mergedInto.data, "number") : null;
     const canNote = ticket.can_note;
-    const agentRelated =
-        ticket.ownership === "agent" ||
-        !!ticket.info_gathering ||
-        ticket.messages.some((message) => message.author_kind === "agent") ||
-        ticket.events.some(
-            (event) =>
-                event.kind === "handoff" || event.kind === "hand_back" || (event.kind === "takeover" && event.data.from === "agent"),
-        );
     const draftWaiting =
         ticket.ownership === "agent" &&
         (!!ticket.draft_ready ||
             ticket.messages.some((message) => message.draft_state === "pending" && !message.deleted_at));
-    const canWhisper = agentRelated && ticket.can_note && !takenFromMe;
+    const answersInNote = ticket.ownership !== "agent" && ticket.can_manage && !closed;
+    const canWhisper = canWhisperOn(ticket, takenFromMe);
     const agentPaused = !!ticket.agent_paused_until && new Date(ticket.agent_paused_until).getTime() > Date.now();
     const agentWorking = ticket.ownership === "agent" && !draftWaiting && !agentPaused;
     const discordOnly =
@@ -162,7 +155,7 @@ export function Composer() {
         registerFocus(() => boxRef.current?.focus());
     }, [registerFocus]);
 
-    const agentHandling = ticket.ownership === "agent" || !!ticket.agent_typing || (!!ticket.info_gathering && !mine);
+    const agentHandling = ticket.ownership === "agent" || (!!ticket.info_gathering && !mine);
     const defaultWhisper = agentHandling && canWhisper;
     const wasDefaultWhisper = useRef(false);
     useEffect(() => {
@@ -591,7 +584,13 @@ export function Composer() {
         mode === "note"
             ? { icon: <EyeOff />, text: "Only staff see this", warn: false }
             : mode === "whisper"
-              ? { icon: <EyeOff />, text: `Only staff and ${agent} see this`, warn: false }
+              ? {
+                    icon: <EyeOff />,
+                    text: answersInNote
+                        ? `${agent} answers in an internal note. ${player} sees nothing.`
+                        : `Only staff and ${agent} see this`,
+                    warn: false,
+                }
               : helperOnly
                 ? { icon: <Eye />, text: `${player} sees this as a helper reply`, warn: false }
                 : ticket.ownership === "agent"
@@ -602,7 +601,9 @@ export function Composer() {
         mode === "note"
             ? "Note for the team. The player won't see it. Type / for macros."
             : mode === "whisper"
-              ? draftWaiting && !agentPaused
+              ? answersInNote
+                  ? `Ask ${agent} about this ticket. It doesn't take the ticket over.`
+                  : draftWaiting && !agentPaused
                   ? `Whisper to ${agent}. It starts a new turn that replaces this draft.`
                   : agentWorking
                   ? `Whisper to ${agent}. It starts a turn right away.`

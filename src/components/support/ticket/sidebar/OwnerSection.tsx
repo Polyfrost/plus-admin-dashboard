@@ -22,7 +22,7 @@ import { AgentAvatar, StaffAvatar, TkBadge } from "@/components/support/ticket/u
 import { awayLabel, claimsLabel, rosterOf } from "@/components/support/ticket/staff";
 import { useTicket } from "@/components/support/ticket/context";
 import { agentState, handoffReason } from "@/components/support/agent-state";
-import { draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
+import { canWhisperOn, draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
 import { Block, notBuiltError, putTicket, useAction, useCanWrite, useNow } from "@/components/support/ticket/sidebar/common";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
 import { useStaff } from "@/components/support/queue/data";
@@ -56,7 +56,7 @@ function latest(events: TicketEvent[], kind: string, match?: (event: TicketEvent
 }
 
 export function OwnerSection() {
-    const { ticket, access, mine, claim, composer, selection } = useTicket();
+    const { ticket, access, mine, takenFromMe, claim, composer, selection } = useTicket();
     const canWrite = useCanWrite();
     const now = useNow();
     const action = useAction();
@@ -185,7 +185,7 @@ export function OwnerSection() {
                             Claim
                         </Button>
                     )}
-                    {agent && access.manage && (
+                    {(agent || ticket.status !== "closed") && access.manage && canWhisperOn(ticket, takenFromMe !== null) && (
                         <Button
                             size="sm"
                             variant="outline"

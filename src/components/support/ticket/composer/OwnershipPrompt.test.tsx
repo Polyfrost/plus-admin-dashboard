@@ -40,3 +40,29 @@ describe("OwnershipPrompt on the agent's ticket", () => {
         expect(render(true)).not.toContain("Reply as helper");
     });
 });
+
+describe("OwnershipPrompt on someone else's ticket", () => {
+    const render = (thenResolve: boolean) =>
+        renderToStaticMarkup(
+            <OwnershipPrompt
+                kind="owner"
+                onClose={() => {}}
+                onChoose={() => {}}
+                busy={false}
+                error={null}
+                agent="Frost"
+                player="Steve"
+                owner="Alex"
+                canAssign
+                canWhisper
+                thenResolve={thenResolve}
+            />,
+        );
+
+    it("offers a whisper, but never as the default", () => {
+        const html = render(false);
+        expect(html).toContain("Whisper it to Frost instead");
+        expect(html).toMatch(/aria-checked="true"[^>]*>(?:(?!role="radio").)*Reply as helper/);
+        expect(render(true)).not.toContain("Whisper it to Frost");
+    });
+});
