@@ -125,6 +125,32 @@ function tagOf(payload) {
 // Safari ends the subscription when a push shows nothing, also with the panel in focus.
 const mustShow = () => /safari/i.test(self.navigator.userAgent) && !/chrom|android|edg/i.test(self.navigator.userAgent);
 
+const LATE_MS = 30 * 60 * 1000;
+const LATE_TAG = "support-late";
+let lateQueue = Promise.resolve();
+
+const isLate = (payload) => typeof payload.sent_at === "number" && Date.now() - payload.sent_at > LATE_MS;
+
+// Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
+async function showLate(title, options) {
+    const [shown] = await self.registration.getNotifications({ tag: LATE_TAG });
+    const late = [...((shown && shown.data && shown.data.late) || []), options.tag || title];
+    if (late.length === 1) {
+        await self.registration.showNotification(title, { ...options, tag: LATE_TAG, renotify: false, data: { ...options.data, late } });
+        return;
+    }
+    const tickets = new Set(late.filter((tag) => tag.startsWith("support-ticket-"))).size;
+    await self.registration.showNotification("While you were away", {
+        body: late.length + " support updates" + (tickets > 0 ? ", on " + tickets + (tickets === 1 ? " ticket" : " tickets") : ""),
+        icon: options.icon,
+        badge: options.badge,
+        tag: LATE_TAG,
+        renotify: false,
+        silent: true,
+        data: { url: appUrl("/support/feed"), late },
+    });
+}
+
 async function showPush(payload, title, options) {
     const watching = payload.ticket_id && !payload.link_approval_id;
     if (watching && (await openTabs()).some((tab) => tab.at && tab.at.focused && shows(tab, options.data.url))) {
@@ -132,6 +158,12 @@ async function showPush(payload, title, options) {
         const tag = "support-seen";
         await self.registration.showNotification(title, { ...options, tag, renotify: false, silent: true });
         for (const shown of await self.registration.getNotifications({ tag })) shown.close();
+        return;
+    }
+    if (isLate(payload)) {
+        const shown = lateQueue.then(() => showLate(title, options));
+        lateQueue = shown.catch(() => undefined);
+        await shown;
         return;
     }
     await self.registration.showNotification(title, options);

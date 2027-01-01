@@ -80,6 +80,26 @@ test("other tickets, unfocused windows and link approvals still notify, one per 
     expect(sw.shown.mock.calls[0]![1]).toMatchObject({ tag: "support-link-a1" });
 });
 
+test("pushes that waited for the browser to start share one notification", async () => {
+    const sw = worker([]);
+    const open: { tag: string; data: object }[] = [];
+    sw.shown.mockImplementation(async (_, options) => {
+        const next = options as { tag: string; data: object };
+        const at = open.findIndex((shown) => shown.tag === next.tag);
+        if (at >= 0) open.splice(at, 1);
+        open.push(next);
+    });
+    sw.self.registration.getNotifications = (async ({ tag }: { tag: string }) => open.filter((shown) => shown.tag === tag)) as never;
+    const late = Date.now() - 8 * 60 * 60 * 1000;
+    await sw.push({ ...reply, sent_at: late });
+    expect(open).toMatchObject([{ body: reply.body, data: { url: `${ORIGIN}/#/support/tickets/t1` } }]);
+    await Promise.all(["t1", "t2", "t3"].map((ticket_id) => sw.push({ ...reply, ticket_id, sent_at: late })));
+    expect(open).toMatchObject([{ body: "4 support updates, on 3 tickets", silent: true, data: { url: `${ORIGIN}/#/support/feed` } }]);
+    await sw.push({ ...reply, ticket_id: "t4", sent_at: Date.now() });
+    expect(open).toHaveLength(2);
+    expect(open[1]).toMatchObject({ tag: "support-ticket-t4", renotify: true });
+});
+
 test("a click goes to the tab that shows the ticket and opens it by its hash route", async () => {
     const [other, same] = [tab({ path: "/support/tickets/t2" }), tab({ path: "/support/tickets/t1" })];
     const sw = worker([other, same]);
