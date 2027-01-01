@@ -84,6 +84,12 @@ function browserError(error: unknown): Error {
     return new Error("This browser couldn't set up push. Try again, or check the site's notification settings.");
 }
 
+const RETRY_MS = 30_000;
+
+function refused(error: unknown): boolean {
+    return error instanceof SupportError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+}
+
 let confirmed: { env: string; userId: number; endpoint: string } | null = null;
 
 export function usePush(status: StaffStatus | undefined) {
@@ -97,6 +103,7 @@ export function usePush(status: StaffStatus | undefined) {
     const [checking, setChecking] = useState(support === "ok");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>(null);
+    const [attempt, setAttempt] = useState(0);
 
     const userId = status?.user_id ?? null;
     const configured = status?.push?.configured;
@@ -104,11 +111,13 @@ export function usePush(status: StaffStatus | undefined) {
     useEffect(() => {
         if (support !== "ok" || userId === null) return;
         let live = true;
-        setChecking(true);
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        if (attempt === 0) setChecking(true);
         const reconcile = async (): Promise<string | null> => {
             const subscription = configured === false ? null : await keepSubscription(vapidKey(publicKey), session.env);
             if (!subscription) return null;
             setPushWanted(true);
+            if (live) setEndpoint(subscription.endpoint);
             if (confirmed?.env === session.env && confirmed.userId === userId && confirmed.endpoint === subscription.endpoint) {
                 return subscription.endpoint;
             }
@@ -121,16 +130,19 @@ export function usePush(status: StaffStatus | undefined) {
             .then((value) => {
                 if (live) setEndpoint(value);
             })
-            .catch(() => {
-                if (live) setEndpoint(null);
+            .catch((cause) => {
+                if (!live) return;
+                if (refused(cause)) setEndpoint(null);
+                else retry = setTimeout(() => setAttempt((count) => count + 1), RETRY_MS);
             })
             .finally(() => {
                 if (live) setChecking(false);
             });
         return () => {
             live = false;
+            clearTimeout(retry);
         };
-    }, [support, userId, configured, publicKey, session.env]);
+    }, [support, userId, configured, publicKey, session.env, attempt]);
 
     const turnOn = async () => {
         setError(null);
