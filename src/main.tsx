@@ -14,6 +14,7 @@ import { routeTree } from "./routeTree.gen";
 import "./styles.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { PageError } from "@/components/PageError";
 import { restoreSignInRoute } from "@/lib/microsoft";
 
 function routeConsentLink() {
@@ -58,6 +59,7 @@ const router = createRouter({
     scrollRestoration: true,
     defaultStructuralSharing: true,
     defaultPreloadStaleTime: 0,
+    defaultErrorComponent: PageError,
     defaultNotFoundComponent: () => <p className="p-6 text-muted-foreground">This page does not exist.</p>,
 });
 
