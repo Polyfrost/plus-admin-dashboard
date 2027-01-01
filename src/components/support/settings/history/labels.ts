@@ -32,7 +32,7 @@ export function sourceLabel(source: string): string {
 const KEY_LABELS: Record<string, string> = {
     "support_agent.enabled": "Kill switch",
     "support_agent.mode": "Default mode",
-    "support_agent.caps.replies_per_ticket": "Replies per ticket",
+    "support_agent.caps.replies_per_ticket": "Check in after",
     "support_agent.caps.ownership_days": "Agent ownership",
     "support_agent.caps.turns_per_contact_per_day": "Turns per contact",
     "support_agent.caps.turns_per_hour": "Turns in total",

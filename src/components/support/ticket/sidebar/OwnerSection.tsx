@@ -25,7 +25,7 @@ import { agentState, handoffReason } from "@/components/support/agent-state";
 import { draftHeldForLinks } from "@/components/support/ticket/timeline/lib";
 import { Block, notBuiltError, putTicket, useAction, useCanWrite, useNow } from "@/components/support/ticket/sidebar/common";
 import { FormField } from "@/components/support/ticket/sidebar/fields";
-import { useAgentLimits, useStaff } from "@/components/support/queue/data";
+import { useStaff } from "@/components/support/queue/data";
 import { usePhoneSheet, useSidebarDialogOpen, useTrackSidebarDialog } from "@/components/support/ticket/sidebar/ui";
 
 const RELEASE_AFTER = 36 * HOUR;
@@ -64,8 +64,6 @@ export function OwnerSection() {
     useTrackSidebarDialog(handBack);
     const compact = useSidebarDialogOpen() || selection.active;
     const phone = usePhoneSheet();
-    const limits = useAgentLimits(ticket.ownership === "agent" && access.view);
-    const replyCap = limits.data?.caps?.replies_per_ticket;
 
     const persona = ticket.persona ?? "Frost";
     const ownership = ticket.ownership;
@@ -103,7 +101,7 @@ export function OwnerSection() {
         title = persona;
         detail = pausedUntil
             ? `Paused by ${pausedBy ?? "staff"} · resumes ${clock(pausedUntil)}`
-            : [replyCap ? `Agent · ${agentReplies} of ${replyCap} replies before it goes to the team` : "Agent", ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
+            : [`Agent · ${agentReplies} ${agentReplies === 1 ? "reply" : "replies"}`, ticket.owned_at ? `owned ${age(ticket.owned_at, now)}` : null]
                   .filter(Boolean)
                   .join(" · ");
     } else if (owned) {

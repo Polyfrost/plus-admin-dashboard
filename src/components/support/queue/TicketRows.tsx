@@ -93,7 +93,6 @@ export interface RowContext {
     claimingId: string | null;
     lost: Map<string, string | null>;
     linkTickets: Set<string>;
-    repliesCap: number | null;
     away: boolean;
     onClaim: (ticket: TicketSummary) => void;
     onResolve: (ticket: TicketSummary) => void;
@@ -859,11 +858,8 @@ export function columnsFor(tab: QueueTab, stale: boolean): Column[] {
                 header: "Replies",
                 width: 66,
                 drop: 2,
-                render: (ticket, context) => (
-                    <span className="whitespace-nowrap text-muted-foreground tabular-nums">
-                        {ticket.agent_replies ?? 0}
-                        {context.repliesCap !== null ? ` of ${context.repliesCap}` : ""}
-                    </span>
+                render: (ticket) => (
+                    <span className="whitespace-nowrap text-muted-foreground tabular-nums">{ticket.agent_replies ?? 0}</span>
                 ),
             },
             { ...ACTIVITY, width: 98, drop: 0 },

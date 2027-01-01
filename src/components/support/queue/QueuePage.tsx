@@ -357,7 +357,6 @@ export function QueuePage() {
         claimingId: claim.isPending ? (claim.variables ?? null) : null,
         lost: new Map([...lost].map(([id, entry]) => [id, entry.by])),
         linkTickets: new Set(openApprovals.map((approval) => approval.ticket_id)),
-        repliesCap: limits.data?.caps?.replies_per_ticket ?? (limits.data ? null : 10),
         away,
         onClaim,
         onResolve: setResolving,
