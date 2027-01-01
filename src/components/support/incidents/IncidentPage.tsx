@@ -11,7 +11,7 @@ import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorNote, NotBuilt, QueryState, Spinner } from "@/components/support/shared";
-import { findProject, issueLabel, useProjectList, type IncidentView } from "@/components/support/incidents/fields";
+import { CATEGORY_ONLY_NOTE, findProject, issueLabel, matchIsCategoryOnly, useProjectList, type IncidentView } from "@/components/support/incidents/fields";
 import { BannerSwitch, IncidentStatusBadge, OutageBadge, useUpdateIncident } from "@/components/support/incidents/parts";
 import { MarkFixedDialog } from "@/components/support/incidents/MarkFixedDialog";
 import { AddTicketsDialog, IncidentTickets, PhoneIncidentTickets } from "@/components/support/incidents/IncidentTickets";
@@ -295,6 +295,7 @@ function MatchSummary({ match }: { match: RuleMatch | null | undefined }) {
                     {index < parts.length - 1 && <span>·</span>}
                 </span>
             ))}
+            {match && matchIsCategoryOnly(match) && <span className="text-muted-foreground">{CATEGORY_ONLY_NOTE}</span>}
         </span>
     );
 }

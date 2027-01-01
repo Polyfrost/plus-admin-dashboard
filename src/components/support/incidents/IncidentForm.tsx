@@ -18,6 +18,9 @@ import {
     type CandidateView,
     type IncidentUpdate,
     type IncidentView,
+    CATEGORY_ONLY_NOTE,
+    matchIsCategoryOnly,
+    matchIsEmpty,
 } from "@/components/support/incidents/fields";
 
 export const DEFAULT_PUBLIC_MESSAGE = "We know about this one and are working on a fix. We'll message you here when it's out.";
@@ -25,12 +28,6 @@ export const DEFAULT_PUBLIC_MESSAGE = "We know about this one and are working on
 const NO_PROJECT = "__none";
 
 const EMPTY_MATCH: RuleMatch = { categories: [], keywords: [], log_signatures: [], log_mods: [], first_message_only: false };
-
-function matchIsEmpty(match: RuleMatch): boolean {
-    return (
-        !match.categories?.length && !match.keywords?.length && !match.log_signatures?.length && !match.log_mods?.length
-    );
-}
 
 function candidateTitle(candidate: CandidateView): string {
     if (candidate.title) return candidate.title;
@@ -134,13 +131,11 @@ function FormBody({
               : "From the possible incident Frost raised."
           : "Every ticket that joins gets the public message and moves to On hold.";
 
-    const matching = candidate?.matching_open ?? null;
-    const categoryOnly = !match.keywords?.length && !match.log_signatures?.length && !match.log_mods?.length;
     const matchHelp = matchIsEmpty(match)
         ? "Leave it empty to add tickets by hand only."
-        : categoryOnly
-          ? "A category alone never joins new tickets. Add a keyword, log or mod."
-          : `New tickets that match join on their own.${matching ? ` ${matching} open ${matching === 1 ? "ticket matches" : "tickets match"} now.` : ""}`;
+        : matchIsCategoryOnly(match)
+          ? `${CATEGORY_ONLY_NOTE} Add a keyword, log or mod.`
+          : "New tickets that match join on their own.";
 
     return (
         <InsetDialog
