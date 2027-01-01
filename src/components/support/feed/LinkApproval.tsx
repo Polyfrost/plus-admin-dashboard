@@ -191,6 +191,7 @@ export function LinkApprovalBanner({ approval, now }: { approval: LinkApproval; 
                         </span>
                     </p>
                 )}
+                <FrostReason approval={approval} />
             </div>
             <LinkApprovalActions approval={approval} alwaysAllow className="col-start-2 self-center lg:col-start-3" />
         </div>

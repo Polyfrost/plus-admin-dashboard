@@ -339,7 +339,7 @@ function TicketFeedItem({
             <Reason icon={<Clock />}>
                 Reply on hold · {until(approval.expires_at, now)} left, then it goes without the link
             </Reason>
-            <p className="text-xs leading-5 break-all md:hidden">Goes to {hostOf(approval)}</p>
+            <p className="text-xs leading-5 break-all">Goes to {hostOf(approval)}</p>
             <FrostReason approval={approval} />
         </div>
     ) : (
