@@ -166,21 +166,22 @@ function queueLate(batch) {
 
 // Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
 // Firefox shows a banner again for each replacement, so the ones after the first are drawn together. The
-// first can't wait: Firefox ends a subscription whose pushes keep showing nothing for 3 seconds.
+// first can't wait: Firefox ends a subscription whose pushes keep showing nothing for 3 seconds. The rest
+// don't hold their push open: Firefox sends 10 at a time and the next 10 only once those are done.
 function showLate(payload, title, options) {
     const updates = Math.max(1, Number(payload.folded) || 0);
     const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates } };
     if (mustShow()) return queueLate([push]);
     if (lateBatch) {
-        lateBatch.pushes.push(push);
-        return lateBatch.drawn;
+        lateBatch.push(push);
+        return;
     }
-    const batch = { pushes: [] };
+    const batch = [];
     lateBatch = batch;
-    batch.drawn = new Promise((resolve) => setTimeout(resolve, LATE_BATCH_MS)).then(() => {
+    setTimeout(() => {
         lateBatch = null;
-        return batch.pushes.length > 0 ? queueLate(batch.pushes) : undefined;
-    });
+        if (batch.length > 0) queueLate(batch).catch(() => undefined);
+    }, LATE_BATCH_MS);
     return queueLate([push]);
 }
 

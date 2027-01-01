@@ -126,6 +126,28 @@ test("pushes that waited for the browser to start share one notification", async
     }
 });
 
+test("late pushes don't hold back the next ones the browser has waiting", async () => {
+    vi.useFakeTimers();
+    try {
+        const sent_at = Date.now() - 8 * 60 * 60 * 1000;
+        const sw = worker([]);
+        const open = tray(sw, true);
+        for (let page = 0; page < 3; page++) {
+            const pushes = Array.from({ length: 10 }, (_, index) => sw.push({ ...reply, ticket_id: `t${page * 10 + index}`, sent_at }));
+            let done = false;
+            void Promise.all(pushes).then(() => (done = true));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(done).toBe(true);
+        }
+        expect(sw.shown).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(sw.shown).toHaveBeenCalledTimes(2);
+        expect(open).toMatchObject([{ body: "30 support updates, on 30 tickets" }]);
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 test("a click goes to the tab that shows the ticket and opens it by its hash route", async () => {
     const [other, same] = [tab({ path: "/support/tickets/t2" }), tab({ path: "/support/tickets/t1" })];
     const sw = worker([other, same]);
