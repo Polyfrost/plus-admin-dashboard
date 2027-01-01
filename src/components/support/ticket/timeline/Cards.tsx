@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronDown, FileText, MessageCircleQuestion, StickyNote } from "lucide-react";
 import { clock, suspectedLabel, clockInline } from "@/lib/support/format";
 import { cn } from "@/lib/utils";
-import type { LogException, LogSummary } from "@/lib/support/types";
+import type { LogException, LogSummary, PackDiff } from "@/lib/support/types";
 import { useTicket } from "@/components/support/ticket/context";
 import { personaName, type TicketExtras } from "@/components/support/ticket/timeline/lib";
 import { SysLine, TkBadge, type BadgeTone } from "@/components/support/ticket/ui";
@@ -65,6 +65,34 @@ function modsLine(summary: LogSummary): string | null {
     return parts.join(" · ");
 }
 
+function PackDiffLine({ diff }: { diff: PackDiff }) {
+    const groups = [
+        { label: "Added", mods: diff.added.map((mod) => [mod.id, mod.version].filter(Boolean).join(" ")) },
+        { label: "Missing", mods: diff.missing.map((mod) => mod.name ?? mod.id) },
+        { label: "Other version", mods: diff.changed.map((mod) => `${mod.id} ${mod.version} (pack: ${mod.pack_file})`) },
+    ].filter((group) => group.mods.length > 0);
+    if (!groups.length) return <Line label="Modpack">Same mods as the OneClient modpack</Line>;
+    return (
+        <Line label="Modpack">
+            <details>
+                <summary className="cursor-pointer">
+                    {groups.map((group) => `${group.mods.length} ${group.label.toLowerCase()}`).join(" · ")}
+                </summary>
+                {groups.map((group) => (
+                    <div key={group.label} className="mt-1.5">
+                        <span className="text-xs text-muted-foreground">{group.label}</span>
+                        <ul>
+                            {group.mods.map((mod) => (
+                                <li key={mod}>{mod}</li>
+                            ))}
+                        </ul>
+                    </div>
+                ))}
+            </details>
+        </Line>
+    );
+}
+
 function exceptionText(exception: LogException | null | undefined): string | null {
     if (!exception || typeof exception !== "object" || typeof exception.type !== "string" || !exception.type) return null;
     const short = exception.type === "java.lang.NullPointerException" ? "NPE" : exception.type.slice(exception.type.lastIndexOf(".") + 1);
@@ -115,6 +143,7 @@ function LogSummaryCard({ summary, project }: { summary: LogSummary; project: st
             <dl className="flex flex-col">
                 {game && <Line label="Game">{game}</Line>}
                 {mods && <Line label="Mods">{mods}</Line>}
+                {summary.pack_diff && <PackDiffLine diff={summary.pack_diff} />}
                 <Line label="Likely cause">
                     {suspect || signatures ? (
                         <>

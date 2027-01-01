@@ -338,6 +338,13 @@ export interface LogMod {
     version?: string;
 }
 
+/** How the log's mods differ from the OneClient modpack for that version and loader. */
+export interface PackDiff {
+    added: LogMod[];
+    missing: { id: string; name?: string }[];
+    changed: { id: string; version: string; pack_file: string }[];
+}
+
 export interface LogSummary {
     kind?: LogKind | null;
     message_id?: number | null;
@@ -352,6 +359,7 @@ export interface LogSummary {
     gpu?: string | null;
     launcher?: string | null;
     mods?: { polyfrost?: LogMod[]; bundled?: LogMod[]; player_added?: LogMod[] } | null;
+    pack_diff?: PackDiff | null;
     suspected_mod?: string | null;
     suspected?: { id: string; name?: string | null; version?: string | null } | null;
     signatures?: string[] | null;
