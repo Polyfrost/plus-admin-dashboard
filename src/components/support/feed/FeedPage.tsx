@@ -339,10 +339,8 @@ function TicketFeedItem({
             <Reason icon={<Clock />}>
                 Reply on hold · {until(approval.expires_at, now)} left, then it goes without the link
             </Reason>
-            {/* A phone row cuts off the link's host, and the reason must not stand in for it. */}
-            <div className="max-md:hidden">
-                <FrostReason approval={approval} />
-            </div>
+            <p className="text-xs leading-5 break-all md:hidden">Goes to {hostOf(approval)}</p>
+            <FrostReason approval={approval} />
         </div>
     ) : (
         <>
