@@ -23,6 +23,21 @@ export function replyAuthor(event: TicketEvent, ticket: TicketDetail): string | 
     return message.author_name ?? (message.author_kind === "agent" ? personaName(ticket) : null);
 }
 
+/** Without this the composer has no whisper mode, and what's typed goes to the player. */
+export function canWhisperOn(ticket: TicketDetail, takenFromMe: boolean): boolean {
+    if (!ticket.can_note || takenFromMe) return false;
+    return (
+        ticket.ownership === "agent" ||
+        (ticket.can_manage && ticket.status !== "closed") ||
+        !!ticket.info_gathering ||
+        ticket.messages.some((message) => message.author_kind === "agent") ||
+        ticket.events.some(
+            (event) =>
+                event.kind === "handoff" || event.kind === "hand_back" || (event.kind === "takeover" && event.data.from === "agent"),
+        )
+    );
+}
+
 export function contactName(ticket: TicketDetail): string {
     return ticket.contact?.display_name ?? ticket.contact_name ?? "Player";
 }

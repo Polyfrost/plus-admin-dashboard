@@ -37,7 +37,7 @@ import {
     useSuggestions,
 } from "./composer/api";
 import { replyTarget, setReplyTarget, setResolveSender, useReplyTarget } from "./composer/bridge";
-import { dataNumber, dataString } from "./timeline/lib";
+import { canWhisperOn, dataNumber, dataString } from "./timeline/lib";
 import { canReplyTo, quoteAuthor, quoteSnippet } from "./timeline/Quote";
 import { HandoverAsked, HandoverWaiting, type HandoverRequest } from "./composer/Handover";
 import { MacroPicker, SlashMacroMenu, useSlashMacros } from "./composer/MacroPicker";
@@ -125,20 +125,12 @@ export function Composer() {
     const mergedTarget = mergedInto ? dataString(mergedInto.data, "ticket_id") : null;
     const mergedNumber = mergedInto ? dataNumber(mergedInto.data, "number") : null;
     const canNote = ticket.can_note;
-    const agentRelated =
-        ticket.ownership === "agent" ||
-        !!ticket.info_gathering ||
-        ticket.messages.some((message) => message.author_kind === "agent") ||
-        ticket.events.some(
-            (event) =>
-                event.kind === "handoff" || event.kind === "hand_back" || (event.kind === "takeover" && event.data.from === "agent"),
-        );
     const draftWaiting =
         ticket.ownership === "agent" &&
         (!!ticket.draft_ready ||
             ticket.messages.some((message) => message.draft_state === "pending" && !message.deleted_at));
     const answersInNote = ticket.ownership !== "agent" && ticket.can_manage && !closed;
-    const canWhisper = (agentRelated || answersInNote) && ticket.can_note && !takenFromMe;
+    const canWhisper = canWhisperOn(ticket, takenFromMe);
     const agentPaused = !!ticket.agent_paused_until && new Date(ticket.agent_paused_until).getTime() > Date.now();
     const agentWorking = ticket.ownership === "agent" && !draftWaiting && !agentPaused;
     const discordOnly =
