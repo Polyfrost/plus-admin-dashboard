@@ -135,9 +135,12 @@ function FormBody({
           : "Every ticket that joins gets the public message and moves to On hold.";
 
     const matching = candidate?.matching_open ?? null;
+    const categoryOnly = !match.keywords?.length && !match.log_signatures?.length && !match.log_mods?.length;
     const matchHelp = matchIsEmpty(match)
         ? "Leave it empty to add tickets by hand only."
-        : `New tickets that match join on their own.${matching ? ` ${matching} open ${matching === 1 ? "ticket matches" : "tickets match"} now.` : ""}`;
+        : categoryOnly
+          ? "A category alone never joins new tickets. Add a keyword, log or mod."
+          : `New tickets that match join on their own.${matching ? ` ${matching} open ${matching === 1 ? "ticket matches" : "tickets match"} now.` : ""}`;
 
     return (
         <InsetDialog
