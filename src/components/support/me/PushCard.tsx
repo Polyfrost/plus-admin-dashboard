@@ -90,6 +90,8 @@ function refused(error: unknown): boolean {
     return error instanceof SupportError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
 }
 
+// Counts clicks on the switch, so a check that started before one can't undo it.
+let clicks = 0;
 let confirmed: { env: string; userId: number; endpoint: string } | null = null;
 
 export function usePush(status: StaffStatus | undefined) {
@@ -112,26 +114,28 @@ export function usePush(status: StaffStatus | undefined) {
         if (support !== "ok" || userId === null) return;
         let live = true;
         let retry: ReturnType<typeof setTimeout> | undefined;
+        const startedAt = clicks;
         if (attempt === 0) setChecking(true);
         const reconcile = async (): Promise<string | null> => {
             const subscription = configured === false ? null : await keepSubscription(vapidKey(publicKey), session.env);
-            if (!subscription) return null;
+            if (!subscription || clicks !== startedAt) return null;
             setPushWanted(true);
             if (live) setEndpoint(subscription.endpoint);
             if (confirmed?.env === session.env && confirmed.userId === userId && confirmed.endpoint === subscription.endpoint) {
                 return subscription.endpoint;
             }
             await supportRequest(session, "POST", "/admin/support/me/push", subscription.toJSON());
+            if (clicks !== startedAt) return null;
             confirmed = { env: session.env, userId, endpoint: subscription.endpoint };
             void invalidate("me", "status");
             return subscription.endpoint;
         };
         reconcile()
             .then((value) => {
-                if (live) setEndpoint(value);
+                if (live && clicks === startedAt) setEndpoint(value);
             })
             .catch((cause) => {
-                if (!live) return;
+                if (!live || clicks !== startedAt) return;
                 if (refused(cause)) setEndpoint(null);
                 else retry = setTimeout(() => setAttempt((count) => count + 1), RETRY_MS);
             })
@@ -151,6 +155,7 @@ export function usePush(status: StaffStatus | undefined) {
             return;
         }
         setBusy(true);
+        clicks += 1;
         try {
             const result = await Notification.requestPermission();
             setPermission(result);
@@ -187,6 +192,7 @@ export function usePush(status: StaffStatus | undefined) {
     const turnOff = async () => {
         setError(null);
         setBusy(true);
+        clicks += 1;
         try {
             const subscription = await currentSubscription();
             if (subscription) {

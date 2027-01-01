@@ -16,6 +16,7 @@ vi.mock("@/components/support/me/push", async (original) => ({
     pushSupport: () => "ok",
     isInstalled: () => false,
     keepSubscription: keep,
+    currentSubscription: keep,
 }));
 
 import { SupportError } from "@/lib/support/api";
@@ -28,7 +29,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("Notification", { permission: "granted" });
     request.mockReset();
-    keep.mockReset().mockResolvedValue({ endpoint: "https://push/1", toJSON: () => ({}) });
+    keep.mockReset().mockResolvedValue({ endpoint: "https://push/1", toJSON: () => ({}), unsubscribe: async () => true });
 });
 
 afterEach(() => {
@@ -66,4 +67,19 @@ test("push shows as off when the server refuses it", async () => {
     await settle(60_000);
     expect(result.current.on).toBe(false);
     expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("turning push off while it is being saved again keeps it off", async () => {
+    let land = (): void => undefined;
+    request
+        .mockRejectedValueOnce(new SupportError(502, {}))
+        .mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+        .mockResolvedValue(undefined);
+    const me = status(4);
+    const { result } = renderHook(() => usePush(me));
+    await settle(30_000);
+    await act(() => result.current.turnOff());
+    land();
+    await settle(0);
+    expect(result.current.on).toBe(false);
 });
