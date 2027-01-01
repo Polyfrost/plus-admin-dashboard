@@ -148,6 +148,26 @@ test("late pushes don't hold back the next ones the browser has waiting", async 
     }
 });
 
+test("a late notification from the day before isn't counted again", async () => {
+    vi.useFakeTimers();
+    try {
+        const sw = worker([]);
+        const open = tray(sw, true);
+        const arrive = async (ticket_id: string) => {
+            await sw.push({ ...reply, ticket_id, sent_at: Date.now() - 8 * 60 * 60 * 1000 });
+            await vi.advanceTimersByTimeAsync(2000);
+        };
+        await arrive("t1");
+        await arrive("t2");
+        expect(open).toMatchObject([{ body: "2 support updates, on 2 tickets" }]);
+        await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+        await arrive("t3");
+        expect(sw.shown.mock.lastCall![1]).toMatchObject({ body: reply.body, data: { ticket_id: "t3" } });
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 test("a click goes to the tab that shows the ticket and opens it by its hash route", async () => {
     const [other, same] = [tab({ path: "/support/tickets/t2" }), tab({ path: "/support/tickets/t1" })];
     const sw = worker([other, same]);

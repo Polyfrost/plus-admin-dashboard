@@ -127,6 +127,8 @@ const mustShow = () => /safari/i.test(self.navigator.userAgent) && !/chrom|andro
 
 const LATE_MS = 30 * 60 * 1000;
 const LATE_BATCH_MS = 2000;
+// How long the backend lets a push wait. Older ones belong to an earlier start of the browser.
+const LATE_MAX_MS = 24 * 60 * 60 * 1000;
 const LATE_TAG = "support-late";
 let lateBatch = null;
 let lateQueue = Promise.resolve();
@@ -135,8 +137,10 @@ const isLate = (payload) => typeof payload.sent_at === "number" && Date.now() - 
 
 async function drawLate(batch) {
     const shown = await self.registration.getNotifications({ tag: LATE_TAG }).catch(() => []);
-    const earlier = shown.map((notification) => (notification.data && notification.data.late) || []);
-    const late = [...earlier.reduce((most, list) => (list.length > most.length ? list : most), []), ...batch.map((push) => push.late)];
+    const lists = shown.map((notification) => (notification.data && notification.data.late) || []);
+    // Firefox can also return notifications that a restart took off the screen.
+    const earlier = lists.reduce((most, list) => (list.length > most.length ? list : most), []).filter((push) => Date.now() - push.sent_at < LATE_MAX_MS);
+    const late = [...earlier, ...batch.map((push) => push.late)];
     // Safari doesn't always replace a notification with the same tag.
     if (mustShow()) for (const notification of shown) notification.close();
     if (late.length === 1) {
@@ -153,7 +157,7 @@ async function drawLate(batch) {
         badge: "/logo192.png",
         tag: LATE_TAG,
         renotify: false,
-        silent: shown.length > 0,
+        silent: earlier.length > 0,
         data: { url: urls.size === 1 ? late[0].url : appUrl("/support/feed"), late },
     });
 }
@@ -170,7 +174,7 @@ function queueLate(batch) {
 // don't hold their push open: Firefox sends 10 at a time and the next 10 only once those are done.
 function showLate(payload, title, options) {
     const updates = Math.max(1, Number(payload.folded) || 0);
-    const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates } };
+    const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates, sent_at: payload.sent_at } };
     if (mustShow()) return queueLate([push]);
     if (lateBatch) {
         lateBatch.push(push);
