@@ -26,7 +26,7 @@ export type QueueTicket = TicketSummary & {
 export type { StaffMember } from "@/lib/support/types";
 
 export interface AgentLimits {
-    caps?: { replies_per_ticket?: number; turns_per_hour?: number };
+    caps?: { turns_per_hour?: number };
     turns_this_hour?: number | null;
 }
 

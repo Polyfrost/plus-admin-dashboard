@@ -218,6 +218,7 @@ export const HANDOFF_REASONS: Record<string, string> = {
     guardrail: "Guardrail hold",
     screened: "Screened",
     not_sure: "Not sure",
+    going_nowhere: "Wasn't getting anywhere",
     two_fixes_failed: "Two fixes didn't work",
     upset: "Player is upset with support",
     not_this_incident: "Not this incident",

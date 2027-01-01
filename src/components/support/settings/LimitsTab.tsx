@@ -30,7 +30,7 @@ import { KillSwitchButton } from "@/components/support/settings/agent/KillSwitch
 import { SettingsActions, SettingsDescription } from "@/components/support/settings/agent/SettingsActions";
 
 const CAPS: NumSpec[] = [
-    { path: "caps.replies_per_ticket", label: "Replies per ticket", suffix: "replies", help: "Then Frost hands off." },
+    { path: "caps.replies_per_ticket", label: "Check in after", suffix: "replies", help: "Then Frost decides each turn whether to go on or hand off." },
     { path: "caps.ownership_days", label: "Agent ownership", suffix: "days", help: "Paused while escalated or in an incident." },
     { path: "caps.turns_per_contact_per_day", label: "Turns per contact", suffix: "per day", help: "Then Frost hands off." },
     { path: "caps.turns_per_hour", label: "Turns in total", suffix: "per hour", help: "Then new tickets go Up for grabs." },
@@ -233,7 +233,7 @@ function RightNow({ config, status, error }: { config: AgentConfig; status: Agen
                         <Bot className="size-3.5" />
                         <span>{status.tickets_owned} tickets owned</span>
                         <span className="text-muted-foreground">·</span>
-                        <span>{status.at_reply_cap_this_week} at the reply cap this week</span>
+                        <span>{status.at_reply_cap_this_week} handed off at a cap this week</span>
                     </div>
                 </div>
             ) : notBuilt ? (
