@@ -232,6 +232,22 @@ function AccountRow() {
     );
 }
 
+function PlayerTicketsLink({ children }: { children: ReactNode }) {
+    const { ticket } = useTicket();
+    const id = ticket.contact_uuid ?? ticket.contact?.discord_user_id;
+    if (!id) return <span className="min-w-0 break-words">{children}</span>;
+    return (
+        <Link
+            to="/support/tickets"
+            search={{ tab: "all", q: id }}
+            className="min-w-0 break-words text-primary underline underline-offset-[3px] dark:no-underline dark:hover:underline"
+            title="Show all tickets from this player"
+        >
+            {children}
+        </Link>
+    );
+}
+
 function TicketCountRow() {
     const contactTickets = useContactTickets();
     if (contactTickets.query.isPending) {
@@ -252,9 +268,9 @@ function TicketCountRow() {
     const left = Math.max(0, OPEN_TICKET_LIMIT - open);
     return (
         <Row label="Tickets">
-            <span className="min-w-0 break-words">
+            <PlayerTicketsLink>
                 {open} open · {left > 0 ? `can open ${left} more` : "at the open ticket limit"}
-            </span>
+            </PlayerTicketsLink>
         </Row>
     );
 }
@@ -397,6 +413,9 @@ function RecentTickets() {
                             </Link>
                         </li>
                     ))}
+                    <li>
+                        <PlayerTicketsLink>All tickets</PlayerTicketsLink>
+                    </li>
                 </ul>
             )}
         </Row>
