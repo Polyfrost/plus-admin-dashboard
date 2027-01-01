@@ -126,29 +126,60 @@ function tagOf(payload) {
 const mustShow = () => /safari/i.test(self.navigator.userAgent) && !/chrom|android|edg/i.test(self.navigator.userAgent);
 
 const LATE_MS = 30 * 60 * 1000;
+const LATE_BATCH_MS = 2000;
 const LATE_TAG = "support-late";
+let lateBatch = null;
 let lateQueue = Promise.resolve();
 
 const isLate = (payload) => typeof payload.sent_at === "number" && Date.now() - payload.sent_at > LATE_MS;
 
-// Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
-async function showLate(title, options) {
-    const [shown] = await self.registration.getNotifications({ tag: LATE_TAG });
-    const late = [...((shown && shown.data && shown.data.late) || []), options.tag || title];
+async function drawLate(batch) {
+    const shown = await self.registration.getNotifications({ tag: LATE_TAG });
+    const earlier = shown.map((notification) => (notification.data && notification.data.late) || []);
+    const late = [...earlier.reduce((most, list) => (list.length > most.length ? list : most), []), ...batch.map((push) => push.late)];
+    // Safari doesn't always replace a notification with the same tag.
+    if (mustShow()) for (const notification of shown) notification.close();
     if (late.length === 1) {
+        const [{ title, options }] = batch;
         await self.registration.showNotification(title, { ...options, tag: LATE_TAG, renotify: false, data: { ...options.data, late } });
         return;
     }
-    const tickets = new Set(late.filter((tag) => tag.startsWith("support-ticket-"))).size;
+    const updates = late.reduce((sum, push) => sum + push.updates, 0);
+    const tickets = new Set(late.filter((push) => push.ticket).map((push) => push.ticket)).size;
+    const urls = new Set(late.map((push) => push.url));
     await self.registration.showNotification("While you were away", {
-        body: late.length + " support updates" + (tickets > 0 ? ", on " + tickets + (tickets === 1 ? " ticket" : " tickets") : ""),
-        icon: options.icon,
-        badge: options.badge,
+        body: updates + " support updates" + (tickets > 0 ? ", on " + tickets + (tickets === 1 ? " ticket" : " tickets") : ""),
+        icon: "/logo192.png",
+        badge: "/logo192.png",
         tag: LATE_TAG,
         renotify: false,
-        silent: true,
-        data: { url: appUrl("/support/feed"), late },
+        silent: shown.length > 0,
+        data: { url: urls.size === 1 ? late[0].url : appUrl("/support/feed"), late },
     });
+}
+
+function queueLate(batch) {
+    const drawn = lateQueue.then(() => drawLate(batch));
+    lateQueue = drawn.catch(() => undefined);
+    return drawn;
+}
+
+// Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
+// Firefox shows a banner again for each replacement, so they are also drawn together.
+function showLate(payload, title, options) {
+    const updates = Math.max(1, Number(payload.folded) || 0);
+    const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates } };
+    if (mustShow()) return queueLate([push]);
+    if (!lateBatch) {
+        const batch = { pushes: [] };
+        lateBatch = batch;
+        batch.drawn = new Promise((resolve) => setTimeout(resolve, LATE_BATCH_MS)).then(() => {
+            lateBatch = null;
+            return queueLate(batch.pushes);
+        });
+    }
+    lateBatch.pushes.push(push);
+    return lateBatch.drawn;
 }
 
 async function showPush(payload, title, options) {
@@ -161,9 +192,7 @@ async function showPush(payload, title, options) {
         return;
     }
     if (isLate(payload)) {
-        const shown = lateQueue.then(() => showLate(title, options));
-        lateQueue = shown.catch(() => undefined);
-        await shown;
+        await showLate(payload, title, options);
         return;
     }
     await self.registration.showNotification(title, options);

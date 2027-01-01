@@ -80,24 +80,47 @@ test("other tickets, unfocused windows and link approvals still notify, one per 
     expect(sw.shown.mock.calls[0]![1]).toMatchObject({ tag: "support-link-a1" });
 });
 
-test("pushes that waited for the browser to start share one notification", async () => {
-    const sw = worker([]);
-    const open: { tag: string; data: object }[] = [];
+function tray(sw: ReturnType<typeof worker>, replaces: boolean) {
+    const open: { tag: string; data: object; close: () => void }[] = [];
     sw.shown.mockImplementation(async (_, options) => {
-        const next = options as { tag: string; data: object };
-        const at = open.findIndex((shown) => shown.tag === next.tag);
-        if (at >= 0) open.splice(at, 1);
+        const next = { ...(options as { tag: string; data: object }), close: () => void open.splice(open.indexOf(next), 1) };
+        if (replaces) open.filter((shown) => shown.tag === next.tag).forEach((shown) => shown.close());
         open.push(next);
     });
     sw.self.registration.getNotifications = (async ({ tag }: { tag: string }) => open.filter((shown) => shown.tag === tag)) as never;
-    const late = Date.now() - 8 * 60 * 60 * 1000;
-    await sw.push({ ...reply, sent_at: late });
-    expect(open).toMatchObject([{ body: reply.body, data: { url: `${ORIGIN}/#/support/tickets/t1` } }]);
-    await Promise.all(["t1", "t2", "t3"].map((ticket_id) => sw.push({ ...reply, ticket_id, sent_at: late })));
-    expect(open).toMatchObject([{ body: "4 support updates, on 3 tickets", silent: true, data: { url: `${ORIGIN}/#/support/feed` } }]);
-    await sw.push({ ...reply, ticket_id: "t4", sent_at: Date.now() });
-    expect(open).toHaveLength(2);
-    expect(open[1]).toMatchObject({ tag: "support-ticket-t4", renotify: true });
+    return open;
+}
+
+test("pushes that waited for the browser to start share one notification", async () => {
+    vi.useFakeTimers();
+    try {
+        const sent_at = Date.now() - 8 * 60 * 60 * 1000;
+        const arrive = async (sw: ReturnType<typeof worker>, tickets: string[]) => {
+            const pushes = Promise.all(tickets.map((ticket_id) => sw.push({ ...reply, url: `/support/tickets/${ticket_id}`, ticket_id, sent_at })));
+            await vi.advanceTimersByTimeAsync(2000);
+            await pushes;
+        };
+        const sw = worker([]);
+        const open = tray(sw, true);
+        await arrive(sw, ["t1"]);
+        expect(open).toMatchObject([{ body: reply.body, data: { url: `${ORIGIN}/#/support/tickets/t1` } }]);
+        await arrive(sw, ["t1"]);
+        expect(open).toMatchObject([{ body: "2 support updates, on 1 ticket", data: { url: `${ORIGIN}/#/support/tickets/t1` } }]);
+        await arrive(sw, ["t1", "t2", "t3"]);
+        expect(open).toMatchObject([{ body: "5 support updates, on 3 tickets", silent: true, data: { url: `${ORIGIN}/#/support/feed` } }]);
+        expect(sw.shown).toHaveBeenCalledTimes(3);
+        await sw.push({ ...reply, ticket_id: "t4", sent_at: Date.now() });
+        expect(open).toHaveLength(2);
+        expect(open[1]).toMatchObject({ tag: "support-ticket-t4", renotify: true });
+
+        const safari = worker([], SAFARI);
+        const stacked = tray(safari, false);
+        await arrive(safari, ["t1", "t2", "t3"]);
+        expect(safari.shown).toHaveBeenCalledTimes(3);
+        expect(stacked).toMatchObject([{ body: "3 support updates, on 3 tickets" }]);
+    } finally {
+        vi.useRealTimers();
+    }
 });
 
 test("a click goes to the tab that shows the ticket and opens it by its hash route", async () => {
