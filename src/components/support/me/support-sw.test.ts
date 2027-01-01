@@ -96,7 +96,10 @@ test("pushes that waited for the browser to start share one notification", async
     try {
         const sent_at = Date.now() - 8 * 60 * 60 * 1000;
         const arrive = async (sw: ReturnType<typeof worker>, tickets: string[]) => {
+            const before = sw.shown.mock.calls.length;
             const pushes = Promise.all(tickets.map((ticket_id) => sw.push({ ...reply, url: `/support/tickets/${ticket_id}`, ticket_id, sent_at })));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(sw.shown.mock.calls.length).toBeGreaterThan(before);
             await vi.advanceTimersByTimeAsync(2000);
             await pushes;
         };
@@ -108,7 +111,7 @@ test("pushes that waited for the browser to start share one notification", async
         expect(open).toMatchObject([{ body: "2 support updates, on 1 ticket", data: { url: `${ORIGIN}/#/support/tickets/t1` } }]);
         await arrive(sw, ["t1", "t2", "t3"]);
         expect(open).toMatchObject([{ body: "5 support updates, on 3 tickets", silent: true, data: { url: `${ORIGIN}/#/support/feed` } }]);
-        expect(sw.shown).toHaveBeenCalledTimes(3);
+        expect(sw.shown).toHaveBeenCalledTimes(4);
         await sw.push({ ...reply, ticket_id: "t4", sent_at: Date.now() });
         expect(open).toHaveLength(2);
         expect(open[1]).toMatchObject({ tag: "support-ticket-t4", renotify: true });

@@ -134,7 +134,7 @@ let lateQueue = Promise.resolve();
 const isLate = (payload) => typeof payload.sent_at === "number" && Date.now() - payload.sent_at > LATE_MS;
 
 async function drawLate(batch) {
-    const shown = await self.registration.getNotifications({ tag: LATE_TAG });
+    const shown = await self.registration.getNotifications({ tag: LATE_TAG }).catch(() => []);
     const earlier = shown.map((notification) => (notification.data && notification.data.late) || []);
     const late = [...earlier.reduce((most, list) => (list.length > most.length ? list : most), []), ...batch.map((push) => push.late)];
     // Safari doesn't always replace a notification with the same tag.
@@ -145,7 +145,7 @@ async function drawLate(batch) {
         return;
     }
     const updates = late.reduce((sum, push) => sum + push.updates, 0);
-    const tickets = new Set(late.filter((push) => push.ticket).map((push) => push.ticket)).size;
+    const tickets = late.every((push) => push.ticket) ? new Set(late.map((push) => push.ticket)).size : 0;
     const urls = new Set(late.map((push) => push.url));
     await self.registration.showNotification("While you were away", {
         body: updates + " support updates" + (tickets > 0 ? ", on " + tickets + (tickets === 1 ? " ticket" : " tickets") : ""),
@@ -165,21 +165,23 @@ function queueLate(batch) {
 }
 
 // Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
-// Firefox shows a banner again for each replacement, so they are also drawn together.
+// Firefox shows a banner again for each replacement, so the ones after the first are drawn together. The
+// first can't wait: Firefox ends a subscription whose pushes keep showing nothing for 3 seconds.
 function showLate(payload, title, options) {
     const updates = Math.max(1, Number(payload.folded) || 0);
     const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates } };
     if (mustShow()) return queueLate([push]);
-    if (!lateBatch) {
-        const batch = { pushes: [] };
-        lateBatch = batch;
-        batch.drawn = new Promise((resolve) => setTimeout(resolve, LATE_BATCH_MS)).then(() => {
-            lateBatch = null;
-            return queueLate(batch.pushes);
-        });
+    if (lateBatch) {
+        lateBatch.pushes.push(push);
+        return lateBatch.drawn;
     }
-    lateBatch.pushes.push(push);
-    return lateBatch.drawn;
+    const batch = { pushes: [] };
+    lateBatch = batch;
+    batch.drawn = new Promise((resolve) => setTimeout(resolve, LATE_BATCH_MS)).then(() => {
+        lateBatch = null;
+        return batch.pushes.length > 0 ? queueLate(batch.pushes) : undefined;
+    });
+    return queueLate([push]);
 }
 
 async function showPush(payload, title, options) {
