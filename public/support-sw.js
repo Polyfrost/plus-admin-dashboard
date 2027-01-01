@@ -125,6 +125,70 @@ function tagOf(payload) {
 // Safari ends the subscription when a push shows nothing, also with the panel in focus.
 const mustShow = () => /safari/i.test(self.navigator.userAgent) && !/chrom|android|edg/i.test(self.navigator.userAgent);
 
+const LATE_MS = 30 * 60 * 1000;
+const LATE_BATCH_MS = 2000;
+// How long the backend lets a push wait. Older ones belong to an earlier start of the browser.
+const LATE_MAX_MS = 24 * 60 * 60 * 1000;
+const LATE_TAG = "support-late";
+let lateBatch = null;
+let lateQueue = Promise.resolve();
+
+const isLate = (payload) => typeof payload.sent_at === "number" && Date.now() - payload.sent_at > LATE_MS;
+
+async function drawLate(batch) {
+    const shown = await self.registration.getNotifications({ tag: LATE_TAG }).catch(() => []);
+    const lists = shown.map((notification) => (notification.data && notification.data.late) || []);
+    // Firefox can also return notifications that a restart took off the screen.
+    const earlier = lists.reduce((most, list) => (list.length > most.length ? list : most), []).filter((push) => Date.now() - push.sent_at < LATE_MAX_MS);
+    const late = [...earlier, ...batch.map((push) => push.late)];
+    // Safari doesn't always replace a notification with the same tag.
+    if (mustShow()) for (const notification of shown) notification.close();
+    if (late.length === 1) {
+        const [{ title, options }] = batch;
+        await self.registration.showNotification(title, { ...options, tag: LATE_TAG, renotify: false, data: { ...options.data, late } });
+        return;
+    }
+    const updates = late.reduce((sum, push) => sum + push.updates, 0);
+    const tickets = late.every((push) => push.ticket) ? new Set(late.map((push) => push.ticket)).size : 0;
+    const urls = new Set(late.map((push) => push.url));
+    await self.registration.showNotification("While you were away", {
+        body: updates + " support updates" + (tickets > 0 ? ", on " + tickets + (tickets === 1 ? " ticket" : " tickets") : ""),
+        icon: "/logo192.png",
+        badge: "/logo192.png",
+        tag: LATE_TAG,
+        renotify: false,
+        silent: earlier.length > 0,
+        data: { url: urls.size === 1 ? late[0].url : appUrl("/support/feed"), late },
+    });
+}
+
+function queueLate(batch) {
+    const drawn = lateQueue.then(() => drawLate(batch));
+    lateQueue = drawn.catch(() => undefined);
+    return drawn;
+}
+
+// Pushes sent while the browser was closed all arrive when it starts, so they share one notification.
+// Firefox shows a banner again for each replacement, so the ones after the first are drawn together. The
+// first can't wait: Firefox ends a subscription whose pushes keep showing nothing for 3 seconds. The rest
+// don't hold their push open: Firefox sends 10 at a time and the next 10 only once those are done.
+function showLate(payload, title, options) {
+    const updates = Math.max(1, Number(payload.folded) || 0);
+    const push = { title, options, late: { url: options.data.url, ticket: payload.ticket_id || null, updates, sent_at: payload.sent_at } };
+    if (mustShow()) return queueLate([push]);
+    if (lateBatch) {
+        lateBatch.push(push);
+        return;
+    }
+    const batch = [];
+    lateBatch = batch;
+    setTimeout(() => {
+        lateBatch = null;
+        if (batch.length > 0) queueLate(batch).catch(() => undefined);
+    }, LATE_BATCH_MS);
+    return queueLate([push]);
+}
+
 async function showPush(payload, title, options) {
     const watching = payload.ticket_id && !payload.link_approval_id;
     if (watching && (await openTabs()).some((tab) => tab.at && tab.at.focused && shows(tab, options.data.url))) {
@@ -132,6 +196,10 @@ async function showPush(payload, title, options) {
         const tag = "support-seen";
         await self.registration.showNotification(title, { ...options, tag, renotify: false, silent: true });
         for (const shown of await self.registration.getNotifications({ tag })) shown.close();
+        return;
+    }
+    if (isLate(payload)) {
+        await showLate(payload, title, options);
         return;
     }
     await self.registration.showNotification(title, options);
