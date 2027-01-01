@@ -397,8 +397,6 @@ function RecentTickets() {
                 <Skeleton className="h-4 w-32" />
             ) : recent.error ? (
                 <ErrorNote error={recent.error} className="text-xs" />
-            ) : items.length === 0 ? (
-                <span className="text-muted-foreground">None</span>
             ) : (
                 <ul className="flex w-full min-w-0 flex-col gap-0.5">
                     {items.map((item) => (
