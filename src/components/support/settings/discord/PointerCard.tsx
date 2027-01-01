@@ -233,7 +233,7 @@ function PointerForm({
                         idValue={(id) => id}
                         disabled={readOnly}
                     />
-                    <p className="text-xs text-muted-foreground">Can remove any pointer reply.</p>
+                    <p className="text-xs text-muted-foreground">Only these roles and linked accounts with Manage support can remove a pointer reply. Each removal saves a no example.</p>
                 </div>
             </div>
 
