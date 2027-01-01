@@ -232,6 +232,22 @@ function AccountRow() {
     );
 }
 
+function PlayerTicketsLink({ children }: { children: ReactNode }) {
+    const { ticket } = useTicket();
+    const id = ticket.contact_uuid ?? ticket.contact?.discord_user_id;
+    if (!id) return <span className="min-w-0 break-words">{children}</span>;
+    return (
+        <Link
+            to="/support/tickets"
+            search={{ tab: "all", q: id }}
+            className="min-w-0 break-words text-primary underline underline-offset-[3px] dark:no-underline dark:hover:underline"
+            title="Show all tickets from this player"
+        >
+            {children}
+        </Link>
+    );
+}
+
 function TicketCountRow() {
     const contactTickets = useContactTickets();
     if (contactTickets.query.isPending) {
@@ -252,9 +268,9 @@ function TicketCountRow() {
     const left = Math.max(0, OPEN_TICKET_LIMIT - open);
     return (
         <Row label="Tickets">
-            <span className="min-w-0 break-words">
+            <PlayerTicketsLink>
                 {open} open · {left > 0 ? `can open ${left} more` : "at the open ticket limit"}
-            </span>
+            </PlayerTicketsLink>
         </Row>
     );
 }
@@ -381,8 +397,6 @@ function RecentTickets() {
                 <Skeleton className="h-4 w-32" />
             ) : recent.error ? (
                 <ErrorNote error={recent.error} className="text-xs" />
-            ) : items.length === 0 ? (
-                <span className="text-muted-foreground">None</span>
             ) : (
                 <ul className="flex w-full min-w-0 flex-col gap-0.5">
                     {items.map((item) => (
@@ -397,6 +411,9 @@ function RecentTickets() {
                             </Link>
                         </li>
                     ))}
+                    <li>
+                        <PlayerTicketsLink>All tickets</PlayerTicketsLink>
+                    </li>
                 </ul>
             )}
         </Row>
