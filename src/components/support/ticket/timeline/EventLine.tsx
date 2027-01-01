@@ -275,6 +275,7 @@ export function describe(
             };
         }
         case "claim":
+            if ((data.action_via ?? data.via) === "back") return { icon: <Hand />, text: self ? "You came back and got this ticket back" : `${who} came back and got this ticket back` };
             if (self && !data.auto) return { icon: <Hand />, text: "You claimed this" };
             return {
                 icon: <Hand />,

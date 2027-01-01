@@ -52,7 +52,7 @@ export function tomorrowMorning(): string {
 export function useBackNow() {
     return useSupportMutation(
         (session) => supportRequest(session, "PUT", "/admin/support/me/status", { away_until: null, away_note: null }),
-        STATUS_KEY,
+        [...STATUS_KEY, ["tickets"]],
     );
 }
 
@@ -288,6 +288,7 @@ export function AwayWarning({ enabled }: { enabled: boolean }) {
             <span className="font-medium">{title}</span>
             <span className="col-start-2 text-[13px] leading-5 text-muted-foreground">
                 {stay}Away ends on its own at the date.
+                {claimed !== 0 && " When you're back you get the claimed ones back, unless someone took them."}
             </span>
         </div>
     );
