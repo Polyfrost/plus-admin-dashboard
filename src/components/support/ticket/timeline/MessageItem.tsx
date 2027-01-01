@@ -517,14 +517,17 @@ function TeamMessage({
             {editing ? (
                 <EditBox message={message} onDone={() => setEditing(false)} />
             ) : (
-                <Bubble
-                    message={message}
-                    tone={agent ? "agent" : auto ? "auto" : "team"}
-                    struck={held}
-                    flagging={flagging}
-                    markdown={welcome}
-                    names={names}
-                />
+                (message.lines?.length ? message.lines : [message.content]).map((content, index) => (
+                    <Bubble
+                        key={index}
+                        message={{ ...message, content }}
+                        tone={agent ? "agent" : auto ? "auto" : "team"}
+                        struck={held}
+                        flagging={flagging}
+                        markdown={welcome}
+                        names={names}
+                    />
+                ))
             )}
             {!editing && <Translation message={message} ticket={ticket} />}
             {original}

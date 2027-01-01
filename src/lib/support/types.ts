@@ -219,6 +219,8 @@ export interface StaffMessage {
     author_account_name?: string | null;
     channel: Channel;
     content: string;
+    /** The messages it went out as on Discord, when it was split by line. */
+    lines?: string[];
     internal: boolean;
     to_agent: boolean;
     macro_id: string | null;
