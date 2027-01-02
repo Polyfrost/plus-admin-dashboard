@@ -694,12 +694,8 @@ function WaitNow() {
                     </div>
                     <WaitFacts
                         rows={[
-                            [
-                                "Median wait",
-                                data.median_minutes !== null
-                                    ? `${minutesText(data.median_minutes)}, rounded up to ${data.hours} h`
-                                    : `${data.hours} h`,
-                            ],
+                            ["75th percentile", `${data.hours} h, rounded up`],
+                            ...(data.median_minutes !== null ? [["Median wait", minutesText(data.median_minutes)] as [string, string]] : []),
                             ["Sample", `${data.sample} ${data.sample === 1 ? "ticket" : "tickets"}`],
                             ...shared,
                         ]}
