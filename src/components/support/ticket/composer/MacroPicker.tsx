@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Zap } from "lucide-react";
+import { Image, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { categoryLabel } from "@/lib/support/copy";
 import { since, DAY } from "@/lib/support/format";
@@ -48,6 +48,7 @@ function MacroRow({ macro }: { macro: Macro }) {
     const parts = macroActionParts(macro.actions, macro.triage);
     const sub = macro.stale ? staleLine(macro) : parts.join(" · ");
     const resolves = macroResolvesAs(macro);
+    const images = macro.images?.length ?? 0;
     return (
         <>
             <Zap className="mt-px size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -55,8 +56,11 @@ function MacroRow({ macro }: { macro: Macro }) {
                 <span className="truncate">{macro.name}</span>
                 {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
             </span>
-            {(macro.triage || macro.stale || resolves) && (
+            {(macro.triage || macro.stale || resolves || images > 0) && (
                 <span className="ml-auto flex shrink-0 gap-1.5 pl-4">
+                    {images > 0 && (
+                        <TkBadge icon={<Image aria-hidden />}>{images === 1 ? "1 image" : `${images} images`}</TkBadge>
+                    )}
                     {resolves && <ResolvesChip as={resolves} />}
                     {macro.triage && <TkBadge tone="gray">Triage</TkBadge>}
                     {macro.stale && <TkBadge tone="amber">Stale</TkBadge>}

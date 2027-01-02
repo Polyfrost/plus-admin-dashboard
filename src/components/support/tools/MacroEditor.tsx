@@ -48,6 +48,7 @@ import {
     type MacroRow,
 } from "@/components/support/tools/common";
 import { DeleteMacroDialog } from "@/components/support/tools/MacrosPage";
+import { MacroImages, uploadMacroImages } from "@/components/support/tools/MacroImages";
 import { ReplyEditor } from "@/components/support/tools/ReplyEditor";
 import { Badge, HBars, Notice, Panel, SectionHead } from "@/components/support/tools/ui";
 import { checkTemplate, renderSample, type Os } from "@/components/support/tools/template";
@@ -168,6 +169,7 @@ function MacroForm({ macro, onOpen }: { macro: MacroRow | null; onOpen: (id: str
     const [form, setForm] = useState<Form>(() => toForm(macro, access.userId));
     const [touched, setTouched] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [newImages, setNewImages] = useState<File[]>([]);
 
     const use = useMemo(() => (macro ? macroUse(rules.data).get(macro.id) : undefined), [rules.data, macro]);
     const sendingRules = (use?.rules ?? []).filter((rule) => rule.mode === "auto_reply");
@@ -180,10 +182,12 @@ function MacroForm({ macro, onOpen }: { macro: MacroRow | null; onOpen: (id: str
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
 
     const save = useSupportMutation(
-        (session, body: NewMacro) =>
-            macro
-                ? supportRequest<MacroRow>(session, "PUT", `/admin/support/macros/${macro.id}`, body satisfies MacroUpdate)
-                : supportRequest<MacroRow>(session, "POST", "/admin/support/macros", body),
+        async (session, body: NewMacro) => {
+            if (macro) return supportRequest<MacroRow>(session, "PUT", `/admin/support/macros/${macro.id}`, body satisfies MacroUpdate);
+            const created = await supportRequest<MacroRow>(session, "POST", "/admin/support/macros", body);
+            await uploadMacroImages(session, created.id, newImages).catch((error: unknown) => toast.error(errorText(error)));
+            return created;
+        },
         [["macros"]],
     );
     const review = useSupportMutation(
@@ -223,6 +227,10 @@ function MacroForm({ macro, onOpen }: { macro: MacroRow | null; onOpen: (id: str
     const show = (key: keyof Problems) => (touched ? problems[key] : undefined);
     const staleDays = macro ? reviewedDays(macro) : null;
     const mentions = macro?.stale_mentions ?? [];
+
+    const images = (!macro || (macro.images && (editable || macro.images.length > 0))) && (
+        <MacroImages macroId={macro?.id ?? null} saved={macro?.images ?? []} waiting={newImages} onWaiting={setNewImages} editable={editable} />
+    );
 
     if (!macro && !access.manage) return <ReadOnlyBar>Adding macros needs Manage support.</ReadOnlyBar>;
 
@@ -299,7 +307,10 @@ function MacroForm({ macro, onOpen }: { macro: MacroRow | null; onOpen: (id: str
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
                 <div className="flex min-w-0 flex-col gap-3">
                     {macro && !access.manage ? (
-                        <MacroReadView macro={macro} owner={ownerName(macro, access)} />
+                        <>
+                            <MacroReadView macro={macro} owner={ownerName(macro, access)} />
+                            {images}
+                        </>
                     ) : (
                     <>
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_150px]">
@@ -356,6 +367,8 @@ function MacroForm({ macro, onOpen }: { macro: MacroRow | null; onOpen: (id: str
                             invalid={!!show("body")}
                         />
                     </FormField>
+
+                    {images}
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <FormField label="Status on send" error={show("status")}>

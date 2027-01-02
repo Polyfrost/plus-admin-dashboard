@@ -700,6 +700,13 @@ export interface MacroActions {
     requests?: RequestKind[];
 }
 
+export interface MacroImage {
+    id: string;
+    file_name: string;
+    content_type: string;
+    size_bytes: number;
+}
+
 export interface Macro {
     id: string;
     name: string;
@@ -716,6 +723,7 @@ export interface Macro {
     uses: number;
     resolves?: boolean;
     resolves_as?: Resolution | null;
+    images?: MacroImage[];
 }
 
 export interface NewMacro {
@@ -807,6 +815,7 @@ export interface Suggestion {
     macro_id: string;
     macro_name: string;
     content: string;
+    images?: MacroImage[];
     resolves?: boolean;
     resolves_as?: Resolution | null;
     suggested_at: string;

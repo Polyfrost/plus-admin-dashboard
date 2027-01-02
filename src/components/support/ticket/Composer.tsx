@@ -263,7 +263,7 @@ export function Composer() {
         try {
             posted = await postMessage(session, ticket.id, body);
         } catch (caught) {
-            if (out.imageIds.length > 0 && isSupportError(caught, "image_missing")) images.reuploadAll();
+            if (out.fromBox && out.imageIds.length > 0 && isSupportError(caught, "image_missing")) images.reuploadAll();
             throw caught;
         }
         if (replyTarget(ticket.id) === replyToId) setReplyTarget(ticket.id, null);
@@ -438,6 +438,8 @@ export function Composer() {
             const current = replace ? "" : textRef.current;
             composer.setText(current.trim() ? `${current.trimEnd()}\n\n${rendered.content}` : rendered.content);
             setMacro({ id: picked.id, name: picked.name, resolves: macroResolvesAs(picked) });
+            if (replace) images.dropOtherMacros(picked.images ?? []);
+            await images.addMacro(picked.id, picked.images ?? []);
         } catch (caught) {
             setRenderError(caught);
         } finally {
@@ -446,19 +448,29 @@ export function Composer() {
         }
     };
 
-    const applySuggestion = (suggestion: Suggestion) => {
+    const applySuggestion = async (suggestion: Suggestion) => {
         const current = textRef.current;
         composer.setText(current.trim() ? `${current.trimEnd()}\n\n${suggestion.content}` : suggestion.content);
         setMacro({ id: suggestion.macro_id, name: suggestion.macro_name, resolves: suggestionResolvesAs(suggestion) });
         setMode("reply");
         boxRef.current?.focus();
+        setRendering(true);
+        await images.addMacro(suggestion.macro_id, suggestion.images ?? []);
+        setRendering(false);
     };
 
-    const sendSuggestion = (suggestion: Suggestion) => {
-        sendPublic(
-            { content: suggestion.content, macroId: suggestion.macro_id, fromBox: false, imageIds: [] },
-            `suggestion:${suggestion.rule_id}`,
-        );
+    const sendSuggestion = async (suggestion: Suggestion) => {
+        const key = `suggestion:${suggestion.rule_id}`;
+        let imageIds: string[] | null = [];
+        if (suggestion.images?.length) {
+            const attached = suggestion.images;
+            imageIds = null;
+            await run(key, async () => {
+                imageIds = await images.uploadMacro(suggestion.macro_id, attached);
+            });
+        }
+        if (!imageIds) return;
+        sendPublic({ content: suggestion.content, macroId: suggestion.macro_id, fromBox: false, imageIds }, key);
     };
 
     const pauseAgent = () =>
@@ -668,8 +680,8 @@ export function Composer() {
             {waiting && <HandoverWaiting owner={owner} />}
             <Suggestions
                 items={suggestionItems}
-                onUse={applySuggestion}
-                onSend={sendSuggestion}
+                onUse={(suggestion) => void applySuggestion(suggestion)}
+                onSend={(suggestion) => void sendSuggestion(suggestion)}
                 sending={busy?.startsWith("suggestion:") ? busy.slice("suggestion:".length) : null}
                 disabled={locked}
                 hint={suggestionHint}
