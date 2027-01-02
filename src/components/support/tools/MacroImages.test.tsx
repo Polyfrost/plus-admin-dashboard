@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { apiFetch } from "@/lib/session";
 import { MacroImages } from "./MacroImages";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ env: "https://backend.test" }), apiFetch: vi.fn() }));
@@ -56,4 +57,17 @@ test("a macro's images upload one by one in the order they were picked, and a re
     expect(uploads[1]!.name).toBe("second.png");
     uploads[1]!.answer(422, { error: "images_too_big", message: "A macro's images can be at most 24 MB together" });
     await screen.findByText("second.png wasn't added: A macro's images can be at most 24 MB together");
+});
+
+test("saved images load although the app's queries are off by default", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(new Response("x"));
+    URL.createObjectURL = () => "blob:saved";
+    URL.revokeObjectURL = () => {};
+    const saved = [{ id: "i1", file_name: "steps.png", content_type: "image/png", size_bytes: 1 }];
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}>
+            <MacroImages macroId="m1" saved={saved} waiting={[]} onWaiting={vi.fn()} editable />
+        </QueryClientProvider>,
+    );
+    expect((await screen.findByAltText("steps.png")).getAttribute("src")).toBe("blob:saved");
 });

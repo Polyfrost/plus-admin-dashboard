@@ -68,6 +68,7 @@ function SavedTile({ macroId, image, onRemove, disabled }: { macroId: string; im
     const file = useQuery<Blob, Error>({
         queryKey: supportKey(session.env, "macro-image", image.id),
         queryFn: () => fetchBlob(session, macroImagePath(macroId, image.id)),
+        enabled: true,
         retry: false,
         staleTime: Infinity,
     });
