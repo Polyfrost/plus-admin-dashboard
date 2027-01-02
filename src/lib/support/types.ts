@@ -210,6 +210,8 @@ export interface LinkedUser {
     blacklisted: boolean;
 }
 
+export type Reaction = "thumbs_up" | "heart";
+
 export interface StaffMessage {
     id: number;
     ticket_id: string;
@@ -229,6 +231,7 @@ export interface StaffMessage {
     draft_actions: DraftActions | null;
     awaiting_choice: boolean;
     reply_to_id?: number | null;
+    reaction?: Reaction | null;
     on_discord: boolean;
     attachment_ids: string[];
     created_at: string;

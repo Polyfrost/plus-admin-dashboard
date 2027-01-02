@@ -712,6 +712,10 @@ export function describe(
                 time: false,
             };
         }
+        case "reaction":
+            return null;
+        case "reaction_failed":
+            return { icon: <AlertTriangle />, text: "Discord refused the last reaction change", tone: "warn" };
         case "discord_update_failed":
             return { icon: <AlertTriangle />, text: "Couldn't update on Discord", tone: "warn" };
         case "link_button": {
