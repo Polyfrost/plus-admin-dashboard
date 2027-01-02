@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Copy, Download, FileText, FileX, Image, Lock, P
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
-import { errorText, supportKey, supportRequest, supportText, ticketPath, useSupportMutation } from "@/lib/support/api";
+import { errorText, supportKey, supportRequest, ticketPath, useSupportMutation } from "@/lib/support/api";
 import { bytes, atClock } from "@/lib/support/format";
 import type { Channel, LogNotes, RequestKind, StaffAttachment, TicketDetail } from "@/lib/support/types";
 import { DiscordMark, Spinner, useInsetLeft } from "@/components/support/shared";
@@ -136,13 +136,16 @@ function ViewerBody({
         ? sent.slice(0, 1).toUpperCase() + sent.slice(1)
         : [bytes(file.size_bytes), lineCount !== null && !discord ? `${lineCount.toLocaleString()} lines` : null, sent].filter(Boolean).join(" · ");
 
-    const loaded = (part: string) => client.getQueryData<Blob | string>(supportKey(session.env, "attachment", file.id, part));
+    const loaded = <T,>(part: string) => {
+        const state = client.getQueryState<T>(supportKey(session.env, "attachment", file.id, part));
+        return state?.status === "success" ? state.data : undefined;
+    };
 
     const download = async () => {
         // A browser can drop a download that starts only after a request, so save what is already on screen.
-        const shown = loaded("blob") ?? loaded("text");
-        if (shown !== undefined) {
-            saveBlob(typeof shown === "string" ? new Blob([shown], { type: "text/plain" }) : shown, file.file_name);
+        const shown = loaded<Blob>("blob") ?? loaded<TextContent>("text")?.blob;
+        if (shown) {
+            saveBlob(shown, file.file_name);
             return;
         }
         setDownloading(true);
@@ -311,6 +314,12 @@ function Notice({ icon, title, children }: { icon: ReactNode; title: string; chi
     );
 }
 
+interface TextContent {
+    // Decoding loses bytes that aren't UTF-8, so a download needs the original.
+    blob: Blob;
+    text: string;
+}
+
 function useFileQuery<T>(file: StaffAttachment, part: string, load: () => Promise<T>) {
     const session = useSession();
     return useQuery<T, Error>({
@@ -372,10 +381,13 @@ function TextFile({
     onQuote: (quote: Quote | null) => void;
 }) {
     const session = useSession();
-    const query = useFileQuery(file, "text", () => supportText(session, contentPath(file.id)));
+    const query = useFileQuery<TextContent>(file, "text", async () => {
+        const blob = await fetchBlob(session, contentPath(file.id));
+        return { blob, text: await blob.text() };
+    });
     if (query.isPending) return <Loading />;
     if (query.error) return <FileError error={query.error} onRetry={() => void query.refetch()} />;
-    return <TextView file={file} text={query.data ?? ""} discord={file.storage === "discord_ref"} onLines={onLines} onQuote={onQuote} />;
+    return <TextView file={file} text={query.data.text} discord={file.storage === "discord_ref"} onLines={onLines} onQuote={onQuote} />;
 }
 
 function Loading() {
