@@ -13,6 +13,17 @@ const request = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ useSession: () => ({ env: "test" }), apiFetch: request }));
 vi.mock("@/components/support/ticket/context", () => ({ useTicket: () => ({ composer: {} }) }));
 
+// jsdom's Blob can't be read except through a FileReader.
+const bytesOf = (blob: Blob) =>
+    new Promise<ArrayBuffer>((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(blob);
+    });
+Blob.prototype.text ??= async function (this: Blob) {
+    return new TextDecoder().decode(await bytesOf(this));
+};
+
 beforeEach(() => {
     vi.stubGlobal("ResizeObserver", class {
         observe() {}
@@ -94,4 +105,32 @@ test("the viewer keeps the width it was dragged to", async () => {
     fireEvent.doubleClick(screen.getByRole("separator"));
     expect(width()).toBe("");
     expect(localStorage.getItem("support.viewerWidth")).toBeNull();
+});
+
+const picture = { ...file, kind: "other", file_name: "screen.png", content_type: "image/png" } as unknown as StaffAttachment;
+test.each([
+    ["text", file, () => waitFor(() => expect(line(1)).toBeTruthy())],
+    ["image", picture, () => screen.findByRole("img", { name: "screen.png" })],
+])("a %s file on screen downloads its original bytes straight from the click", async (_kind, shown, ready) => {
+    const original = new Uint8Array([0xff, 0xfe, 0x61, 0x00, 0x0a, 0x00]);
+    request.mockImplementation(async () => new Response(original));
+    const saved: string[] = [];
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+    });
+    const blobs: Blob[] = [];
+    URL.createObjectURL = (blob) => `blob:${blobs.push(blob as Blob)}`;
+    URL.revokeObjectURL = () => undefined;
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <AttachmentViewer ticket={{ ...ticket, attachments: [shown] }} openId="f1" onOpenChange={vi.fn()} />
+        </QueryClientProvider>,
+    );
+    await ready();
+    const loads = request.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(saved).toEqual([shown.file_name]);
+    expect(request).toHaveBeenCalledTimes(loads);
+    expect([...new Uint8Array(await bytesOf(blobs.at(-1)!))]).toEqual([...original]);
+    clicked.mockRestore();
 });
