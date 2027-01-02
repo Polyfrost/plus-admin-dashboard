@@ -48,6 +48,15 @@ export interface IncidentFix {
     fix_message: string;
 }
 
+export const CATEGORY_ONLY_NOTE = "A category alone never joins new tickets.";
+
+export const matchHasProblem = (match: RuleMatch) =>
+    !!match.keywords?.length || !!match.log_signatures?.length || !!match.log_mods?.length;
+
+export const matchIsEmpty = (match: RuleMatch) => !match.categories?.length && !matchHasProblem(match);
+
+export const matchIsCategoryOnly = (match: RuleMatch) => !!match.categories?.length && !matchHasProblem(match);
+
 export function listFrom<T>(data: T[] | Page<T> | undefined): T[] {
     if (!data) return [];
     return Array.isArray(data) ? data : data.items ?? [];
