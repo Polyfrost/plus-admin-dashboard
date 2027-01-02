@@ -101,6 +101,14 @@ describe("event wording", () => {
         }
     });
 
+    it("says who gave or took back a gift, and why", () => {
+        const given = { action: "given", cosmetics: ["Fox Ears", "Red Cape"], reason: "Leaving" };
+        expect(line("gift", given, "Ref")).toBe("Ref gave the player Fox Ears and Red Cape: “Leaving”");
+        const back = { action: "taken_back", cosmetics: ["Red Cape"], kept: false };
+        expect(line("gift", back, "Ref")).toBe("Ref took back the gift of Red Cape");
+        expect(line("gift", { ...back, kept: true }, "Ref")).toContain("keeps");
+    });
+
     it("says what was decided about a link", () => {
         const decided = (decision: string) => line("link_approval", { action: "decided", decision, host: "acer.com" }, "Ref");
         expect(decided("deny")).toBe("Ref denied the link to acer.com");

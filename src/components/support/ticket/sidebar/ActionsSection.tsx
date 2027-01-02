@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlarmClock, Ban, CircleHelp, GitMerge, Github, Rocket, Siren, Split, Trash2 } from "lucide-react";
+import { AlarmClock, Ban, CircleHelp, Gift, GitMerge, Github, Rocket, Siren, Split, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supportRequest } from "@/lib/support/api";
 import { dateTime } from "@/lib/support/format";
+import { useGiftOptions } from "@/lib/support/gifts";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Spinner } from "@/components/support/shared";
 import { useTicket } from "@/components/support/ticket/context";
 import { Block, projectName, putTicket, useAction, useCanWrite, useProjects } from "@/components/support/ticket/sidebar/common";
 import { BlockDialog } from "@/components/support/ticket/sidebar/BlockDialog";
 import { EscalateDialog } from "@/components/support/ticket/sidebar/EscalateDialog";
+import { GiftDialog } from "@/components/support/ticket/sidebar/GiftDialog";
 import { IncidentDialog, incidentList, useActiveIncidents } from "@/components/support/ticket/sidebar/IncidentDialog";
 import { IssueDialog } from "@/components/support/ticket/sidebar/IssueDialog";
 import { MergeDialog } from "@/components/support/ticket/sidebar/MergeDialog";
@@ -20,7 +22,7 @@ import { RING, usePhoneSheet, useTrackSidebarDialog } from "@/components/support
 import { cn } from "@/lib/utils";
 import { blockState } from "@/components/support/ticket/sidebar/PlayerSection";
 
-type DialogName = "escalate" | "snooze" | "incident" | "merge" | "issue" | "block" | "watch" | "privacy";
+type DialogName = "escalate" | "snooze" | "incident" | "merge" | "issue" | "block" | "watch" | "gift" | "privacy";
 
 export function ActionsSection() {
     const { ticket, selection, access } = useTicket();
@@ -41,6 +43,9 @@ export function ActionsSection() {
     }, [fileAsked, canWrite, phone, navigate]);
 
     const closed = ticket.status === "closed";
+    const canGift = canWrite && !closed && !!ticket.user;
+    const giftOptions = useGiftOptions(ticket.id, canGift);
+    const gifts = canGift ? giftOptions.data : undefined;
     const noWatches = (ticket.release_watches ?? []).length === 0;
     const block = blockState(ticket.contact);
     const snoozed = (ticket.snoozed_until && new Date(ticket.snoozed_until).getTime() > Date.now()) || !!ticket.snooze_release;
@@ -185,6 +190,19 @@ export function ActionsSection() {
                             Add release watch
                         </Button>
                     )}
+                    {gifts && (
+                        <Button
+                            size="xs"
+                            variant="outline"
+                            className={cn(dialog === "gift" && RING)}
+                            onClick={() => setDialog("gift")}
+                            disabled={gifts.left === 0}
+                            title={gifts.left === 0 ? `This player already got ${gifts.limit} gifts.` : undefined}
+                        >
+                            <Gift />
+                            Gift cosmetics
+                        </Button>
+                    )}
                     {canDeleteData && (
                         <Button
                             size="xs"
@@ -208,6 +226,7 @@ export function ActionsSection() {
                     <IssueDialog {...opener("issue")} />
                     {noWatches && <WatchDialog watch={null} {...opener("watch")} />}
                     {ticket.contact && <BlockDialog {...opener("block")} />}
+                    {gifts && <GiftDialog options={gifts} {...opener("gift")} />}
                     {canDeleteData && <PrivacyDeleteDialog {...opener("privacy")} />}
                 </>
             )}

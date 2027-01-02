@@ -8,6 +8,7 @@ import {
     CircleSlash,
     Copy,
     Gamepad,
+    Gift,
     Hourglass,
     Merge,
     MessageSquare,
@@ -799,6 +800,14 @@ export function describe(
             const rating = dataNumber(data, "rating");
             const up = rating !== null && rating > 0;
             return { icon: up ? <ThumbsUp /> : <ThumbsDown />, text: `The player gave a thumbs ${up ? "up" : "down"}` };
+        }
+        case "gift": {
+            const names = listNames(dataStrings(data, "cosmetics")) || "a cosmetic";
+            if (action === "taken_back") {
+                return { icon: <Gift />, text: `${who} took back the gift of ${names}${data.kept === true ? ", which the player also got another way and keeps" : ""}` };
+            }
+            const reason = dataString(data, "reason");
+            return { icon: <Gift />, text: `${who} gave the player ${names}${reason ? `: “${reason}”` : ""}` };
         }
         case "blocked_bot_told":
             return { icon: <Ban />, text: "The player was told they're blocked" };
