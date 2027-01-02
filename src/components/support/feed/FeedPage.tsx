@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
     Bell,
@@ -35,6 +35,7 @@ import type { Feed, FeedItem, FeedReason, LinkApproval, Page as ListPage, Ticket
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, PlayerAvatar, QueryState, Spinner, Tag } from "@/components/support/shared";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { canClaim, claimError, isDiscordOnly, useClaim, useNow, useProjectNames } from "@/components/support/queue/data";
 import { FrostReason, LinkApprovalActions, hostOf } from "@/components/support/feed/LinkApproval";
 import { openMyStatus } from "@/components/support/me/MyStatusSheet";
@@ -161,12 +162,29 @@ function sortFeed(items: FeedItem[]): FeedItem[] {
     return [...overdue, ...rest];
 }
 
+const HIDE_ESCALATED_KEY = "support.feedHideEscalated";
+
+function readHideEscalated(): boolean {
+    try {
+        return localStorage.getItem(HIDE_ESCALATED_KEY) === "true";
+    } catch {
+        return false;
+    }
+}
+
+/** Waits only on a maintainer. An escalated ticket that also has a flag, draft or link to check needs support staff too. */
+function waitsOnMaintainer(item: FeedItem): boolean {
+    return item.kind === "ticket" && primaryReason(item) === "escalated";
+}
+
 export function FeedPage() {
     const access = useSupportAccess();
     const alertsOnly = !access.view;
     const feed = useSupportQuery<Feed | FeedItem[]>(["feed"], "/admin/support/feed");
-    const items = useMemo(() => sortFeed(asList(feed.data)), [feed.data]);
-    const wantsApprovals = items.some((item) => item.kind === "ticket" && !!item.ticket.link_approval_id);
+    const all = useMemo(() => sortFeed(asList(feed.data)), [feed.data]);
+    const [hideEscalated, setHideEscalated] = useState(readHideEscalated);
+    const hideEscalatedId = useId();
+    const wantsApprovals = all.some((item) => item.kind === "ticket" && !!item.ticket.link_approval_id);
     const approvalQuery = useSupportQuery<LinkApproval[] | ListPage<LinkApproval>>(
         ["link-approvals", "open"],
         wantsApprovals ? "/admin/support/link-approvals?status=open" : null,
@@ -182,13 +200,25 @@ export function FeedPage() {
         },
     });
 
+    const escalated = useMemo(() => all.filter(waitsOnMaintainer).length, [all]);
+    const items = useMemo(
+        () => (hideEscalated ? all.filter((item) => !waitsOnMaintainer(item) || itemKey(item) === target) : all),
+        [all, hideEscalated, target],
+    );
+    const toggleEscalated = (hide: boolean) => {
+        setHideEscalated(hide);
+        try {
+            localStorage.setItem(HIDE_ESCALATED_KEY, String(hide));
+        } catch {}
+    };
+
     useEffect(() => {
         if (!target || items.length === 0) return;
         const node = document.querySelector<HTMLElement>(`[data-feed-item="${CSS.escape(target)}"]`);
         node?.scrollIntoView({ block: "center" });
     }, [target, items.length]);
 
-    if (feed.isSuccess && items.length === 0) {
+    if (feed.isSuccess && all.length === 0) {
         return (
             <div className="flex min-h-[calc(100svh-3rem)] flex-col">
                 <EmptyState
@@ -233,8 +263,17 @@ export function FeedPage() {
                 <section className="overflow-hidden rounded-xl border bg-card" aria-label="Feed items">
                     <div className="flex flex-wrap items-center gap-2 bg-muted px-4 py-2 text-xs text-muted-foreground">
                         <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
-                        {!alertsOnly && <span className="ml-auto">Frost's own tickets show only when a draft waits</span>}
+                        {!alertsOnly && <span>Frost's own tickets show only when a draft waits</span>}
+                        {escalated > 0 && (
+                            <label htmlFor={hideEscalatedId} className="ml-auto flex cursor-pointer items-center gap-2">
+                                Hide escalated ({escalated})
+                                <Switch id={hideEscalatedId} size="sm" checked={hideEscalated} onCheckedChange={toggleEscalated} />
+                            </label>
+                        )}
                     </div>
+                    {items.length === 0 && (
+                        <p className="border-t px-4 py-6 text-center text-sm text-muted-foreground">Only escalated tickets are left, and they're hidden.</p>
+                    )}
                     <ul>
                         {items.map((item) => (
                             <li
