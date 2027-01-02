@@ -11,7 +11,7 @@ import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorNote, NotBuilt, QueryState, Spinner } from "@/components/support/shared";
-import { CATEGORY_ONLY_NOTE, findProject, issueLabel, matchIsCategoryOnly, useProjectList, type IncidentView } from "@/components/support/incidents/fields";
+import { CATEGORY_ONLY_NOTE, findProject, issueLabel, matchHasProblem, matchIsCategoryOnly, useProjectList, type IncidentView } from "@/components/support/incidents/fields";
 import { BannerSwitch, IncidentStatusBadge, OutageBadge, useUpdateIncident } from "@/components/support/incidents/parts";
 import { MarkFixedDialog } from "@/components/support/incidents/MarkFixedDialog";
 import { AddTicketsDialog, IncidentTickets, PhoneIncidentTickets } from "@/components/support/incidents/IncidentTickets";
@@ -131,7 +131,9 @@ function Details({
                     {active && incident.overflow_until && <Overflow incident={incident} admin={admin} />}
                     {active && !incident.outage && !incident.show_banner && (
                         <p className="text-xs text-muted-foreground">
-                            The banner is off. Matching tickets still join and get the public message. Players just don't see the warning first.
+                            The banner is off.
+                            {incident.match && matchHasProblem(incident.match) &&
+                                " Matching tickets still join and get the public message. Players just don't see the warning first."}
                         </p>
                     )}
                     <PublicMessage incident={incident} canEdit={canEdit && incident.status !== "closed"} />

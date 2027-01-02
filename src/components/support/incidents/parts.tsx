@@ -4,7 +4,7 @@ import { errorText, supportRequest, useSupportMutation } from "@/lib/support/api
 import type { IncidentStatus } from "@/lib/support/types";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
-import type { IncidentUpdate, IncidentView } from "@/components/support/incidents/fields";
+import { matchHasProblem, type IncidentUpdate, type IncidentView } from "@/components/support/incidents/fields";
 
 export function IncidentStatusBadge({ status, className }: { status: IncidentStatus; className?: string }) {
     if (status === "active") {
@@ -77,7 +77,9 @@ export function BannerSwitch({
                     toast.success(
                         value
                             ? "Banner on. Players see the warning before they send."
-                            : "Banner off. Matching tickets still join and get the public message.",
+                            : incident.match && matchHasProblem(incident.match)
+                              ? "Banner off. Matching tickets still join and get the public message."
+                              : "Banner off.",
                     ),
                 onError: (error) => toast.error(errorText(error)),
             },
