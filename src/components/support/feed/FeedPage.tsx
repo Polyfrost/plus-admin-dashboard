@@ -172,8 +172,8 @@ function readHideEscalated(): boolean {
     }
 }
 
-/** Waits only on a maintainer. An escalated ticket that also has a flag, draft or link to check needs support staff too. */
-function waitsOnMaintainer(item: FeedItem): boolean {
+/** The rows labelled as escalated, claimed or not. One that also has a flag, draft or link to check stays, because that needs support staff. */
+function shownAsEscalated(item: FeedItem): boolean {
     return item.kind === "ticket" && primaryReason(item) === "escalated";
 }
 
@@ -200,9 +200,9 @@ export function FeedPage() {
         },
     });
 
-    const escalated = useMemo(() => all.filter(waitsOnMaintainer).length, [all]);
+    const escalated = useMemo(() => all.filter(shownAsEscalated).length, [all]);
     const items = useMemo(
-        () => (hideEscalated ? all.filter((item) => !waitsOnMaintainer(item) || itemKey(item) === target) : all),
+        () => (hideEscalated ? all.filter((item) => !shownAsEscalated(item) || itemKey(item) === target) : all),
         [all, hideEscalated, target],
     );
     const toggleEscalated = (hide: boolean) => {

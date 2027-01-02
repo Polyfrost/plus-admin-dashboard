@@ -44,17 +44,18 @@ function ticket(number: number, reasons: FeedReason[]): FeedItem {
 
 beforeEach(() => {
     localStorage.clear();
-    state.items = [ticket(1, ["escalated"]), ticket(2, ["handed_off"]), ticket(3, ["escalated", "flagged"])];
+    state.items = [ticket(1, ["escalated"]), ticket(2, ["handed_off"]), ticket(3, ["escalated", "flagged"]), ticket(4, ["up_for_grabs", "handed_off", "escalated"])];
 });
 afterEach(cleanup);
 
-it("hides tickets that only wait on a maintainer, and remembers it", () => {
+it("hides the tickets labelled as escalated, and remembers it", () => {
     render(<FeedPage />);
     expect(screen.queryByText("Subject 1")).not.toBeNull();
-    fireEvent.click(screen.getByRole("switch", { name: /Hide escalated \(1\)/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Hide escalated \(2\)/ }));
     expect(screen.queryByText("Subject 1")).toBeNull();
     expect(screen.queryByText("Subject 2")).not.toBeNull();
     expect(screen.queryByText("Subject 3")).not.toBeNull();
+    expect(screen.queryByText("Subject 4")).toBeNull();
     cleanup();
     render(<FeedPage />);
     expect(screen.queryByText("Subject 1")).toBeNull();
