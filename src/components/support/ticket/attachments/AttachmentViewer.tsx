@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { ChevronDown, ChevronUp, Copy, Download, FileText, FileX, Image, Lock, Plus, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import {
     isImage,
     isText,
     isVideo,
+    saveBlob,
     UNCHECKED_FILE,
 } from "@/components/support/ticket/attachments/files";
 import { LEVEL_CLASS, logLevels, type LogLevel } from "@/components/support/ticket/attachments/log-levels";
@@ -117,6 +118,7 @@ function ViewerBody({
     onSwitch: (id: string | null) => void;
 }) {
     const session = useSession();
+    const client = useQueryClient();
     const { composer } = useTicket();
     const [downloading, setDownloading] = useState(false);
     const [lineCount, setLineCount] = useState<number | null>(null);
@@ -134,7 +136,15 @@ function ViewerBody({
         ? sent.slice(0, 1).toUpperCase() + sent.slice(1)
         : [bytes(file.size_bytes), lineCount !== null && !discord ? `${lineCount.toLocaleString()} lines` : null, sent].filter(Boolean).join(" · ");
 
+    const loaded = (part: string) => client.getQueryData<Blob | string>(supportKey(session.env, "attachment", file.id, part));
+
     const download = async () => {
+        // A browser can drop a download that starts only after a request, so save what is already on screen.
+        const shown = loaded("blob") ?? loaded("text");
+        if (shown !== undefined) {
+            saveBlob(typeof shown === "string" ? new Blob([shown], { type: "text/plain" }) : shown, file.file_name);
+            return;
+        }
         setDownloading(true);
         try {
             await downloadFile(session, file);

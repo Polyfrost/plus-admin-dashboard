@@ -95,3 +95,20 @@ test("the viewer keeps the width it was dragged to", async () => {
     expect(width()).toBe("");
     expect(localStorage.getItem("support.viewerWidth")).toBeNull();
 });
+
+test("a file on screen downloads straight from the click, without asking the server again", async () => {
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    URL.createObjectURL = () => "blob:file";
+    URL.revokeObjectURL = () => undefined;
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <AttachmentViewer ticket={ticket} openId="f1" onOpenChange={vi.fn()} />
+        </QueryClientProvider>,
+    );
+    await waitFor(() => expect(line(1)).toBeTruthy());
+    const loads = request.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(loads);
+    clicked.mockRestore();
+});

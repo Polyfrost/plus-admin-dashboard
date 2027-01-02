@@ -63,13 +63,17 @@ export function goneText(file: StaffAttachment): string {
 }
 
 export async function downloadFile(session: Session, file: StaffAttachment): Promise<void> {
-    const blob = await fetchBlob(session, contentPath(file.id));
+    saveBlob(await fetchBlob(session, contentPath(file.id)), file.file_name);
+}
+
+export function saveBlob(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = file.file_name;
+    link.download = name;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // Some browsers read the blob only once a save dialog is answered.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
