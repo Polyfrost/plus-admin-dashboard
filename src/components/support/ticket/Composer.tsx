@@ -308,7 +308,7 @@ export function Composer() {
             } else if (out && isSupportError(caught, "agent_owner")) {
                 void refresh();
                 openPrompt("agent", out, false);
-            } else {
+            } else if (!(caught instanceof DOMException && caught.name === "AbortError")) {
                 if (isSupportError(caught, "closed")) void refresh();
                 setError(caught);
             }

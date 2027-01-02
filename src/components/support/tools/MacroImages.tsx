@@ -113,7 +113,7 @@ export function MacroImages({
             error={problem}
             hint={
                 editable
-                    ? `Sent with the reply, in this order. Up to ${MAX_IMAGES} images, 24 MB together. ${macroId ? "Changes here save right away." : "They upload when you save."}`
+                    ? `Sent with the reply, in this order. Up to ${MAX_IMAGES} images, 24 MB together. Frost sends only the text. ${macroId ? "Changes here save right away." : "They upload when you save."}`
                     : undefined
             }
         >
