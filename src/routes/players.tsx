@@ -3,6 +3,8 @@ import { ArrowLeft, TriangleAlert, UserSearch } from "lucide-react";
 import { useCatalog } from "@/lib/store-api";
 import { useSets } from "@/lib/sets-api";
 import { parsePlayerFilters, usePlayerCosmetics, type PlayerCatalog, type PlayerFilters } from "@/lib/players-api";
+import { SupportError } from "@/lib/support/api";
+import { useSupportGifts } from "@/lib/support/gifts";
 import { useRequiredMe } from "@/lib/session";
 import { Perm, has, hasAny } from "@/lib/permissions";
 import { LinkTabs, Page, PageHeader } from "@/components/page";
@@ -16,12 +18,14 @@ import { PlayerSearch } from "@/components/players/PlayerSearch";
 import { PlayerDetails } from "@/components/players/PlayerDetails";
 import { GrantsPanel } from "@/components/players/GrantsPanel";
 import { LinkingPanel } from "@/components/players/LinkingPanel";
+import { SupportGiftsPanel } from "@/components/players/SupportGiftsPanel";
 import { TrackedPanel } from "@/components/players/TrackedPanel";
 import { PROFILE_VIEWS, PlayerProfile, type ProfileView } from "@/components/players/PlayerProfile";
 
 const TABS = [
     { id: "lookup", label: "Players", perm: Perm.MANAGE_COSMETICS | Perm.VIEW_PLAYERS },
     { id: "grants", label: "Grant & revoke", perm: Perm.MANAGE_PLAYERS },
+    { id: "gifts", label: "Support gifts", perm: Perm.MANAGE_PLAYERS },
     { id: "tracking", label: "Tracking", perm: Perm.MANAGE_PLAYERS },
     { id: "linking", label: "Linked accounts", perm: Perm.VIEW_PLAYERS },
 ] as const;
@@ -39,7 +43,9 @@ export const Route = createFileRoute("/players")({
 
 function Players() {
     const { permissions } = useRequiredMe();
-    const tabs = TABS.filter((candidate) => hasAny(permissions, candidate.perm));
+    const gifts = useSupportGifts(1, hasAny(permissions, Perm.MANAGE_PLAYERS));
+    const giftsBuilt = gifts.isSuccess || (gifts.isError && !(gifts.error instanceof SupportError && gifts.error.notBuilt));
+    const tabs = TABS.filter((candidate) => hasAny(permissions, candidate.perm) && (candidate.id !== "gifts" || giftsBuilt));
     const { tab: wanted } = Route.useSearch();
     const tab = tabs.find((candidate) => candidate.id === wanted) ?? tabs[0];
 
@@ -49,6 +55,7 @@ function Players() {
             <LinkTabs to="/players" tabs={tabs} active={tab?.id} />
             {tab?.id === "lookup" && <Lookup />}
             {tab?.id === "grants" && <GrantsPanel />}
+            {tab?.id === "gifts" && <SupportGiftsPanel />}
             {tab?.id === "tracking" && <TrackedPanel />}
             {tab?.id === "linking" && <LinkingPanel />}
         </Page>
